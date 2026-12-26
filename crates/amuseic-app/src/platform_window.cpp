@@ -21,6 +21,8 @@
 #include <cmath>
 
 #ifdef _WIN32
+#include <QtCore/QAbstractNativeEventFilter>
+#include <cwchar>
 #include <windows.h>
 #elif defined(__linux__)
 #include <cstdint>
@@ -282,7 +284,139 @@ private:
     bool m_applying = false;
 };
 
+class AmuseicWindowsHitTestFilter : public QAbstractNativeEventFilter {
+public:
+    bool nativeEventFilter(const QByteArray &eventType, void *message, qintptr *result) override {
+        if (!message || !result) {
+            return false;
+        }
+        if (eventType != "windows_generic_MSG" && eventType != "windows_dispatcher_MSG") {
+            return false;
+        }
+        const MSG *msg = static_cast<const MSG *>(message);
+        if (!msg->hwnd || msg->message != WM_NCHITTEST) {
+            return false;
+        }
+
+        HWND rootHwnd = GetAncestor(msg->hwnd, GA_ROOT);
+        if (!rootHwnd) {
+            rootHwnd = msg->hwnd;
+        }
+
+        QWindow *targetWin = nullptr;
+        for (QWindow *win : QGuiApplication::topLevelWindows()) {
+            if (!win || !win->isVisible() || amuseic_is_miniplayer_window(win)) {
+                continue;
+            }
+            const Qt::WindowFlags flags = win->flags();
+            if (!(flags & Qt::ExpandedClientAreaHint) || (flags & Qt::FramelessWindowHint)) {
+                continue;
+            }
+            if (win->visibility() == QWindow::FullScreen) {
+                continue;
+            }
+            if (reinterpret_cast<HWND>(win->winId()) == rootHwnd) {
+                targetWin = win;
+                break;
+            }
+        }
+        if (!targetWin) {
+            return false;
+        }
+
+        RECT winRect{};
+        if (!GetWindowRect(rootHwnd, &winRect)) {
+            return false;
+        }
+        const int screenX = static_cast<int>(static_cast<short>(LOWORD(msg->lParam)));
+        const int screenY = static_cast<int>(static_cast<short>(HIWORD(msg->lParam)));
+        if (screenX < winRect.left || screenX >= winRect.right
+            || screenY < winRect.top || screenY >= winRect.bottom) {
+            return false;
+        }
+
+        using GetDpiForWindowFn = UINT(WINAPI *)(HWND);
+        using GetSystemMetricsForDpiFn = int(WINAPI *)(int, UINT);
+        static GetDpiForWindowFn getDpiForWindow = []() -> GetDpiForWindowFn {
+            QLibrary user32(QStringLiteral("user32"));
+            return reinterpret_cast<GetDpiForWindowFn>(user32.resolve("GetDpiForWindow"));
+        }();
+        static GetSystemMetricsForDpiFn getSysMetricsForDpi = []() -> GetSystemMetricsForDpiFn {
+            QLibrary user32(QStringLiteral("user32"));
+            return reinterpret_cast<GetSystemMetricsForDpiFn>(user32.resolve("GetSystemMetricsForDpi"));
+        }();
+        const UINT rawDpi = getDpiForWindow ? getDpiForWindow(rootHwnd) : 96u;
+        const UINT dpi = rawDpi > 96u ? rawDpi : 96u;
+        auto metric = [dpi](int idx) -> int {
+            return getSysMetricsForDpi ? getSysMetricsForDpi(idx, dpi) : GetSystemMetrics(idx);
+        };
+
+        const bool maximized = IsZoomed(rootHwnd) != FALSE;
+        const int borderX = metric(SM_CXSIZEFRAME) + metric(SM_CXPADDEDBORDER);
+        const int borderY = metric(SM_CYSIZEFRAME) + metric(SM_CXPADDEDBORDER);
+        if (!maximized) {
+            if (screenX < winRect.left + borderX
+                || screenX >= winRect.right - borderX
+                || screenY < winRect.top + borderY
+                || screenY >= winRect.bottom - borderY) {
+                return false;
+            }
+        }
+
+        const int relX = screenX - winRect.left;
+        const int relY = screenY - winRect.top;
+
+        using DwmGetWindowAttributeFn = HRESULT(WINAPI *)(HWND, DWORD, PVOID, DWORD);
+        static DwmGetWindowAttributeFn getDwmAttr = []() -> DwmGetWindowAttributeFn {
+            QLibrary dwm(QStringLiteral("dwmapi"));
+            return reinterpret_cast<DwmGetWindowAttributeFn>(dwm.resolve("DwmGetWindowAttribute"));
+        }();
+        constexpr DWORD kDwmwaCaptionButtonBounds = 5;
+        RECT captionBounds{};
+        bool hasCaptionBounds = false;
+        if (getDwmAttr
+            && SUCCEEDED(getDwmAttr(rootHwnd, kDwmwaCaptionButtonBounds, &captionBounds, sizeof(captionBounds)))
+            && captionBounds.right > captionBounds.left
+            && captionBounds.bottom > captionBounds.top) {
+            hasCaptionBounds = true;
+            if (relX >= captionBounds.left && relX < captionBounds.right
+                && relY >= captionBounds.top && relY < captionBounds.bottom) {
+                return false;
+            }
+        }
+        if (!hasCaptionBounds) {
+            const int rightInsetPx = static_cast<int>(std::lround(142.0 * static_cast<double>(dpi) / 96.0));
+            const int topInsetPx = static_cast<int>(std::lround(38.0 * static_cast<double>(dpi) / 96.0));
+            const int visibleRight = (winRect.right - winRect.left) - (maximized ? borderX : 0);
+            const int visibleTop = maximized ? borderY : 0;
+            if (relX >= visibleRight - rightInsetPx && relY < visibleTop + topInsetPx) {
+                return false;
+            }
+        }
+
+        if (msg->hwnd != rootHwnd) {
+            wchar_t className[64]{};
+            const int len = GetClassNameW(msg->hwnd, className, 64);
+            if (len > 0 && std::wcsstr(className, L"_q_titlebar") != nullptr) {
+                *result = HTTRANSPARENT;
+                return true;
+            }
+            return false;
+        }
+
+        *result = HTCLIENT;
+        return true;
+    }
+};
+
 static void amuseic_apply_windows_dwm() {
+    static bool hitTestFilterInstalled = false;
+    if (!hitTestFilterInstalled && QCoreApplication::instance()) {
+        hitTestFilterInstalled = true;
+        static auto *hitTestFilter = new AmuseicWindowsHitTestFilter();
+        QCoreApplication::instance()->installNativeEventFilter(hitTestFilter);
+    }
+
     using DwmSetWindowAttributeFn = HRESULT(WINAPI *)(HWND, DWORD, LPCVOID, DWORD);
     static DwmSetWindowAttributeFn setAttr = []() -> DwmSetWindowAttributeFn {
         QLibrary dwm(QStringLiteral("dwmapi"));

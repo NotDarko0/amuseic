@@ -2714,12 +2714,13 @@ ApplicationWindow {
         }
 
         Item {
+            visible: !root.isMobileLayout && !root.topPlayerBarDocked
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.rightMargin: root.topRightWindowInset
             height: root.hasTopRightWindowControls ? root.topWindowControlsHeight : 16
-            z: Theme.zWebChrome - 1
+            z: Theme.zDefault + 1
 
             DragHandler {
                 target: null
@@ -2732,6 +2733,35 @@ ApplicationWindow {
                     if (root.visibility === Window.Maximized) root.showNormal()
                     else root.showMaximized()
                 }
+            }
+        }
+
+        Rectangle {
+            id: topChromeScrollScrim
+            readonly property bool activeChrome: root.hasTopRightWindowControls
+                && !root.isMobileLayout
+                && !root.topPlayerBarDocked
+                && !root.fullscreenCoversMain
+            readonly property real scrollY: root.pageFlickable ? root.pageFlickable.contentY : 0
+            readonly property real scrollProgress: activeChrome ? Math.max(0, Math.min(1, (scrollY - 2) / 24.0)) : 0
+            readonly property color tintBase: root.effectiveBgHex.length > 0 ? root.effectiveBgHex : Theme.pageBg
+
+            visible: activeChrome && opacity > 0.005
+            enabled: false
+            opacity: scrollProgress
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.leftMargin: (root.sidebarDock === "left" && !Theme.layoutSidebarFloating) || (root.dockedSidePanel && root.sidePanelDock === "left")
+                ? root.contentLeftInset : 0
+            anchors.right: parent.right
+            anchors.rightMargin: (root.sidebarDock === "right" && !Theme.layoutSidebarFloating) || (root.dockedSidePanel && root.sidePanelDock !== "left")
+                ? root.contentRightInset : 0
+            height: Math.max(56, root.topWindowControlsHeight + 18)
+            z: Theme.zDefault + 2
+
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Qt.rgba(topChromeScrollScrim.tintBase.r, topChromeScrollScrim.tintBase.g, topChromeScrollScrim.tintBase.b, 1.0) }
+                GradientStop { position: 1.0; color: Qt.rgba(topChromeScrollScrim.tintBase.r, topChromeScrollScrim.tintBase.g, topChromeScrollScrim.tintBase.b, 0.0) }
             }
         }
 
