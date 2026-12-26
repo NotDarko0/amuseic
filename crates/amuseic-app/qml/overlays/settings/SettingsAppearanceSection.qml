@@ -194,7 +194,7 @@ ColumnLayout {
 
         SettingsNavRow {
             title: Strings.t("Amuseic.Settings.Appearance.CustomThemesSection")
-            valueText: Theme.activeThemeId
+            valueText: Theme.activeThemeName
             onTriggered: {
                 sectionRoot.themeTab = "installed"
                 modal.openSubPage("custom_themes", Strings.t("Amuseic.Settings.Appearance.CustomThemesSection"))

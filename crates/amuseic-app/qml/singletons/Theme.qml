@@ -1366,6 +1366,15 @@ QtObject {
     readonly property bool systemIsDark: Qt.styleHints.colorScheme === Qt.ColorScheme.Dark
     readonly property bool isDark: colorMode === "dark" ? true : (colorMode === "light" ? false : systemIsDark)
     readonly property bool hasCustomTheme: activeThemeId !== "default" && activeThemeId.length > 0
+    readonly property string activeThemeName: {
+        const list = installedThemes || []
+        for (let i = 0; i < list.length; i++) {
+            if (list[i] && list[i].id === activeThemeId && list[i].name) {
+                return String(list[i].name)
+            }
+        }
+        return activeThemeId || "Default"
+    }
 
     readonly property real effectiveGlassTintOpacity: _numToken("glassTintOpacity", glassTintOpacity)
     readonly property real effectiveGlassBlurStrength: _numToken("glassBlurStrength", glassBlurStrength)
@@ -1576,7 +1585,7 @@ QtObject {
             }
             return sidebarSurface
         }
-        const a = effectiveGlassTintOpacity
+        const a = hasCustomTheme ? effectiveGlassTintOpacity : (isDark ? 0.72 : 0.80)
         if (hasAmbient) {
             return ambientDark ? Qt.rgba(0.094, 0.094, 0.110, a) : Qt.rgba(1.0, 1.0, 1.0, Math.max(0.18, a - 0.06))
         }

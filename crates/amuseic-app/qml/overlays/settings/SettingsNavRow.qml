@@ -71,9 +71,10 @@ Rectangle {
         SvgIcon {
             Layout.preferredWidth: 10
             Layout.preferredHeight: 10
-            iconWidth: 6
-            iconHeight: 10
-            source: "qrc:/icons/ui/chevron-right.svg"
+            iconWidth: 10
+            iconHeight: 6
+            rotation: -90
+            source: "qrc:/icons/ui/chevron-down.svg"
             iconColor: Theme.systemTertiary
         }
     }
