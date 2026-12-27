@@ -23,6 +23,7 @@ usage: amuseic-debug <command> [args]
   type <text...>            type text into the focused item
   key <sequence>            e.g. Return, Escape, Ctrl+F, Down
   scroll <dy>               scroll the page by dy pixels, negative for up
+  eval <js>                 run JavaScript in the scope of Main.qml, print its value
 EOF
 }
 
@@ -115,6 +116,12 @@ case "$command" in
         [[ -n "$dy" ]] || { usage >&2; exit 2; }
         curl -s --fail-with-body -X POST -H 'Content-Type: application/json' \
             -d "$(jq -cn --argjson dy "$dy" '{dy: $dy}')" "$base/scroll" | jq .
+        ;;
+    eval)
+        code="$*"
+        [[ -n "$code" ]] || { usage >&2; exit 2; }
+        curl -s --fail-with-body -X POST -H 'Content-Type: application/json' \
+            -d "$(jq -cn --arg code "$code" '{code: $code}')" "$base/eval" | jq .
         ;;
     ""|-h|--help)
         usage

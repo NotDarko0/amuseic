@@ -51,6 +51,7 @@ scripts/amuseic-debug click 120 340
 scripts/amuseic-debug click --text "Songs"
 scripts/amuseic-debug type "scaredy cat"
 scripts/amuseic-debug key Return
+scripts/amuseic-debug eval 'Router.currentPath'
 ```
 
 Endpoints, if you prefer raw `curl`:
@@ -69,6 +70,7 @@ Endpoints, if you prefer raw `curl`:
 | `POST /type {"text": "hello"}` | sends a key press/release per character to the focused item |
 | `POST /key {"key": "Return"}` | sends one key sequence, e.g. `Escape`, `Ctrl+F`, `Down` |
 | `POST /scroll {"dy": 400}` | scrolls the page under the window centre down by `dy` pixels (negative scrolls up) |
+| `POST /eval {"code": "..."}` | runs JavaScript in the scope of `Main.qml` and returns the last value, or `400` with the QML error |
 
 `/navigate` and `/search` return `503` until the QML bridge registers its Qt
 thread, which happens during startup. The input and screenshot routes return
@@ -76,6 +78,15 @@ thread, which happens during startup. The input and screenshot routes return
 focused item, so click a field first or press `Ctrl+F` for search; without one
 they return `409`. Requests that carry an `Origin` header are refused with
 `403`, so a browser page cannot drive the channel.
+
+Clicks on menus are unreliable, and `/key` does not trigger shortcuts such as
+`Escape`. Use `eval` for those: it reaches every `id`, function and bridge in
+`Main.qml`. To open Edit Info for a song, take its ID from `find`:
+
+```sh
+scripts/amuseic-debug eval 'handleContextAction("edit_song_info", { id: "i.abc123" })'
+scripts/amuseic-debug eval 'editSongInfoModal.isOpen'
+```
 
 ## Headless mode
 
