@@ -398,6 +398,7 @@ fn main() {
         "qml/overlays/ArtistBioModal.qml",
         "qml/overlays/MaxPinsModal.qml",
         "qml/overlays/ExplicitContentModal.qml",
+        "qml/overlays/UpdateAvailableModal.qml",
         "qml/overlays/NewPlaylistModal.qml",
         "qml/overlays/EditPlaylistModal.qml",
         "qml/overlays/EditSongInfoModal.qml",

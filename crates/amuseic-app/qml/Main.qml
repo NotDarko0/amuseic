@@ -91,6 +91,7 @@ ApplicationWindow {
     property bool newFolderModalOpen: false
     property bool explicitDialogOpen: false
     property string explicitDialogMode: "play"
+    property bool updateDialogOpen: false
     property var _pendingExplicitAction: null
     property var _lastPlayRetry: null
     property var miniPlayerWindow: null
@@ -1398,6 +1399,7 @@ ApplicationWindow {
             else if (root.findFriendsOpen) { root.findFriendsOpen = false; authBridge.clear_social_search() }
             else if (root.socialEditorOpen && !authBridge.social_busy) root.socialEditorOpen = false
             else if (root.explicitDialogOpen) { root.explicitDialogOpen = false; root._pendingExplicitAction = null }
+            else if (root.updateDialogOpen && !bridge.update_installing) { root.updateDialogOpen = false }
             else if (root.artistBioOpen) root.artistBioOpen = false
             else if (settingsModal.isOpen) settingsModal.close()
             else if (authModal.isOpen && !authBridge.auth_busy) authModal.close()
@@ -3448,7 +3450,7 @@ ApplicationWindow {
                 hasLeftTrafficLights: root.showMacTrafficLights
                 topWindowInset: root.topWindowControlsHeight
                 allowDoubleClickMaximize: root.hasTopRightWindowControls
-                backdropCaptureActive: root.fullscreenCoversMain && (contextMenu.shown || castPickerModal.shown || handoffIntroModal.shown || settingsModal.shown || authModal.shown || localeModal.shown || socialEditorModal.shown || findFriendsModal.shown || artistBioModal.shown || maxPinsModal.shown || explicitContentModal.shown || newPlaylistModal.shown || editPlaylistModal.shown || editSongInfoModal.shown || collaborationModal.shown || newFolderModal.shown || playerBar.sleepTimerMenuOpen)
+                backdropCaptureActive: root.fullscreenCoversMain && (contextMenu.shown || castPickerModal.shown || handoffIntroModal.shown || settingsModal.shown || authModal.shown || localeModal.shown || socialEditorModal.shown || findFriendsModal.shown || artistBioModal.shown || maxPinsModal.shown || explicitContentModal.shown || updateAvailableModal.shown || newPlaylistModal.shown || editPlaylistModal.shown || editSongInfoModal.shown || collaborationModal.shown || newFolderModal.shown || playerBar.sleepTimerMenuOpen)
                 playerBridge: root.playerBridgeRef
                 lyricsBridge: root.lyricsBridgeRef
                 onRightPaneModeChanged: {
@@ -3793,12 +3795,30 @@ ApplicationWindow {
         Timer {
             id: startupUpdateCheckTimer
             property bool _didRun: false
+            property bool _pendingStartupPrompt: false
             interval: 4000
             repeat: false
             running: Theme.settingsLoaded && Theme.autoCheckUpdates && !root._isOverlayLaunch && !_didRun
             onTriggered: {
                 _didRun = true
+                _pendingStartupPrompt = true
                 bridge.check_for_updates(Theme.updateChannel)
+            }
+        }
+
+        Connections {
+            target: bridge
+            function onUpdate_checkingChanged() {
+                if (bridge.update_checking || !startupUpdateCheckTimer._pendingStartupPrompt) return
+                startupUpdateCheckTimer._pendingStartupPrompt = false
+                if (bridge.update_available
+                        && bridge.update_can_self_update
+                        && bridge.update_download_url.length > 0
+                        && !settingsModal.isOpen
+                        && !authModal.isOpen
+                        && !handoffIntroModal.isOpen) {
+                    root.updateDialogOpen = true
+                }
             }
         }
 
@@ -3900,6 +3920,16 @@ ApplicationWindow {
                     root.explicitDialogOpen = false
                     if (typeof fn === "function") fn()
                 }
+            }
+        }
+
+        LazyOverlay {
+            id: updateAvailableModal
+            openWhen: root.updateDialogOpen
+            sourceComponent: UpdateAvailableModal {
+                backdropSource: root.fullscreenCoversMain ? fullscreenPlayer.item : scrollViewportContainer
+                appBridge: bridge
+                onDismissed: root.updateDialogOpen = false
             }
         }
 
