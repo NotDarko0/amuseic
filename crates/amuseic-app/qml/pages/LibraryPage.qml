@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Dialogs
 import QtQuick.Layouts
 import "../singletons"
 import "../components"
@@ -35,7 +34,7 @@ ColumnLayout {
     signal playShuffledRequested(var payload)
     signal loadMoreSongsRequested()
     signal shuffleSongsRequested()
-    signal uploadSongsRequested(var urls)
+    signal uploadSongsRequested()
     signal uploadErrorsDismissed()
     property bool canUploadSongs: false
     property int uploadCurrent: 0
@@ -77,6 +76,7 @@ ColumnLayout {
     readonly property var rawPrimaryItems: (Array.isArray(shelves) && shelves.length > 0 && Array.isArray(shelves[0].items)) ? shelves[0].items : []
 
     readonly property bool isRecentlyAddedView: currentPath === "/library/recently-added" || currentPath === "/library/recently-added/"
+    readonly property bool takesSongUploads: canUploadSongs && (isSongsView || isRecentlyAddedView)
     readonly property bool isAlbumsView: currentPath === "/library/albums" || currentPath === "/library/albums/"
     readonly property bool isSongsView: currentPath === "/library/songs" || currentPath === "/library/songs/"
     readonly property bool isMusicVideosView: currentPath === "/library/music-videos" || currentPath === "/library/music-videos/"
@@ -433,7 +433,7 @@ ColumnLayout {
 
                 Accessible.role: Accessible.Button
                 Accessible.name: uploadLabel.text
-                Accessible.onPressAction: uploadDialog.active = root.uploadTotal === 0
+                Accessible.onPressAction: if (root.uploadTotal === 0) root.uploadSongsRequested()
 
                 // @style Button kind=text hover=uploadMouse.containsMouse pressed=uploadMouse.pressed
                 Text {
@@ -454,31 +454,14 @@ ColumnLayout {
                     enabled: root.uploadTotal === 0
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: uploadDialog.active = true
+                    onClicked: root.uploadSongsRequested()
                 }
             }
         }
     }
 
-    Loader {
-        id: uploadDialog
-        visible: false
-        active: false
-        sourceComponent: FileDialog {
-            title: Strings.t("Amuseic.SongUpload.Button")
-            fileMode: FileDialog.OpenFiles
-            nameFilters: ["MP3, AAC (*.mp3 *.m4a)"]
-            onAccepted: {
-                root.uploadSongsRequested(selectedFiles)
-                uploadDialog.active = false
-            }
-            onRejected: uploadDialog.active = false
-        }
-        onLoaded: item.open()
-    }
-
     RowLayout {
-        visible: root.isSongsView && root.canUploadSongs && root.uploadErrors.length > 0
+        visible: root.takesSongUploads && root.uploadErrors.length > 0
         Layout.fillWidth: true
         Layout.leftMargin: root.gutter
         Layout.rightMargin: root.gutter

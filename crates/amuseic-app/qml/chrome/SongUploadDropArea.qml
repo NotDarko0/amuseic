@@ -1,7 +1,7 @@
 import QtQuick
 import "../singletons"
 
-// Takes song files dropped on the Songs page.
+// Takes song files dropped on the Songs and Recently Added pages.
 DropArea {
     id: root
     signal songsDropped(var urls)
