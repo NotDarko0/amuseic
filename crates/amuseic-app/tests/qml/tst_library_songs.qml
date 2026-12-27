@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../../qml/pages" as Pages
+import "../../qml/singletons"
 
 Item {
     id: host
@@ -124,6 +125,8 @@ Item {
         }
 
         function test_choosing_a_sort_asks_for_the_whole_library_in_that_order() {
+            const key = Theme.songsSortKey
+            const asc = Theme.songsSortAsc
             sortSpy.clear()
             page.toggleSort("dateAdded")
             compare(sortSpy.count, 1)
@@ -131,6 +134,8 @@ Item {
             compare(sortSpy.signalArguments[0][1], false)
             page.toggleSort("dateAdded")
             compare(sortSpy.signalArguments[1][1], true)
+            Theme.songsSortKey = key
+            Theme.songsSortAsc = asc
         }
 
         function test_songs_without_a_date_keep_the_order_they_arrive_in() {

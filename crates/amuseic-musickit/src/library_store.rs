@@ -3516,7 +3516,7 @@ impl LibraryStore {
         self.read_songs()
     }
 
-    /// One window of the whole library in `sort` order, and how many songs it holds.
+    /// One window of the whole library in `sort` order, and the number of songs in that window.
     pub fn songs_window(
         &self,
         offset: usize,
