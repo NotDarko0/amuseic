@@ -2478,8 +2478,8 @@ ApplicationWindow {
                         }
                         onRemoveTracksDownloadRequested: (ids) => playerBridge.remove_tracks_offline_json(JSON.stringify(ids))
                         onSeeAllRequested: (shelfPayload) => root.openSeeAllShelf(shelfPayload)
-                        onArtistClicked: (aid, aname) => root.navigateToArtist(aid, aname)
-                        onAlbumClicked: (albid, albname, tid, tkind) => root.navigateToAlbum(albid, albname, tid, tkind)
+                        onArtistClicked: (aid, aname, catalogId) => root.navigateToArtist(aid, aname, "", "", "", catalogId)
+                        onAlbumClicked: (albid, albname, tid, tkind, catalogId) => root.navigateToAlbum(albid, albname, tid, tkind, "", catalogId)
                         onFollowProfileRequested: (pid, follow) => {
                             if (!authBridge.is_authenticated) {
                                 authModal.open()
@@ -2642,8 +2642,8 @@ ApplicationWindow {
                                 onUploadErrorsDismissed: authBridge.song_upload_errors = ""
                                 onShuffleSongsRequested: root.playLibrarySongsShuffled(pageModel.title.length > 0 ? pageModel.title : root.routeTitleFor(entryHost.routePath))
                                 onContextMenuRequested: (payload, gx, gy) => contextMenu.build().openAt(payload, gx, gy)
-                                onArtistClicked: (aid, aname) => root.navigateToArtist(aid, aname)
-                                onAlbumClicked: (albid, albname, tid, tkind) => root.navigateToAlbum(albid, albname, tid, tkind)
+                                onArtistClicked: (aid, aname, catalogId) => root.navigateToArtist(aid, aname, "", "", "", catalogId)
+                                onAlbumClicked: (albid, albname, tid, tkind, catalogId) => root.navigateToAlbum(albid, albname, tid, tkind, "", catalogId)
                                 onToggleFavoriteRequested: (payload) => handleContextAction(payload && payload.is_favorited ? "unfavorite" : "favorite", payload, null)
                             }
                         }
@@ -2673,8 +2673,8 @@ ApplicationWindow {
                                 onPlayTrackListRequested: (tracks, index) => root.playTracksGuarded(tracks, index, false, pageModel.resource_id, (root.activeSeeAllShelf && root.activeSeeAllShelf.title) ? root.activeSeeAllShelf.title : pageModel.title)
                                 onContextMenuRequested: (payload, gx, gy) => contextMenu.build().openAt(payload, gx, gy)
                                 onToggleFavoriteRequested: (payload) => handleContextAction(payload && payload.is_favorited ? "unfavorite" : "favorite", payload, null)
-                                onArtistClicked: (aid, aname) => root.navigateToArtist(aid, aname)
-                                onAlbumClicked: (albid, albname, tid, tkind) => root.navigateToAlbum(albid, albname, tid, tkind)
+                                onArtistClicked: (aid, aname, catalogId) => root.navigateToArtist(aid, aname, "", "", "", catalogId)
+                                onAlbumClicked: (albid, albname, tid, tkind, catalogId) => root.navigateToAlbum(albid, albname, tid, tkind, "", catalogId)
                             }
                         }
                     }
@@ -4772,11 +4772,11 @@ ApplicationWindow {
             }
             return
         }
-        if (actionId === "go_album" && it.album_id) {
+        if (actionId === "go_album" && (it.album_id || it.album_catalog_id)) {
             root.navigateToAlbum(it.album_id, it.album_name, it.id, kind, root.catalogIdOf(it), it.album_catalog_id)
             return
         }
-        if (actionId === "go_artist" && it.artist_id) {
+        if (actionId === "go_artist" && (it.artist_id || it.artist_catalog_id)) {
             root.navigateToArtist(it.artist_id, it.artist_name, it.id, kind, root.catalogIdOf(it), it.artist_catalog_id)
             return
         }

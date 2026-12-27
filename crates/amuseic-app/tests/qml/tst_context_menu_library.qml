@@ -81,6 +81,17 @@ Item {
             verify(!canEdit({ selected_tracks: [owned, playlistOnly] }))
         }
 
+        function test_albumAndArtistShowWithEitherId() {
+            const links = (item) => {
+                menu.openAt(Object.assign({ id: "i.2", kind: "library-songs" }, item), 0, 0)
+                return menu.menuItems.map(row => row.id).filter(id => id === "go_album" || id === "go_artist")
+            }
+            compare(links({}), [])
+            compare(links({ album_id: "l.1", artist_id: "r.1" }), ["go_album", "go_artist"])
+            compare(links({ album_catalog_id: "77" }), ["go_album"])
+            compare(links({ artist_catalog_id: "55" }), ["go_artist"])
+        }
+
         function test_showInAppleMusic_data() {
             return [
                 { tag: "library album", item: { id: "l.1", kind: "library-albums" }, expected: true },

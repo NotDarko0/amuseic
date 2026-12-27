@@ -2341,7 +2341,6 @@ impl LibraryStore {
         );
         for artist in &mut artists {
             if let Some(old) = existing.iter().find(|old| old.id == artist.id) {
-                artist.catalog_id = old.catalog_id.clone();
                 artist.is_favorited = old.is_favorited;
             }
         }
@@ -6215,8 +6214,14 @@ mod tests {
             songs[0].artist_catalog_id = first.into();
             songs[1].artist_catalog_id = second.into();
             store.put_songs(&songs);
+            let edited = store.read_artists().unwrap();
             store.rebuild_daap_derived_collections();
             let artists = store.read_artists().unwrap();
+            let ids = |artists: &[LockupItem]| -> HashMap<String, String> {
+                let ids = artists.iter().map(|a| (a.id.clone(), a.catalog_id.clone()));
+                ids.collect()
+            };
+            assert_eq!(ids(&edited), ids(&artists));
             let others = artists.iter().filter(|a| a.id != "r.air");
             assert!(others.map(|a| &a.catalog_id).all(String::is_empty));
             let air = artists.iter().find(|a| a.id == "r.air").unwrap();

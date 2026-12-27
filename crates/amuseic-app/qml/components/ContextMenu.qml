@@ -299,10 +299,10 @@ Item {
         if (isTrack) {
             list.push({ id: "view_credits", label: Strings.t("ASE.Web.Music.ContextualMenu.ViewCredits"), icon: "qrc:/icons/actions/info.svg" })
         }
-        if (!isArtist && (it.album_id || "").length > 0) {
+        if (!isArtist && (it.album_id || it.album_catalog_id || "").length > 0) {
             list.push({ id: "go_album", label: Strings.t("ASE.Web.Music.ContextualMenu.ShowAlbum"), icon: "qrc:/icons/library/albums.svg" })
         }
-        if (!isArtist && (it.artist_id || "").length > 0) {
+        if (!isArtist && (it.artist_id || it.artist_catalog_id || "").length > 0) {
             list.push({ id: "go_artist", label: Strings.t("Amuseic.ContextMenu.GoToArtist"), icon: "qrc:/icons/actions/show-artist.svg" })
         }
 
