@@ -4708,11 +4708,13 @@ ApplicationWindow {
             Router.navigate("/credits/" + id, pageFlickable.contentY)
             return
         }
-        if (actionId === "show_in_apple_music" && it.catalog_id) {
-            const catRoute = kind === "library-playlists"
-                ? ("/playlist/" + it.catalog_id)
-                : ("/album/" + it.catalog_id)
-            Router.navigate(catRoute, pageFlickable.contentY)
+        if (actionId === "show_in_apple_music") {
+            if (it.catalog_id) {
+                const page = kind === "library-playlists" ? "/playlist/" : (kind === "library-albums" ? "/album/" : "/artist/")
+                Router.navigate(page + it.catalog_id, pageFlickable.contentY)
+            } else {
+                pageModel.resolve_catalog_route(kind, id, it.title || "")
+            }
             return
         }
         if (actionId === "view_profile") {
