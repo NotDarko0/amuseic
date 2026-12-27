@@ -105,7 +105,7 @@ pub(super) fn unix_timestamp_u32() -> u32 {
         .unwrap_or(0)
 }
 
-pub(super) fn open_session_and_db(
+pub(crate) fn open_session_and_db(
     client: *mut aauth_client,
     session: *mut aauth_store_session,
 ) -> Result<(DaapSession, u32, u32), AppleStoreError> {

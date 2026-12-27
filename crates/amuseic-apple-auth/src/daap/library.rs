@@ -526,11 +526,16 @@ fn fetch_around_refused<T>(
     }
 }
 
+/// Covers of songs and albums, by ID. `request` sends one small batch, given its item kind,
+/// song IDs and album IDs, so the caller can let other requests in between two of them.
 pub(crate) fn fetch_items_artwork(
-    client: *mut aauth_client,
-    session: *mut aauth_store_session,
     item_daap_ids: &[u32],
     cloud_album_ids: &[String],
+    request: &mut impl FnMut(
+        u8,
+        &[u32],
+        &[String],
+    ) -> Result<HashMap<String, HashMap<String, String>>, AppleStoreError>,
 ) -> Result<HashMap<String, (String, String)>, AppleStoreError> {
     let mut ids: Vec<u32> = item_daap_ids.iter().copied().filter(|&id| id > 0).collect();
     ids.sort_unstable();
@@ -545,21 +550,10 @@ pub(crate) fn fetch_items_artwork(
     album_ids.sort_unstable();
     album_ids.dedup();
 
-    if ids.is_empty() && album_ids.is_empty() {
-        return Ok(HashMap::new());
-    }
-
-    let bag = resolve_cloud_bag_urls(client, session)?;
-    let daap = DaapSession::open(client, session, &bag.daap_base_url)?;
-    let server_revision = daap.update_revision()?;
-    let db_id = daap.database_id(server_revision)?;
-
     let mut out: HashMap<String, (String, String)> = HashMap::new();
 
     for chunk in ids.chunks(50) {
-        let art_map = fetch_around_refused(chunk, &mut |ids| {
-            fetch_cloud_artwork_info(&daap, db_id, 2, ids, &[])
-        })?;
+        let art_map = fetch_around_refused(chunk, &mut |ids| request(2, ids, &[]))?;
         for (key, entries) in art_map {
             let (url, bg) = extract_artwork_url_and_bg(&entries);
             if !url.is_empty() || !bg.is_empty() {
@@ -573,7 +567,7 @@ pub(crate) fn fetch_items_artwork(
         .filter(|cid| !out.contains_key(cid))
         .collect();
     for chunk in remaining_albums.chunks(50) {
-        match fetch_cloud_artwork_info(&daap, db_id, 7, &[], chunk) {
+        match request(7, &[], chunk) {
             Ok(art_map) => {
                 for (key, entries) in art_map {
                     let (url, bg) = extract_artwork_url_and_bg(&entries);
@@ -2369,6 +2363,34 @@ fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn covers_are_asked_for_in_batches_and_albums_only_when_their_songs_had_none() {
+        let ids: Vec<u32> = (1..=120).collect();
+        let albums = ["with-cover", "without"].map(str::to_owned);
+        let mut asked = Vec::new();
+        let found = fetch_items_artwork(&ids, &albums, &mut |kind, ids, albums| {
+            asked.push((kind, ids.len(), albums.to_vec()));
+            let keys = ids.iter().map(u32::to_string).chain(albums.to_vec());
+            let with_album = ids.first().map(|_| "with-cover".to_owned());
+            let cover = HashMap::from([("url".to_owned(), "https://a/b.jpg".to_owned())]);
+            Ok(keys
+                .chain(with_album)
+                .map(|key| (key, cover.clone()))
+                .collect())
+        })
+        .unwrap();
+        assert_eq!(
+            asked,
+            [
+                (2, 50, vec![]),
+                (2, 50, vec![]),
+                (2, 20, vec![]),
+                (7, 0, vec!["without".to_owned()]),
+            ]
+        );
+        assert_eq!(found.len(), 122);
+    }
 
     fn atom(code: &[u8; 4], payload: &[u8]) -> Vec<u8> {
         let mut out = Vec::with_capacity(8 + payload.len());
