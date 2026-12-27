@@ -809,7 +809,7 @@ impl LibraryDb {
     }
 
     /// Stores which songs have saved lyrics: those with a token. A new token drops the stored
-    /// text. With `replace_all`, songs that are not in `tokens` have none.
+    /// text, unless that was saved here and had no token yet. With `replace_all`, songs that are not in `tokens` have none.
     pub fn save_lyrics_tokens(
         &self,
         tokens: &[(u32, &str)],
@@ -836,7 +836,7 @@ impl LibraryDb {
             let mut upsert = tx.prepare(
                 "INSERT INTO amuseic_song_lyrics (daap_id, token) VALUES (?1, ?2)
                  ON CONFLICT(daap_id) DO UPDATE SET
-                     text = CASE WHEN token = excluded.token THEN text END,
+                     text = CASE WHEN token IN ('', excluded.token) THEN text END,
                      token = excluded.token",
             )?;
             for (daap_id, token) in tokens {

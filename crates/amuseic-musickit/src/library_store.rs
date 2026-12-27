@@ -5200,7 +5200,9 @@ mod tests {
         store.save_song_lyrics(1, "", "Edited");
         assert_eq!(store.song_lyrics(1), lyrics("", Some("Edited")));
         store.save_lyrics_tokens(&[(1, "t2")], &[], false);
-        assert_eq!(store.song_lyrics(1), lyrics("t2", None));
+        assert_eq!(store.song_lyrics(1), lyrics("t2", Some("Edited")));
+        store.save_lyrics_tokens(&[(1, "t3")], &[], false);
+        assert_eq!(store.song_lyrics(1), lyrics("t3", None));
 
         store.save_song_lyrics(1, "", "");
         assert_eq!(store.song_lyrics(1), None);

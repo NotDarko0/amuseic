@@ -102,6 +102,17 @@ Item {
             compare(saveSpy.signalArguments[0][2], "New words")
         }
 
+        function test_lyricsAreAskedForAgainOnlyAfterAnError() {
+            openOneSong()
+            form.toggleLyrics()
+            form.toggleLyrics()
+            compare(requestSpy.count, 1)
+            form.errorKey = "Amuseic.EditInfo.LyricsLoadFailed"
+            form.toggleLyrics()
+            form.toggleLyrics()
+            compare(requestSpy.count, 2)
+        }
+
         function test_lyricsDoNotStayForTheNextSong() {
             openOneSong()
             form.lyricsJson = JSON.stringify({ text: "Old words", from_apple_music: false })

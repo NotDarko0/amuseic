@@ -101,7 +101,7 @@ its `id`, and tags you leave out keep their value. Reading takes
 about half a second per song. All songs are saved together.
 
 `--lyrics` takes a few seconds more per song. It adds `lyrics`, and
-`lyrics_from_apple_music`, which is `true` when you have not saved your own. `set` saves
+`lyrics_from_apple_music`, which is `true` when they are Apple Music's own. `set` saves
 changed `lyrics` as your own, one song after another. Empty text removes them.
 
 ## Exporting your library
