@@ -1778,7 +1778,7 @@ impl LibraryStore {
         };
         let mut missing_ids: HashSet<&str> = albums
             .iter()
-            .filter(|a| a.artwork_url.is_empty() || a.bg_color.is_empty())
+            .filter(|a| lacks_artwork(a))
             .map(|a| a.id.as_str())
             .collect();
         if missing_ids.is_empty() {
@@ -2047,18 +2047,14 @@ impl LibraryStore {
     }
 
     /// Returns `(album_id, numeric_catalog_song_id)` pairs for cached albums
-    /// that are missing either `artwork_url` or `bg_color` (e.g. after DAAP sync). The
-    /// catalog's color does not fit a cover the user set, so those need no `bg_color`.
+    /// that are missing either `artwork_url` or `bg_color` (e.g. after DAAP sync).
     pub fn albums_missing_artwork_or_bg(&self) -> Vec<(String, String)> {
         let (Some(albums), Some(songs)) = (self.read_albums(), self.read_songs()) else {
             return Vec::new();
         };
         let mut missing_ids: std::collections::HashSet<&str> = albums
             .iter()
-            .filter(|a| {
-                a.artwork_url.is_empty()
-                    || (a.bg_color.is_empty() && !is_custom_artwork(&a.artwork_url))
-            })
+            .filter(|a| lacks_artwork(a))
             .map(|a| a.id.as_str())
             .collect();
         if missing_ids.is_empty() {
@@ -2637,7 +2633,7 @@ impl LibraryStore {
         };
         let mut missing_album_ids: HashSet<&str> = albums
             .iter()
-            .filter(|a| a.artwork_url.is_empty() || a.bg_color.is_empty())
+            .filter(|a| lacks_artwork(a))
             .map(|a| a.id.as_str())
             .collect();
         if missing_album_ids.is_empty() {
@@ -4597,6 +4593,13 @@ fn song_album_key<'a>(song: Song<'a>) -> Cow<'a, str> {
         song.is_compilation(),
         song.id(),
     )
+}
+
+/// Whether the cover or its color has to be fetched. Apple has no color for a cover the user
+/// set, and the catalog's does not fit it, so those need none.
+fn lacks_artwork(album: &LockupItem) -> bool {
+    album.artwork_url.is_empty()
+        || (album.bg_color.is_empty() && !is_custom_artwork(&album.artwork_url))
 }
 
 /// IDs of albums with at least one song whose cover is a signed upload.
@@ -6579,6 +6582,48 @@ mod tests {
         let (lib_albums, _) = store.albums_missing_library_artwork();
         assert_eq!(lib_albums, vec!["l.alb1".to_owned()]);
 
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn uploaded_covers_without_a_color_are_not_fetched_again() {
+        let base = temp_base("uploaded-no-color");
+        let store = LibraryStore::new(Some(base.clone()));
+        let covers = [
+            (1, "l.uploaded", "https://a.blobstore.apple.com/cover"),
+            (2, "l.catalog", "https://is1-ssl.mzstatic.com/a.webp"),
+            (3, "l.none", ""),
+        ];
+        store.save_albums(
+            covers
+                .iter()
+                .map(|(_, id, cover)| {
+                    let mut album = sample_lockup(id, "library-albums");
+                    album.artwork_url = (*cover).to_owned();
+                    album.bg_color.clear();
+                    album
+                })
+                .collect(),
+        );
+        let songs = covers.map(|(daap_id, album_id, _)| {
+            let mut song = sample_track(&format!("i.{daap_id}"));
+            song.album_id = album_id.into();
+            (daap_id, song)
+        });
+        let (_, id_map) = store.apply_daap_songs_sync(songs.into(), &[], true);
+        store.record_daap_commit(10, Some(id_map), None, "en-GB", 1_750_000_000, true);
+
+        let mut from_daap: Vec<_> = store
+            .albums_missing_daap_artwork()
+            .into_iter()
+            .map(|(album_id, _, _)| album_id)
+            .collect();
+        from_daap.sort();
+        assert_eq!(from_daap, ["l.catalog", "l.none"]);
+
+        let (albums, songs) = store.albums_missing_library_artwork();
+        assert_eq!(albums, ["l.catalog", "l.none"]);
+        assert_eq!(songs, ["i.2", "i.3"]);
         let _ = std::fs::remove_dir_all(&base);
     }
 }
