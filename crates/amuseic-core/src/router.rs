@@ -104,7 +104,13 @@ pub enum Route {
     },
     LibraryRecentlyAdded,
     LibraryComposers,
+    LibraryComposer {
+        name: String,
+    },
     LibraryGenres,
+    LibraryGenre {
+        name: String,
+    },
     LibraryCompilations,
     LibraryTvAndMovies,
     JoinSharePlay {
@@ -447,8 +453,14 @@ impl Route {
                 sort: query.get("sort").cloned(),
             },
             ["library", "recently-added"] => Self::LibraryRecentlyAdded,
-            ["library", "composers"] => Self::LibraryComposers,
-            ["library", "genres"] => Self::LibraryGenres,
+            ["library", "composers"] => match query.get("name") {
+                Some(name) if !name.is_empty() => Self::LibraryComposer { name: name.clone() },
+                _ => Self::LibraryComposers,
+            },
+            ["library", "genres"] => match query.get("name") {
+                Some(name) if !name.is_empty() => Self::LibraryGenre { name: name.clone() },
+                _ => Self::LibraryGenres,
+            },
             ["library", "compilations"] => Self::LibraryCompilations,
             ["library", "tv-and-movies"] => Self::LibraryTvAndMovies,
             ["join"] => match query.get("p") {
@@ -572,7 +584,13 @@ impl Route {
             Self::LibraryMadeForYou { sort: None } => "/library/made-for-you".into(),
             Self::LibraryRecentlyAdded => "/library/recently-added".into(),
             Self::LibraryComposers => "/library/composers".into(),
+            Self::LibraryComposer { name } => {
+                format!("/library/composers?name={}", percent_encode_component(name))
+            }
             Self::LibraryGenres => "/library/genres".into(),
+            Self::LibraryGenre { name } => {
+                format!("/library/genres?name={}", percent_encode_component(name))
+            }
             Self::LibraryCompilations => "/library/compilations".into(),
             Self::LibraryTvAndMovies => "/library/tv-and-movies".into(),
             Self::JoinSharePlay { p, .. } => format!("/join?p={p}"),
@@ -862,7 +880,19 @@ mod tests {
             ),
             ("/library/recently-added", Route::LibraryRecentlyAdded),
             ("/library/composers", Route::LibraryComposers),
+            (
+                "/library/composers?name=Lennon%2FMcCartney",
+                Route::LibraryComposer {
+                    name: "Lennon/McCartney".into(),
+                },
+            ),
             ("/library/genres", Route::LibraryGenres),
+            (
+                "/library/genres?name=R%26B%2FSoul",
+                Route::LibraryGenre {
+                    name: "R&B/Soul".into(),
+                },
+            ),
             ("/library/compilations", Route::LibraryCompilations),
             ("/library/tv-and-movies", Route::LibraryTvAndMovies),
         ];
