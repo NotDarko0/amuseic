@@ -3531,6 +3531,7 @@ impl LibraryStore {
                 !is_hidden_song(&hidden, [song.id(), song.catalog_id(), song.album_id()])
             })
             .collect();
+        drop(hidden);
         sort.apply(&mut visible);
         let window: Vec<TrackItem> = visible
             .into_iter()
@@ -5565,6 +5566,23 @@ mod tests {
             assert_eq!(ids, expected, "{key} ascending={ascending}");
         }
         assert!(SongSort::parse("default", true).is_none());
+    }
+
+    #[test]
+    fn hidden_songs_do_not_leave_gaps_in_songs_windows() {
+        let base = temp_base("songs-window-hidden");
+        let store = LibraryStore::new(Some(base.clone()));
+        let songs = ["i.1", "i.2", "i.3", "i.4"].map(sample_track);
+        store.save_songs_shared(Arc::new(songs.into_iter().collect()));
+        store.hide_item("i.2");
+        let window = |offset| {
+            let (songs, count) = store.songs_window(offset, 2, SongSort::default()).unwrap();
+            let ids: Vec<String> = songs.into_iter().map(|song| song.id).collect();
+            (ids, count)
+        };
+        assert_eq!(window(0), (vec!["i.1".into(), "i.3".into()], 2));
+        assert_eq!(window(2), (vec!["i.4".into()], 1));
+        let _ = std::fs::remove_dir_all(base);
     }
 
     #[test]
