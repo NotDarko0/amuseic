@@ -599,6 +599,10 @@
     "description": "Label of the album artist field.",
     "value": "专辑艺人"
   },
+  "Amuseic.EditInfo.AppleMusicLyrics": {
+    "description": "Note below the lyrics box in the song info form while it shows Apple Music’s own lyrics.",
+    "value": "来自 Apple Music。编辑或粘贴即可保存你自己的版本。"
+  },
   "Amuseic.EditInfo.ChangeCover": {
     "description": "Button that picks a new cover image for the song or album.",
     "value": "更改封面…"
@@ -639,9 +643,17 @@
     "description": "Error shown when the tags of a song could not be loaded.",
     "value": "无法加载歌曲信息。"
   },
+  "Amuseic.EditInfo.LyricsFailed": {
+    "description": "Error shown when saving the lyrics of a song fails.",
+    "value": "无法保存歌词。"
+  },
   "Amuseic.EditInfo.Mixed": {
     "description": "Placeholder in a field where the open songs have different values.",
     "value": "多个值"
+  },
+  "Amuseic.EditInfo.NoLyrics": {
+    "description": "Placeholder of the empty lyrics box in the song info form, for a song without lyrics.",
+    "value": "没有歌词。请在此处粘贴。"
   },
   "Amuseic.EditInfo.PartlySaved": {
     "description": "Error shown when saving stopped partway through several songs.",

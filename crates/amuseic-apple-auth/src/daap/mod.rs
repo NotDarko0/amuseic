@@ -2,6 +2,7 @@ pub mod collaboration;
 pub(crate) mod dmap;
 mod export;
 pub(crate) mod library;
+pub(crate) mod lyrics;
 pub mod mutations;
 pub(crate) mod session;
 pub(crate) mod tags;

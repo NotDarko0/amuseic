@@ -599,6 +599,10 @@
     "description": "Label of the album artist field.",
     "value": "앨범 아티스트"
   },
+  "Amuseic.EditInfo.AppleMusicLyrics": {
+    "description": "Note below the lyrics box in the song info form while it shows Apple Music’s own lyrics.",
+    "value": "Apple Music에서 제공한 가사입니다. 편집하거나 붙여넣어 나만의 버전을 저장하세요."
+  },
   "Amuseic.EditInfo.ChangeCover": {
     "description": "Button that picks a new cover image for the song or album.",
     "value": "커버 변경…"
@@ -639,9 +643,17 @@
     "description": "Error shown when the tags of a song could not be loaded.",
     "value": "노래 정보를 불러올 수 없습니다."
   },
+  "Amuseic.EditInfo.LyricsFailed": {
+    "description": "Error shown when saving the lyrics of a song fails.",
+    "value": "가사를 저장할 수 없습니다."
+  },
   "Amuseic.EditInfo.Mixed": {
     "description": "Placeholder in a field where the open songs have different values.",
     "value": "여러 값"
+  },
+  "Amuseic.EditInfo.NoLyrics": {
+    "description": "Placeholder of the empty lyrics box in the song info form, for a song without lyrics.",
+    "value": "가사가 없습니다. 여기에 붙여넣으세요."
   },
   "Amuseic.EditInfo.PartlySaved": {
     "description": "Error shown when saving stopped partway through several songs.",

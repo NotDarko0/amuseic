@@ -563,6 +563,12 @@ CREATE TABLE IF NOT EXISTS amuseic_song_tags (
     tags_json TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS amuseic_song_lyrics (
+    daap_id INTEGER PRIMARY KEY,
+    token TEXT NOT NULL,
+    text TEXT
+);
+
 CREATE INDEX IF NOT EXISTS ItemAlbumPid ON item (album_pid ASC);
 CREATE INDEX IF NOT EXISTS ItemArtistPid ON item (item_artist_pid ASC);
 CREATE INDEX IF NOT EXISTS ItemMediaType ON item (media_type ASC, title_order ASC);
@@ -643,6 +649,7 @@ impl LibraryDb {
             "library_property",
             "item",
             "amuseic_song_tags",
+            "amuseic_song_lyrics",
             "item_extra",
             "item_store",
             "item_stats",
@@ -785,6 +792,79 @@ impl LibraryDb {
             }
         }
         tx.commit()
+    }
+
+    /// The token and, once it was stored, the text of the lyrics saved with this song.
+    pub fn load_song_lyrics(
+        &self,
+        daap_id: u32,
+    ) -> rusqlite::Result<Option<(String, Option<String>)>> {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        conn.query_row(
+            "SELECT token, text FROM amuseic_song_lyrics WHERE daap_id = ?1",
+            params![daap_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+    }
+
+    /// Stores which songs have saved lyrics: those with a token. A new token drops the stored
+    /// text. With `replace_all`, songs that are not in `tokens` have none.
+    pub fn save_lyrics_tokens(
+        &self,
+        tokens: &[(u32, &str)],
+        removed: &[u32],
+        replace_all: bool,
+    ) -> rusqlite::Result<()> {
+        let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let tx = conn.transaction()?;
+        {
+            let mut delete = tx.prepare("DELETE FROM amuseic_song_lyrics WHERE daap_id = ?1")?;
+            if replace_all {
+                let kept: HashSet<u32> = tokens.iter().map(|(daap_id, _)| *daap_id).collect();
+                let mut all = tx.prepare("SELECT daap_id FROM amuseic_song_lyrics")?;
+                let stored: Vec<u32> = all
+                    .query_map([], |row| row.get(0))?
+                    .collect::<rusqlite::Result<_>>()?;
+                for daap_id in stored.iter().filter(|id| !kept.contains(id)) {
+                    delete.execute(params![daap_id])?;
+                }
+            }
+            for daap_id in removed {
+                delete.execute(params![daap_id])?;
+            }
+            let mut upsert = tx.prepare(
+                "INSERT INTO amuseic_song_lyrics (daap_id, token) VALUES (?1, ?2)
+                 ON CONFLICT(daap_id) DO UPDATE SET
+                     text = CASE WHEN token = excluded.token THEN text END,
+                     token = excluded.token",
+            )?;
+            for (daap_id, token) in tokens {
+                if token.is_empty() {
+                    delete.execute(params![daap_id])?;
+                } else {
+                    upsert.execute(params![daap_id, token])?;
+                }
+            }
+        }
+        tx.commit()
+    }
+
+    /// Stores the text of a song's lyrics; empty text means that it has none.
+    pub fn save_song_lyrics(&self, daap_id: u32, token: &str, text: &str) -> rusqlite::Result<()> {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        if text.is_empty() {
+            conn.execute(
+                "DELETE FROM amuseic_song_lyrics WHERE daap_id = ?1",
+                params![daap_id],
+            )?;
+        } else {
+            conn.execute(
+                "INSERT OR REPLACE INTO amuseic_song_lyrics (daap_id, token, text) VALUES (?1, ?2, ?3)",
+                params![daap_id, token, text],
+            )?;
+        }
+        Ok(())
     }
 
     pub fn has_collection(&self, collection: &str) -> bool {

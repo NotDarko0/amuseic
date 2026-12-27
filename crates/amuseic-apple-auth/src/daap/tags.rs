@@ -104,7 +104,7 @@ impl DaapSongTags {
     }
 }
 
-fn find_item(data: &[u8], daap_id: u32) -> Option<&[u8]> {
+pub(super) fn find_item(data: &[u8], daap_id: u32) -> Option<&[u8]> {
     dmap::iter_atoms(data).find_map(|(tag, payload)| {
         if &tag == b"mlit" {
             let id = dmap::parse_u32_recursive(payload, *b"miid");

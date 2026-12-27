@@ -1,7 +1,7 @@
 use super::qobject;
 use super::state::{
-    current_locale, log_error, shared_client, shared_controller, shared_runtime,
-    wait_for_session_boot,
+    current_locale, log_error, shared_client, shared_controller, shared_library_store,
+    shared_runtime, wait_for_session_boot,
 };
 use amuseic_api::endpoints;
 use cxx_qt::{CxxQtType, Threading};
@@ -13,6 +13,9 @@ use amuseic_lyrics::{
     LyricDisplayTracker, LyricsSyncEngine, LyricsTiming, ParseOptions, ParsedLyrics, parse_lyrics,
     parse_lyrics_with_options, romanize::apply_offline_romanization,
 };
+
+/// `active_provider` while the player shows lyrics the user saved with the song.
+const SAVED_PROVIDER: &str = "saved";
 
 const SAMPLE_MOCK_TTML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <tt xmlns="http://www.w3.org/ns/ttml"
@@ -221,6 +224,19 @@ fn prepare_lyrics_payload(
     }
 }
 
+async fn load_saved_lyrics(song_id: &str, opts: ParseOptions) -> Option<ParsedLyrics> {
+    wait_for_session_boot().await;
+    let id = song_id.to_owned();
+    let loaded = tokio::task::spawn_blocking(move || {
+        super::song_tags::saved_lyrics(&id)
+            .and_then(|text| amuseic_lyrics::external::parse_user_text(&text, &opts))
+    });
+    loaded.await.unwrap_or_else(|err| {
+        log_error("lyrics", &format!("Saved lyrics task failed: {err}"));
+        None
+    })
+}
+
 fn prefers_offline_romanization(cfg: &crate::external_lyrics::LyricsConfig) -> bool {
     let prov = cfg.romanization_provider.trim();
     let script = cfg.transliteration_target_script.trim();
@@ -329,6 +345,16 @@ impl qobject::LyricsBridge {
         self.start_lyrics_load(sid, override_prov);
     }
 
+    pub fn reload_saved_lyrics(mut self: Pin<&mut Self>, daap_id: i32) {
+        let sid = self.song_id.to_string();
+        let shown = shared_library_store().daap_id_for_song(&sid);
+        if shown.is_none() || shown != u32::try_from(daap_id).ok() {
+            return;
+        }
+        self.as_mut().rust_mut().loaded_song_id.clear();
+        self.start_lyrics_load(sid, None);
+    }
+
     fn start_lyrics_load(
         mut self: Pin<&mut Self>,
         raw_song_id: String,
@@ -397,6 +423,9 @@ impl qobject::LyricsBridge {
         let offline_rom =
             self.offline_romanization_enabled && prefers_offline_romanization(&lyrics_cfg);
         let force_reload = provider_override.is_some();
+        let saved_first = provider_override
+            .as_deref()
+            .is_none_or(|provider| provider.eq_ignore_ascii_case("auto"));
         let source_mode = provider_override
             .map(|p| p.to_ascii_lowercase())
             .unwrap_or_else(|| {
@@ -467,7 +496,20 @@ impl qobject::LyricsBridge {
 
             let mut outcome_opt: Option<LyricsOutcome> = None;
 
-            if !force_reload {
+            if saved_first {
+                let opts = ParseOptions {
+                    offline_romanization: offline_rom,
+                };
+                outcome_opt = load_saved_lyrics(&sid, opts).await.map(|parsed| {
+                    LyricsOutcome::Found {
+                        song_id: sid.clone(),
+                        provider: SAVED_PROVIDER.to_owned(),
+                        parsed,
+                    }
+                });
+            }
+
+            if outcome_opt.is_none() && !force_reload {
                 if let Some(cached) =
                     crate::external_lyrics::get_cached_session_lyrics(&session_key)
                 {

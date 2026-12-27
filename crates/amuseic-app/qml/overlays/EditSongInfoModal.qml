@@ -18,6 +18,8 @@ Item {
     property string currentCover: ""
     // Apple Music's own cover, when the open songs have another one.
     property string catalogCover: ""
+    // {text, from_apple_music} of the one open song, once lyricsRequested was answered.
+    property string lyricsJson: ""
     property string errorKey: ""
     // Songs loaded so far, or saved before an error, out of progressTotal.
     property int progressDone: 0
@@ -38,6 +40,9 @@ Item {
     property string pickedCover: ""
     readonly property bool restoresCover: pickedCover.length > 0 && pickedCover === catalogCover
 
+    readonly property var lyrics: lyricsJson.length > 0 ? JSON.parse(lyricsJson) : null
+    property bool lyricsOpen: false
+
     property string openTool: ""
     property string toolMessage: ""
     property var undoStack: []
@@ -46,7 +51,8 @@ Item {
     property var suggestions: []
     property int suggestionIndex: -1
 
-    signal saveRequested(string editedJson, string cover)
+    signal saveRequested(string editedJson, string cover, string lyrics)
+    signal lyricsRequested()
     signal closed()
 
     // Fills in what has loaded and keeps what was already edited.
@@ -67,8 +73,12 @@ Item {
         checkTitles()
     }
 
+    onLyricsChanged: if (lyrics) lyricsField.load(lyrics.text, true)
+
     function reset() {
         pickedCover = ""
+        lyricsOpen = false
+        lyricsField.clear()
         openTool = ""
         toolMessage = ""
         undoStack = []
@@ -144,7 +154,7 @@ Item {
             const row = rows.get(i)
             return Object.assign({}, song, shared, { title: row.title, track_number: Number(row.number) })
         })
-        saveRequested(JSON.stringify(edited), pickedCover)
+        saveRequested(JSON.stringify(edited), pickedCover, lyricsField.text)
         close()
     }
 
@@ -223,6 +233,13 @@ Item {
         else if (suggestionIndex >= 0 && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Tab)) acceptSuggestion(suggestionIndex)
         else return
         event.accepted = event.key !== Qt.Key_Tab
+    }
+
+    function toggleLyrics() {
+        lyricsOpen = !lyricsOpen
+        if (!lyricsOpen) return
+        if (lyrics) lyricsInput.forceActiveFocus()
+        else lyricsRequested()
     }
 
     function pickCover() {
@@ -353,9 +370,11 @@ Item {
     component DialogButton: Rectangle {
         id: dialogButton
         property string label: ""
+        // Shown instead of the label.
+        property string icon: ""
         property bool primary: false
         signal clicked()
-        implicitWidth: Math.max(84, buttonText.implicitWidth + 24)
+        implicitWidth: icon.length > 0 ? 40 : Math.max(84, buttonText.implicitWidth + 24)
         implicitHeight: 32
         radius: 8
         color: !primary ? Theme.systemQuinary : enabled ? Theme.systemRed : Theme.systemQuaternary
@@ -365,11 +384,22 @@ Item {
         Text {
             id: buttonText
             anchors.centerIn: parent
+            visible: dialogButton.icon.length === 0
             text: dialogButton.label
             font.family: Typography.fontFamily
             font.pixelSize: Typography.bodySize
             font.weight: dialogButton.primary ? Font.DemiBold : Font.Normal
             color: dialogButton.primary ? "#ffffff" : Theme.systemPrimary
+        }
+        SvgIcon {
+            anchors.centerIn: parent
+            visible: dialogButton.icon.length > 0
+            width: 18
+            height: 18
+            iconWidth: 18
+            iconHeight: 18
+            source: dialogButton.icon
+            iconColor: buttonText.color
         }
         MouseArea {
             anchors.fill: parent
@@ -500,10 +530,22 @@ Item {
                     ColumnLayout {
                         spacing: 8
 
-                        DialogButton {
-                            label: Strings.t("Amuseic.EditInfo.ChangeCover")
-                            enabled: !modal.busy
-                            onClicked: modal.pickCover()
+                        RowLayout {
+                            spacing: 8
+
+                            DialogButton {
+                                label: Strings.t("Amuseic.EditInfo.ChangeCover")
+                                enabled: !modal.busy
+                                onClicked: modal.pickCover()
+                            }
+                            DialogButton {
+                                label: Strings.t("ASE.Web.Music.MediaComponents.Lyrics.Header")
+                                icon: "qrc:/icons/library/songs.svg"
+                                primary: modal.lyricsOpen
+                                visible: !modal.several
+                                enabled: !modal.busy
+                                onClicked: modal.toggleLyrics()
+                            }
                         }
                         DialogButton {
                             label: Strings.t("Amuseic.EditInfo.RevertCover")
@@ -511,6 +553,79 @@ Item {
                             enabled: !modal.busy
                             onClicked: modal.pickedCover = modal.catalogCover
                         }
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.columnSpan: 2
+                    Layout.bottomMargin: 8
+                    visible: modal.lyricsOpen
+                    spacing: 6
+
+                    FieldBox {
+                        id: lyricsField
+                        input: lyricsInput
+                        implicitHeight: 220
+                        Layout.fillWidth: true
+
+                        Flickable {
+                            id: lyricsScroll
+                            anchors.fill: parent
+                            anchors.margins: 1
+                            contentHeight: lyricsInput.height
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+
+                            TextEdit {
+                                id: lyricsInput
+                                width: lyricsScroll.width
+                                height: Math.max(implicitHeight, lyricsScroll.height)
+                                leftPadding: 9
+                                rightPadding: 9
+                                topPadding: 6
+                                bottomPadding: 6
+                                activeFocusOnTab: true
+                                selectByMouse: true
+                                enabled: !modal.busy && modal.lyrics !== null
+                                textFormat: TextEdit.PlainText
+                                wrapMode: TextEdit.Wrap
+                                font.family: Typography.fontFamily
+                                font.pixelSize: Typography.bodySize
+                                color: Theme.systemPrimary
+                                Accessible.name: Strings.t("ASE.Web.Music.MediaComponents.Lyrics.Header")
+                                onCursorRectangleChanged: {
+                                    if (!activeFocus) return
+                                    const bottom = cursorRectangle.y + cursorRectangle.height + bottomPadding
+                                    if (cursorRectangle.y < lyricsScroll.contentY) lyricsScroll.contentY = Math.max(0, cursorRectangle.y - topPadding)
+                                    else if (bottom > lyricsScroll.contentY + lyricsScroll.height) lyricsScroll.contentY = bottom - lyricsScroll.height
+                                }
+                            }
+                        }
+                        Text {
+                            x: 10
+                            y: 7
+                            visible: modal.lyrics !== null && lyricsInput.text.length === 0
+                            text: Strings.t("Amuseic.EditInfo.NoLyrics")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.bodySize
+                            color: Theme.systemTertiary
+                        }
+                        Spinner {
+                            anchors.centerIn: parent
+                            visible: modal.lyricsOpen && modal.lyrics === null && modal.errorKey.length === 0
+                            running: visible
+                            width: 16
+                            height: 16
+                        }
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        visible: modal.lyrics !== null && modal.lyrics.from_apple_music
+                        text: Strings.t("Amuseic.EditInfo.AppleMusicLyrics")
+                        wrapMode: Text.WordWrap
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.caption1Size
+                        color: Theme.systemSecondary
                     }
                 }
 
@@ -546,13 +661,14 @@ Item {
                     NumberField { id: discCountField; tag: "disc_count"; label: Strings.t("Amuseic.EditInfo.DiscCount") }
                 }
 
+                FieldLabel { text: Strings.t("Amuseic.EditInfo.Compilation") }
                 SettingsSwitchRow {
-                    Layout.columnSpan: 2
+                    Layout.fillWidth: false
                     Layout.leftMargin: 0
                     Layout.rightMargin: 0
                     Layout.topMargin: 4
                     Layout.bottomMargin: 4
-                    title: Strings.t("Amuseic.EditInfo.Compilation")
+                    spacing: 0
                     checked: modal.compilation
                     enabled: !modal.busy
                     onToggled: value => {

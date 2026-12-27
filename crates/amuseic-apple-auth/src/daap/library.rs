@@ -51,6 +51,8 @@ pub struct DaapTrack {
     pub reactions: Vec<String>,
     /// What the Edit Info form shows. `None` when the request left some of the tags out.
     pub tags: Option<super::DaapSongTags>,
+    /// Changes with the lyrics the user saved for the song. Empty when there are none.
+    pub lyrics_token: String,
     pub artwork_colors: Vec<String>,
     pub date_modified_unix: u64,
     /// File extension, such as `mp3`.
@@ -1215,6 +1217,7 @@ fn parse_items_response_page(data: &[u8]) -> (Vec<DaapTrack>, Vec<u32>, Option<S
 fn parse_track_mlit(buf: &[u8]) -> Option<DaapTrack> {
     let mut track = DaapTrack {
         tags: super::DaapSongTags::from_item(buf).ok(),
+        lyrics_token: super::lyrics::lyrics_token(buf).unwrap_or_default(),
         ..Default::default()
     };
     for (tag, val) in dmap::iter_atoms(buf) {

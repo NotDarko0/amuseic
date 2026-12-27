@@ -1,8 +1,9 @@
 use super::qobject;
 use super::state::{
-    current_locale, log_error, log_info, shared_client, shared_controller, shared_hls_backend,
-    shared_library_store, shared_runtime,
+    current_auth_bridge_thread, current_locale, log_error, log_info, shared_client,
+    shared_controller, shared_hls_backend, shared_library_store, shared_runtime,
 };
+use amuseic_api::client::ApiError;
 use amuseic_api::endpoints;
 use amuseic_apple_auth::{AppleStoreError, DaapSongTags, DaapSongTagsEdit};
 use amuseic_core::artwork::{ArtworkFormat, format_artwork_url_js, is_custom_artwork};
@@ -10,8 +11,10 @@ use amuseic_core::models::TrackItem;
 use amuseic_core::song_list::SongList;
 use amuseic_core::tag_suggestions;
 use amuseic_core::title_tools::{self, SongTitle, TitleTool};
+use amuseic_lyrics::parser::parse_lyrics;
 use cxx_qt::{CxxQtThread, CxxQtType, Threading};
 use cxx_qt_lib::QString;
+use serde::Serialize;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use std::pin::Pin;
@@ -23,6 +26,7 @@ const LOAD_FAILED: &str = "Amuseic.EditInfo.LoadFailed";
 const SAVE_FAILED: &str = "Amuseic.EditInfo.SaveFailed";
 const PARTLY_SAVED: &str = "Amuseic.EditInfo.PartlySaved";
 const COVER_FAILED: &str = "Amuseic.EditInfo.CoverFailed";
+const LYRICS_FAILED: &str = "Amuseic.EditInfo.LyricsFailed";
 /// Edge in pixels of an Apple Music cover that is put back.
 const CATALOG_COVER_SIZE: u32 = 1500;
 const COVER_ATTEMPTS: u32 = 5;
@@ -56,6 +60,27 @@ pub(super) struct LoadedSongTags {
     catalog_cover: Option<String>,
     /// Address of the image last uploaded from the form.
     uploaded_cover: Option<String>,
+    /// Empty for a song that is not from Apple Music.
+    catalog_id: String,
+    /// `None` until the form asks for them.
+    lyrics: Option<SongLyrics>,
+}
+
+/// What an editor of the lyrics starts with. `text` is empty for a song without lyrics.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub(super) struct SongLyrics {
+    pub(super) text: String,
+    /// Whether `text` is Apple Music's own, because the user saved none.
+    pub(super) from_apple_music: bool,
+}
+
+impl SongLyrics {
+    /// The text to save for `typed`, or `None` when that changes nothing.
+    fn changed<'a>(&self, typed: &'a str) -> Option<&'a str> {
+        let typed = typed.trim();
+        let changed = typed != self.text.trim();
+        (changed && !(typed.is_empty() && self.from_apple_music)).then_some(typed)
+    }
 }
 
 /// Tags the song list does not have. They stay out of the form until Apple returns them.
@@ -99,6 +124,8 @@ impl LoadedSongTags {
             id: track.id,
             catalog_cover: None,
             uploaded_cover: None,
+            catalog_id: track.catalog_id,
+            lyrics: None,
         }
     }
 
@@ -166,6 +193,7 @@ impl qobject::AuthBridge {
         self.as_mut().set_song_tags_cover(QString::default());
         self.as_mut()
             .set_song_tags_catalog_cover(QString::default());
+        self.as_mut().set_song_tags_lyrics(QString::default());
         self.as_mut().set_song_tags_error(QString::default());
         self.as_mut().set_song_tags_done(0);
         self.as_mut().set_song_tags_total(0);
@@ -265,11 +293,43 @@ impl qobject::AuthBridge {
         });
     }
 
+    /// Fills `song_tags_lyrics` with the [`SongLyrics`] of the one open song as JSON, or sets
+    /// `song_tags_error`.
+    pub fn load_song_lyrics(mut self: Pin<&mut Self>) {
+        let [song] = self.song_tags_loaded.as_slice() else {
+            return;
+        };
+        let song = song.clone();
+        self.as_mut().set_song_tags_error(QString::default());
+        let request = self.song_tags_request.load(Ordering::Acquire);
+        let qt_thread = self.qt_thread();
+        shared_runtime().spawn_blocking(move || {
+            let result = fetch_lyrics(song.daap_id, &song.catalog_id);
+            let _ = qt_thread.queue(move |mut qobj| {
+                if qobj.song_tags_request.load(Ordering::Acquire) != request {
+                    return;
+                }
+                match result {
+                    Ok(lyrics) => {
+                        let json = QString::from(&json!(lyrics).to_string());
+                        let songs = &mut qobj.as_mut().rust_mut().get_mut().song_tags_loaded;
+                        songs[0].lyrics = Some(lyrics);
+                        qobj.set_song_tags_lyrics(json);
+                    }
+                    Err(err) => {
+                        log_error("library", &format!("Could not load song lyrics: {err}"));
+                        qobj.set_song_tags_error(QString::from(LOAD_FAILED));
+                    }
+                }
+            });
+        });
+    }
+
     /// Call when the form closes. Stops a running load, which holds up playback requests,
     /// but not a save.
     pub fn cancel_song_tags_load(mut self: Pin<&mut Self>) {
         *SUGGESTED_SONGS.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        if self.song_tags_loading {
+        if !self.song_tags_busy {
             self.song_tags_request.fetch_add(1, Ordering::AcqRel);
             self.as_mut().set_song_tags_loading(false);
         }
@@ -277,10 +337,15 @@ impl qobject::AuthBridge {
 
     /// Shows the edited form of the loaded songs, given in the same order, everywhere at
     /// once, then saves it to Apple. `cover` is an image to put on all of them, the
-    /// `song_tags_catalog_cover` to give each its Apple Music cover back, or empty. What
-    /// could not be saved goes back to how it was, with `song_tags_error` set.
-    /// `song_tags_revision` rises on both.
-    pub fn save_song_tags(mut self: Pin<&mut Self>, edited_json: &QString, cover: &QString) {
+    /// `song_tags_catalog_cover` to give each its Apple Music cover back, or empty.
+    /// `lyrics` counts once `song_tags_lyrics` has loaded. What could not be saved goes back
+    /// to how it was, with `song_tags_error` set. `song_tags_revision` rises on both.
+    pub fn save_song_tags(
+        mut self: Pin<&mut Self>,
+        edited_json: &QString,
+        cover: &QString,
+        lyrics: &QString,
+    ) {
         if self.song_tags_busy {
             return;
         }
@@ -320,6 +385,7 @@ impl qobject::AuthBridge {
         self.as_mut().set_song_tags_loading(false);
         self.as_mut().set_song_tags_error(QString::default());
         self.as_mut().set_song_tags_busy(true);
+        let lyrics = lyrics.to_string();
         let qt_thread = self.qt_thread();
         shared_runtime().spawn_blocking(move || {
             let before = shared_library_store()
@@ -344,6 +410,9 @@ impl qobject::AuthBridge {
             let mut with_new_cover = Vec::new();
             if let (Ok(()), Some(cover)) = (&result, &cover) {
                 (with_new_cover, result) = save_cover(&mut songs, cover);
+            }
+            if let (Ok(()), [song]) = (&result, songs.as_mut_slice()) {
+                result = save_edited_lyrics(song, &lyrics);
             }
             let failed = result.is_err();
             if failed {
@@ -399,6 +468,7 @@ impl qobject::AuthBridge {
 enum SaveFailure {
     Tags,
     Cover,
+    Lyrics,
 }
 
 impl SaveFailure {
@@ -407,6 +477,7 @@ impl SaveFailure {
             Self::Tags if saved > 0 => PARTLY_SAVED,
             Self::Tags => SAVE_FAILED,
             Self::Cover => COVER_FAILED,
+            Self::Lyrics => LYRICS_FAILED,
         }
     }
 }
@@ -562,6 +633,109 @@ fn save_cover(
         }
     }
     (changed, Ok(()))
+}
+
+fn save_edited_lyrics(song: &mut LoadedSongTags, typed: &str) -> Result<(), SaveFailure> {
+    let Some(loaded) = &song.lyrics else {
+        return Ok(());
+    };
+    let saved = save_lyrics(song.daap_id, loaded, typed).map_err(|err| {
+        log_error("library", &format!("Could not save song lyrics: {err}"));
+        SaveFailure::Lyrics
+    })?;
+    if saved.is_some() {
+        song.lyrics = saved;
+    }
+    Ok(())
+}
+
+/// Saves `typed` as the song's own lyrics and returns them, or `None` when it changes nothing
+/// about the `loaded` ones. Empty text removes the saved lyrics.
+pub(super) fn save_lyrics(
+    daap_id: u32,
+    loaded: &SongLyrics,
+    typed: &str,
+) -> Result<Option<SongLyrics>, String> {
+    let Some(text) = loaded.changed(typed) else {
+        return Ok(None);
+    };
+    shared_hls_backend()
+        .apple_store()
+        .upload_song_lyrics(daap_id, text)
+        .map_err(|err| err.to_string())?;
+    shared_library_store().save_song_lyrics(daap_id, "", text);
+    if let (Some(thread), Ok(id)) = (current_auth_bridge_thread(), i32::try_from(daap_id)) {
+        let _ = thread.queue(move |qobj| qobj.song_lyrics_saved(id));
+    }
+    log_info("library", "Saved song lyrics");
+    super::library_sync::spawn_library_sync_after_change();
+    Ok(Some(SongLyrics {
+        text: text.to_owned(),
+        from_apple_music: false,
+    }))
+}
+
+/// Downloads the lyrics the user saved with a song. `None` when there are none.
+fn download_saved_lyrics(daap_id: u32) -> Result<Option<String>, String> {
+    let saved = shared_hls_backend()
+        .apple_store()
+        .daap_song_lyrics(daap_id)
+        .map_err(|err| err.to_string())?;
+    Ok(saved.map(|text| text.replace("\r\n", "\n").replace('\r', "\n")))
+}
+
+/// The lyrics the user saved with this library or catalog song, for the player. Blocks while
+/// they download the first time.
+pub(super) fn saved_lyrics(song_id: &str) -> Option<String> {
+    let store = shared_library_store();
+    let daap_id = store.daap_id_for_song(song_id)?;
+    let stored = store.song_lyrics(daap_id)?;
+    if stored.text.is_some() {
+        return stored.text;
+    }
+    match download_saved_lyrics(daap_id) {
+        Ok(text) => {
+            store.save_song_lyrics(daap_id, &stored.token, text.as_deref().unwrap_or_default());
+            text
+        }
+        Err(err) => {
+            log_error("lyrics", &format!("Could not load the saved lyrics: {err}"));
+            None
+        }
+    }
+}
+
+/// The lyrics saved with the song, or else Apple Music's own. `catalog_id` is empty for a
+/// song that is not from Apple Music.
+pub(super) fn fetch_lyrics(daap_id: u32, catalog_id: &str) -> Result<SongLyrics, String> {
+    if let Some(text) = download_saved_lyrics(daap_id)? {
+        return Ok(SongLyrics {
+            text,
+            from_apple_music: false,
+        });
+    }
+    if catalog_id.is_empty() {
+        return Ok(SongLyrics::default());
+    }
+    let (sf, lang) = current_locale();
+    let found = shared_runtime().block_on(endpoints::fetch_song_lyrics(
+        shared_client(),
+        &sf,
+        &lang,
+        catalog_id,
+    ));
+    match found {
+        Ok(found) => Ok(SongLyrics {
+            text: parse_lyrics(&found.ttml)
+                .map_err(|err| err.to_string())?
+                .plain_text(),
+            from_apple_music: true,
+        }),
+        Err(ApiError::BadStatus { status: 404, .. } | ApiError::EmptyBody(_)) => {
+            Ok(SongLyrics::default())
+        }
+        Err(err) => Err(err.to_string()),
+    }
 }
 
 /// Reads a local image, or downloads a cover from the Apple Music catalog.
@@ -756,6 +930,23 @@ mod tests {
             serde_json::from_str(&form_json(&[song]).to_string()).unwrap();
         assert_eq!(form[0]["year"], 2025);
         assert_eq!(form[0]["comment"], "");
+    }
+
+    #[test]
+    fn only_edited_lyrics_are_saved() {
+        let loaded = |text: &str, from_apple_music| SongLyrics {
+            text: text.into(),
+            from_apple_music,
+        };
+        let own = loaded("One\nTwo\n", false);
+        assert_eq!(own.changed("One\nTwo"), None);
+        assert_eq!(own.changed(" One\nThree\n"), Some("One\nThree"));
+        assert_eq!(own.changed(""), Some(""));
+
+        let apple = loaded("One", true);
+        assert_eq!(apple.changed("One"), None);
+        assert_eq!(apple.changed("Two"), Some("Two"));
+        assert_eq!(apple.changed(" "), None, "nothing saved to remove");
     }
 
     #[test]

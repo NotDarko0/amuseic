@@ -562,7 +562,7 @@ Item {
                         required property var modelData
                         readonly property bool isCurrent: root.lyricsBridge
                             && (root.lyricsBridge.active_provider === modelData.id
-                                || (modelData.id === "auto" && root.lyricsBridge.active_provider === ""))
+                                || (modelData.id === "auto" && ["", "saved"].includes(root.lyricsBridge.active_provider)))
                         Layout.fillWidth: true
                         height: 24
                         radius: 5

@@ -13,6 +13,29 @@ const MAX_ARTWORK_BYTES: usize = 25 * 1024 * 1024;
 const MAX_WORK_ORDER_ATTEMPTS: usize = 5;
 const MAX_UPLOAD_RESPONSE_ATTEMPTS: usize = 6;
 
+/// What a cloud asset upload puts on a playlist or song.
+#[derive(Debug, Clone, Copy)]
+enum CloudAsset {
+    Artwork,
+    Lyrics,
+}
+
+impl CloudAsset {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Artwork => "artwork",
+            Self::Lyrics => "lyrics",
+        }
+    }
+
+    fn token_key(self) -> &'static str {
+        match self {
+            Self::Artwork => "token-artwork",
+            Self::Lyrics => "token-lyrics",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 struct WorkOrder {
     /// `upload-playlist` or `upload-track`, repeated in the final request.
@@ -69,13 +92,14 @@ pub(crate) fn upload_playlist_artwork_inner(
     let cloud_id = daap_ctx.cloud_id;
     drop(daap_ctx);
 
-    upload_artwork_bytes_with_ctx(
+    upload_asset_with_ctx(
         client,
         session,
         &bag,
         &cuid,
         &troveid,
         dsid,
+        CloudAsset::Artwork,
         &[cloud_id],
         &image_bytes,
     )
@@ -93,6 +117,51 @@ pub(crate) fn upload_song_artwork_inner(
     image_bytes: &[u8],
 ) -> Result<String, AppleStoreError> {
     validate_artwork(image_bytes)?;
+    upload_song_asset(
+        client,
+        session,
+        guid,
+        account_id,
+        cached_cloud_info,
+        CloudAsset::Artwork,
+        daap_ids,
+        image_bytes,
+    )
+}
+
+/// Uploads plain text as the lyrics of a library song. Empty text removes them.
+pub(crate) fn upload_song_lyrics_inner(
+    client: *mut aauth_client,
+    session: *mut aauth_store_session,
+    guid: &str,
+    account_id: &str,
+    cached_cloud_info: &mut Option<(String, String)>,
+    daap_id: u32,
+    lyrics: &str,
+) -> Result<String, AppleStoreError> {
+    upload_song_asset(
+        client,
+        session,
+        guid,
+        account_id,
+        cached_cloud_info,
+        CloudAsset::Lyrics,
+        &[daap_id],
+        lyrics.as_bytes(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn upload_song_asset(
+    client: *mut aauth_client,
+    session: *mut aauth_store_session,
+    guid: &str,
+    account_id: &str,
+    cached_cloud_info: &mut Option<(String, String)>,
+    asset: CloudAsset,
+    daap_ids: &[u32],
+    bytes: &[u8],
+) -> Result<String, AppleStoreError> {
     let dsid = parse_dsid(account_id)?;
     let bag = resolve_cloud_bag_urls(client, session)?;
     let (cuid, troveid) = ensure_cloud_client_info(
@@ -102,15 +171,16 @@ pub(crate) fn upload_song_artwork_inner(
         guid,
         cached_cloud_info,
     )?;
-    upload_artwork_bytes_with_ctx(
+    upload_asset_with_ctx(
         client,
         session,
         &bag,
         &cuid,
         &troveid,
         dsid,
+        asset,
         &daap_ids.iter().copied().map(i64::from).collect::<Vec<_>>(),
-        image_bytes,
+        bytes,
     )
 }
 
@@ -204,33 +274,45 @@ fn parse_dsid(account_id: &str) -> Result<i64, AppleStoreError> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn upload_artwork_bytes_with_ctx(
+fn upload_asset_with_ctx(
     client: *mut aauth_client,
     session: *mut aauth_store_session,
     bag: &CloudBagUrls,
     cuid: &str,
     troveid: &str,
     dsid: i64,
+    asset: CloudAsset,
     cloud_ids: &[i64],
-    image_bytes: &[u8],
+    bytes: &[u8],
 ) -> Result<String, AppleStoreError> {
     // Apple answers with work for the first ID and links the others to it.
     let &cloud_id = cloud_ids
         .first()
-        .ok_or_else(|| AppleStoreError::Store("Artwork upload needs a cloud ID".into()))?;
-    let md5 = md5_hex(image_bytes);
-    let sha256 = sha256_hex(image_bytes);
+        .ok_or_else(|| AppleStoreError::Store("Cloud upload needs a cloud ID".into()))?;
+    let md5 = md5_hex(bytes);
+    let sha256 = sha256_hex(bytes);
 
     let init_plist = build_initiate_plist(
         cuid,
         troveid,
         dsid,
+        asset,
         cloud_ids,
-        image_bytes.len(),
+        bytes.len(),
         &md5,
         &sha256,
     );
     let init_resp = send_plist_gzip(client, session, &bag.cloud_assets_update, &init_plist)?;
+    if bytes.is_empty() {
+        // Apple removes the asset at once and has no upload to hand out.
+        return match init_resp.get("all-work-completed") {
+            Some(plist::Value::Boolean(true)) => Ok(String::new()),
+            _ => Err(AppleStoreError::Store(format!(
+                "Apple Cloud did not remove the {}",
+                asset.key()
+            ))),
+        };
+    }
 
     let download_requests_url = init_resp
         .get("download-requests-url")
@@ -263,7 +345,7 @@ fn upload_artwork_bytes_with_ctx(
             std::thread::sleep(Duration::from_millis(sleep_ms));
         }
         let resp = send_plist_gzip(client, session, &download_requests_url, &work_order_req)?;
-        if let Some(order) = parse_work_order(&resp) {
+        if let Some(order) = parse_work_order(&resp, asset) {
             work_order = Some(order);
             break;
         }
@@ -273,18 +355,19 @@ fn upload_artwork_bytes_with_ctx(
             .unwrap_or(1000);
         if attempt + 1 == MAX_WORK_ORDER_ATTEMPTS {
             return Err(AppleStoreError::Store(
-                "Timed out waiting for Apple Cloud artwork upload work order".into(),
+                "Timed out waiting for Apple Cloud upload work order".into(),
             ));
         }
     }
 
     let order = work_order.ok_or_else(|| {
-        AppleStoreError::Store("Apple Cloud did not return an artwork upload work order".into())
+        AppleStoreError::Store("Apple Cloud did not return an upload work order".into())
     })?;
 
-    let put_status = put_artwork_bytes(&order.upload_url, &order.headers, image_bytes)?;
+    let put_status = put_asset_bytes(&order.upload_url, &order.headers, bytes)?;
     eprintln!(
-        "[amuseic-artwork] PUT artwork succeeded (HTTP {put_status}, cloud_id={cloud_id}, has_response_data={})",
+        "[amuseic-artwork] PUT {} succeeded (HTTP {put_status}, cloud_id={cloud_id}, has_response_data={})",
+        asset.key(),
         order.response_data.is_some()
     );
 
@@ -292,6 +375,7 @@ fn upload_artwork_bytes_with_ctx(
         cuid,
         troveid,
         dsid,
+        asset,
         cloud_id,
         &order.action,
         put_status,
@@ -299,7 +383,7 @@ fn upload_artwork_bytes_with_ctx(
     );
     for attempt in 0..MAX_UPLOAD_RESPONSE_ATTEMPTS {
         let final_resp = send_plist_gzip(client, session, &upload_responses_url, &final_plist)?;
-        if let Some(token) = extract_artwork_token(&final_resp) {
+        if let Some(token) = extract_asset_token(&final_resp, asset) {
             return Ok(token);
         }
         let keys: Vec<&str> = final_resp.keys().map(String::as_str).collect();
@@ -321,7 +405,8 @@ fn upload_artwork_bytes_with_ctx(
                 .map(|s| format!(", status={s}"))
                 .unwrap_or_default();
             return Err(AppleStoreError::Store(format!(
-                "Apple Cloud upload-responses-url did not return token-artwork (keys: {}{})",
+                "Apple Cloud upload-responses-url did not return {} (keys: {}{})",
+                asset.token_key(),
                 keys.join(", "),
                 status_str
             )));
@@ -681,28 +766,28 @@ fn send_plist_gzip(
         .ok_or_else(|| AppleStoreError::Store("Cloud artwork response is not a dictionary".into()))
 }
 
-fn put_artwork_bytes(
+fn put_asset_bytes(
     upload_url: &str,
     headers: &[(String, String)],
-    image_bytes: &[u8],
+    bytes: &[u8],
 ) -> Result<u16, AppleStoreError> {
     let http = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(60))
         .build()
         .map_err(|e| AppleStoreError::Transport(e.to_string()))?;
 
-    let mut req = http.put(upload_url).body(image_bytes.to_vec());
+    let mut req = http.put(upload_url).body(bytes.to_vec());
     for (k, v) in headers {
         req = req.header(k.as_str(), v.as_str());
     }
 
     let resp = req
         .send()
-        .map_err(|e| AppleStoreError::Transport(format!("Artwork PUT failed: {e}")))?;
+        .map_err(|e| AppleStoreError::Transport(format!("Cloud asset PUT failed: {e}")))?;
     let status = resp.status().as_u16();
     if !(200..300).contains(&status) {
         return Err(AppleStoreError::Store(format!(
-            "Artwork upload server returned HTTP {status}"
+            "Cloud asset upload server returned HTTP {status}"
         )));
     }
     Ok(status)
@@ -740,6 +825,7 @@ fn build_initiate_plist(
     cuid: &str,
     troveid: &str,
     dsid: i64,
+    asset: CloudAsset,
     cloud_ids: &[i64],
     file_size: usize,
     md5: &str,
@@ -749,12 +835,12 @@ fn build_initiate_plist(
     hash_values.insert("md5".into(), plist::Value::String(md5.to_owned()));
     hash_values.insert("sha256".into(), plist::Value::String(sha2.to_owned()));
 
-    let mut artwork = plist::Dictionary::new();
-    artwork.insert(
+    let mut asset_info = plist::Dictionary::new();
+    asset_info.insert(
         "file-size".into(),
         plist::Value::Integer((file_size as i64).into()),
     );
-    artwork.insert("hash-values".into(), plist::Value::Dictionary(hash_values));
+    asset_info.insert("hash-values".into(), plist::Value::Dictionary(hash_values));
 
     let mut payload = plist::Dictionary::new();
     payload.insert(
@@ -766,7 +852,7 @@ fn build_initiate_plist(
                 .collect(),
         ),
     );
-    payload.insert("artwork".into(), plist::Value::Dictionary(artwork));
+    payload.insert(asset.key().into(), plist::Value::Dictionary(asset_info));
 
     let mut root = plist::Dictionary::new();
     root.insert("cuid".into(), plist::Value::String(cuid.to_owned()));
@@ -798,19 +884,20 @@ fn build_final_metadata_plist(
     cuid: &str,
     troveid: &str,
     dsid: i64,
+    asset: CloudAsset,
     cloud_id: i64,
     action_name: &str,
     response_code: u16,
     response_data: Option<plist::Value>,
 ) -> plist::Value {
-    let mut artwork = plist::Dictionary::new();
-    artwork.insert(
+    let mut asset_reply = plist::Dictionary::new();
+    asset_reply.insert(
         "response-code".into(),
         plist::Value::String(response_code.to_string()),
     );
 
     let mut assets = plist::Dictionary::new();
-    assets.insert("artwork".into(), plist::Value::Dictionary(artwork));
+    assets.insert(asset.key().into(), plist::Value::Dictionary(asset_reply));
 
     let mut action = plist::Dictionary::new();
     action.insert("action".into(), plist::Value::String(action_name.into()));
@@ -876,7 +963,7 @@ fn is_client_generated_header(hd: &plist::Dictionary) -> bool {
     }
 }
 
-fn parse_work_order(root: &plist::Dictionary) -> Option<WorkOrder> {
+fn parse_work_order(root: &plist::Dictionary, asset: CloudAsset) -> Option<WorkOrder> {
     for action in iter_payload_actions(root) {
         let Some(name @ ("upload-playlist" | "upload-track")) =
             action.get("action").and_then(|v| v.as_string())
@@ -887,7 +974,7 @@ fn parse_work_order(root: &plist::Dictionary) -> Option<WorkOrder> {
             .get("assets")
             .or_else(|| action.get("asset"))
             .and_then(|v| v.as_dictionary())
-            .and_then(|d| d.get("artwork"))
+            .and_then(|d| d.get(asset.key()))
             .and_then(|v| v.as_dictionary())
             .and_then(|d| d.get("upload-info"))
             .and_then(|v| v.as_dictionary())
@@ -937,9 +1024,9 @@ fn parse_work_order(root: &plist::Dictionary) -> Option<WorkOrder> {
     None
 }
 
-fn extract_artwork_token(root: &plist::Dictionary) -> Option<String> {
+fn extract_asset_token(root: &plist::Dictionary, asset: CloudAsset) -> Option<String> {
     if let Some(tok) = root
-        .get("token-artwork")
+        .get(asset.token_key())
         .and_then(|v| v.as_string())
         .filter(|s| !s.is_empty())
     {
@@ -947,7 +1034,7 @@ fn extract_artwork_token(root: &plist::Dictionary) -> Option<String> {
     }
     for action in iter_payload_actions(root) {
         if let Some(tok) = action
-            .get("token-artwork")
+            .get(asset.token_key())
             .and_then(|v| v.as_string())
             .filter(|s| !s.is_empty())
         {
@@ -957,9 +1044,9 @@ fn extract_artwork_token(root: &plist::Dictionary) -> Option<String> {
             .get("assets")
             .or_else(|| action.get("asset"))
             .and_then(|v| v.as_dictionary())
-            .and_then(|d| d.get("artwork"))
+            .and_then(|d| d.get(asset.key()))
             .and_then(|v| v.as_dictionary())
-            .and_then(|d| d.get("token-artwork"))
+            .and_then(|d| d.get(asset.token_key()))
             .and_then(|v| v.as_string())
             .filter(|s| !s.is_empty())
         {
@@ -1347,7 +1434,8 @@ mod tests {
 
     #[test]
     fn one_upload_names_every_song() {
-        let plist = build_initiate_plist("c", "t", 1, &[7, 8], 3, "md5", "sha");
+        let plist =
+            build_initiate_plist("c", "t", 1, CloudAsset::Artwork, &[7, 8], 3, "md5", "sha");
         let ids = plist.as_dictionary().unwrap()["payload"]
             .as_dictionary()
             .unwrap()["cloud-ids"]
@@ -1358,11 +1446,35 @@ mod tests {
     }
 
     #[test]
+    fn a_lyrics_upload_uses_its_own_keys_throughout() {
+        let init = build_initiate_plist("c", "t", 1, CloudAsset::Lyrics, &[7], 3, "md5", "sha");
+        let payload = init.as_dictionary().unwrap().get("payload").unwrap();
+        let payload = format!("{payload:?}");
+        assert!(payload.contains("\"lyrics\""), "{payload}");
+        assert!(!payload.contains("artwork"), "{payload}");
+
+        let reply = |key: &str| {
+            let mut root = plist::Dictionary::new();
+            root.insert(key.into(), plist::Value::String("token".into()));
+            root
+        };
+        assert_eq!(
+            extract_asset_token(&reply("token-lyrics"), CloudAsset::Lyrics).as_deref(),
+            Some("token")
+        );
+        assert_eq!(
+            extract_asset_token(&reply("token-artwork"), CloudAsset::Lyrics),
+            None
+        );
+    }
+
+    #[test]
     fn final_metadata_plist_places_cloud_id_inside_payload_entry() {
         let val = build_final_metadata_plist(
             "cuid-1",
             "trove-1",
             12345,
+            CloudAsset::Artwork,
             98765,
             "upload-track",
             200,
@@ -1437,7 +1549,7 @@ mod tests {
         let mut root = plist::Dictionary::new();
         root.insert("payload".into(), plist::Value::Dictionary(payload));
 
-        let parsed = parse_work_order(&root).expect("work order parsed");
+        let parsed = parse_work_order(&root, CloudAsset::Artwork).expect("work order parsed");
         assert_eq!(parsed.action, "upload-track");
         assert_eq!(parsed.upload_url, "test-upload-endpoint");
         assert_eq!(parsed.headers, vec![("X-Apple-Token".into(), "abc".into())]);

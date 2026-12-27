@@ -80,6 +80,8 @@ pub(crate) fn is_container(tag: [u8; 4]) -> bool {
             | b"ajpn"
             | b"ajRs"
             | b"ajRu"
+            | b"ajLi"
+            | b"ajLr"
     )
 }
 

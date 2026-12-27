@@ -15,6 +15,13 @@ Settings → Lyrics includes:
 - **Text & Reading**: Lyrics text size, fullscreen text size, inactive-line
   blur, relaxed scroll behavior, and romanization emphasis.
 
+## Your own lyrics
+
+Lyrics you save with a library song in **Edit Info** come first in the player. They follow
+the song when they are in LRC format, with a time such as `[01:23.45]` at the start of each
+line. Without times they show as plain text. To see other lyrics for the song, pick a
+source in the lyrics options; **Auto** goes back to yours.
+
 ## External lyrics
 
 External lookup can be enabled in Settings → Lyrics. You can choose whether to
