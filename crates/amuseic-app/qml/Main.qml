@@ -1871,7 +1871,7 @@ ApplicationWindow {
                         onLibrary_songs_found: (query, songs) => entryHost.foundSongs = { query: query, songs: root.withItemRatings(root.safeJsonArray(songs)) }
                         onLibrary_songs_appended: (songs) => entryHost.parsedTracks = entryHost.parsedTracks.concat(root.safeJsonArray(songs))
                         onResolved_route: (route) => {
-                            if (route && route.length > 0) {
+                            if (entryHost.isActive && route && route.length > 0) {
                                 if (fullscreenPlayer && fullscreenPlayer.isOpen) fullscreenPlayer.close()
                                 Router.navigate(route, pageFlickable.contentY)
                             }
