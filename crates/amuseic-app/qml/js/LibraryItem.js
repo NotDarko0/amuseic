@@ -4,6 +4,12 @@ function isLibrarySong(item) {
     return /^library-(songs|music-videos)$/i.test(item.kind || "")
 }
 
+// Search results and shelves mark catalog songs and albums as not in the library without checking.
+function isLibraryStateKnown(item) {
+    if (isLibrarySong(item)) return item.in_library !== undefined
+    return !!item.in_library || !/^(songs|music-videos|albums)$/i.test(item.kind || "")
+}
+
 // A playlist can hold library-songs that were never added to the library.
 function isInLibrary(item) {
     if (!item) return false

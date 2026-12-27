@@ -201,6 +201,7 @@ impl DaapContainer {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DaapAlbum {
     pub daap_id: u32,
+    pub adam_id: u64,
     pub cloud_album_id: String,
     pub name: String,
     pub artist_name: String,
@@ -1665,6 +1666,11 @@ fn parse_album_mlit(buf: &[u8]) -> Option<DaapAlbum> {
                     a.cloud_album_id = s;
                 }
             }
+            b"aePI" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    a.adam_id = v;
+                }
+            }
             b"minm" | b"asal" => {
                 if let Some(s) = dmap::decode_str(val) {
                     a.name = s;
@@ -2888,6 +2894,7 @@ mod tests {
         let mut alb_mlit = Vec::new();
         alb_mlit.extend_from_slice(&atom(b"miid", &11u32.to_be_bytes()));
         alb_mlit.extend_from_slice(&atom(b"ajAi", b"l.ALB99"));
+        alb_mlit.extend_from_slice(&atom(b"aePI", &697194953u64.to_be_bytes()));
         alb_mlit.extend_from_slice(&atom(b"minm", b"Discovery"));
         alb_mlit.extend_from_slice(&atom(b"asaa", b"Daft Punk"));
         alb_mlit.extend_from_slice(&atom(b"aels", &[2u8]));
@@ -2896,6 +2903,7 @@ mod tests {
         let (albums, del_albs) = parse_albums_response(&atom(b"agal", &agal_body));
         assert_eq!(albums.len(), 1);
         assert_eq!(albums[0].cloud_album_id, "l.ALB99");
+        assert_eq!(albums[0].adam_id, 697194953);
         assert_eq!(albums[0].liked_state, 2);
         assert_eq!(del_albs, vec!["l.OLD1"]);
 

@@ -836,9 +836,15 @@ impl qobject::AuthBridge {
         });
     }
 
-    pub fn song_library_state_json(&self, id: &QString) -> QString {
-        let songs = super::state::shared_library_store().playlist_only_songs();
-        let state = songs.get(&id.to_string()).map_or_else(
+    pub fn library_state_json(&self, id: &QString) -> QString {
+        let store = super::state::shared_library_store();
+        let id = id.to_string();
+        if let Ok(catalog_id) = id.parse() {
+            let state = serde_json::json!({ "in_library": store.has_catalog_item(catalog_id) });
+            return QString::from(&state.to_string());
+        }
+        let songs = store.playlist_only_songs();
+        let state = songs.get(&id).map_or_else(
             || serde_json::json!({ "in_library": true }),
             |t| {
                 serde_json::json!({
@@ -853,12 +859,21 @@ impl qobject::AuthBridge {
 
     pub fn delete_from_library(mut self: Pin<&mut Self>, kind: &QString, id: &QString) {
         let kind_s = kind.to_string();
+        let store = super::state::shared_library_store();
         let ids: Vec<String> = id
             .to_string()
             .split(',')
             .map(str::trim)
-            .filter(|s| !s.is_empty() && super::state::shared_library_store().hide_item(s))
-            .map(str::to_owned)
+            .filter(|s| !s.is_empty())
+            .flat_map(|s| {
+                let albums = store.library_ids_of_album(s);
+                if albums.is_empty() {
+                    vec![s.to_owned()]
+                } else {
+                    albums
+                }
+            })
+            .filter(|s| store.hide_item(s))
             .collect();
         if ids.is_empty() {
             return;

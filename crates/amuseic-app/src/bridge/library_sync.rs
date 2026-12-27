@@ -1320,7 +1320,13 @@ async fn try_run_daap_sync(
                     )
                 })
                 .collect();
-            store.apply_daap_groups_metadata(&albums_meta, &artists_meta);
+            let album_catalog_ids = daap_res
+                .upserted_albums
+                .iter()
+                .filter(|a| a.adam_id > 0)
+                .map(|a| (a.cloud_album_id.clone(), a.adam_id.to_string()))
+                .collect();
+            store.apply_daap_groups_metadata(&albums_meta, &album_catalog_ids, &artists_meta);
         }
         store.ensure_made_for_you_initialized();
 

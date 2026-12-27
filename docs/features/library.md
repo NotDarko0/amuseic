@@ -21,7 +21,8 @@ An item you delete from the library disappears at once. If Apple Music refuses t
 deletion, the item comes back with a message.
 
 A playlist can hold songs that are not in your library. Their menu offers **Add to
-Library** instead of **Delete from Library**.
+Library** instead of **Delete from Library**. So does the menu of an Apple Music album
+until your library has all of its songs.
 
 ## Uploading songs
 

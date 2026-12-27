@@ -14,8 +14,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const LIBRARY_STORE_VERSION: u32 = 2;
 pub const DAAP_CONTAINER_SCHEMA_VERSION: u32 = 14;
-/// Raise it when a sync starts to store more about each song. The next sync is then a full one.
-const DAAP_ITEM_SCHEMA_VERSION: u32 = 2;
+/// Raise it when a sync starts to store more about each song or album. The next sync is then a full one.
+const DAAP_ITEM_SCHEMA_VERSION: u32 = 3;
 pub const DETAIL_STORE_VERSION: u32 = 12;
 pub const FULL_RECONCILE_TTL_SECS: u64 = 24 * 3600;
 pub const RECENTLY_ADDED_PROBE_LIMIT: usize = 15;
@@ -592,6 +592,31 @@ impl LibraryStore {
         out.sort_unstable();
         out.dedup();
         out
+    }
+
+    /// Whether the library has the song, the music video or every song of the album with this catalog ID.
+    pub fn has_catalog_item(&self, catalog_id: i64) -> bool {
+        // Items without a catalog ID are saved with 0.
+        catalog_id > 0
+            && self
+                .with_existing_db(|db| db.has_catalog_item(catalog_id))
+                .unwrap_or(Ok(false))
+                .unwrap_or_else(|err| {
+                    eprintln!(
+                        "[amuseic-library] could not look up catalog item {catalog_id}: {err}"
+                    );
+                    false
+                })
+    }
+
+    /// The library IDs of the albums with this catalog ID. The library can split one into several.
+    pub fn library_ids_of_album(&self, catalog_id: &str) -> Vec<String> {
+        if catalog_id.is_empty() {
+            return Vec::new();
+        }
+        let albums = self.read_albums().unwrap_or_default().into_iter();
+        let albums = albums.filter(|a| a.catalog_id == catalog_id);
+        albums.map(|a| a.id).collect()
     }
 
     /// The songs that a playlist holds and the library does not, by id.
@@ -1452,9 +1477,11 @@ impl LibraryStore {
         self.save_recently_added(recent);
     }
 
+    /// `album_catalog_ids` are by library album ID.
     pub fn apply_daap_groups_metadata(
         &self,
         albums_meta: &[(String, String, bool, u64, String)],
+        album_catalog_ids: &HashMap<String, String>,
         artists_meta: &[(String, String, bool)],
     ) {
         if albums_meta.is_empty() && artists_meta.is_empty() {
@@ -1492,6 +1519,7 @@ impl LibraryStore {
         if let Some(mut albums) = self.read_albums() {
             let mut changed = false;
             for a in albums.iter_mut() {
+                changed |= set_album_catalog_id(a, album_catalog_ids);
                 let matched = album_by_id.get(a.id.as_str()).copied().or_else(|| {
                     album_by_title
                         .get(&a.title.trim().to_ascii_lowercase())
@@ -1542,6 +1570,7 @@ impl LibraryStore {
                 if item.kind != "library-albums" {
                     continue;
                 }
+                changed |= set_album_catalog_id(item, album_catalog_ids);
                 let matched = album_by_id.get(item.id.as_str()).copied().or_else(|| {
                     album_by_title
                         .get(&item.title.trim().to_ascii_lowercase())
@@ -2291,7 +2320,6 @@ impl LibraryStore {
         );
         for album in &mut albums {
             if let Some(old) = existing.iter().find(|old| old.id == album.id) {
-                album.catalog_id = old.catalog_id.clone();
                 album.share_url = old.share_url.clone();
                 album.is_favorited = old.is_favorited;
             }
@@ -4431,6 +4459,10 @@ fn album_lockups(songs: &SongList, existing: &[LockupItem]) -> Vec<LockupItem> {
     let mut album_art_by_title: HashMap<String, String> = HashMap::new();
     let mut album_bg_by_id: HashMap<String, String> = HashMap::new();
     let mut album_bg_by_title: HashMap<String, String> = HashMap::new();
+    let catalog_ids: HashMap<&str, &str> = existing
+        .iter()
+        .map(|a| (a.id.as_str(), a.catalog_id.as_str()))
+        .collect();
     for a in existing {
         let key = a.title.trim().to_ascii_lowercase();
         if !a.artwork_url.is_empty() {
@@ -4521,7 +4553,9 @@ fn album_lockups(songs: &SongList, existing: &[LockupItem]) -> Vec<LockupItem> {
             .unwrap_or_default();
         let is_explicit = group.iter().any(|t| t.is_explicit());
         let date_added_unix = group.iter().map(|t| t.date_added_unix()).max().unwrap_or(0);
+        let catalog_id = catalog_ids.get(key.as_str()).copied().unwrap_or_default();
         albums.push(LockupItem {
+            catalog_id: catalog_id.to_owned(),
             id: key.clone(),
             kind: "library-albums".into(),
             title,
@@ -4539,6 +4573,16 @@ fn album_lockups(songs: &SongList, existing: &[LockupItem]) -> Vec<LockupItem> {
     }
     albums.sort_by_key(|a| a.title.to_lowercase());
     albums
+}
+
+fn set_album_catalog_id(album: &mut LockupItem, catalog_ids: &HashMap<String, String>) -> bool {
+    match catalog_ids.get(&album.id) {
+        Some(catalog_id) if album.catalog_id != *catalog_id => {
+            album.catalog_id.clone_from(catalog_id);
+            true
+        }
+        _ => false,
+    }
 }
 
 /// Groups songs into artists, sorted by name, with their pictures from `existing`.
@@ -5990,6 +6034,51 @@ mod tests {
         let _ = std::fs::remove_dir_all(base);
     }
 
+    fn sync_catalog_id(store: &LibraryStore, album_id: &str, catalog_id: &str) {
+        let album = (album_id.to_owned(), String::new(), false, 0, String::new());
+        let catalog_ids = HashMap::from([(album_id.to_owned(), catalog_id.to_owned())]);
+        store.apply_daap_groups_metadata(&[album], &catalog_ids, &[]);
+    }
+
+    #[test]
+    fn library_albums_keep_the_catalog_id_from_the_sync() {
+        let (store, base) = daap_library();
+        sync_catalog_id(&store, "l.moon", "77");
+        store.rebuild_daap_derived_collections();
+
+        assert_eq!(store.library_ids_of_album("77"), ["l.moon"]);
+        assert!(store.library_ids_of_album("901").is_empty());
+        assert!(store.library_ids_of_album("").is_empty());
+        let recent = store.recently_added_page().unwrap().shelves.remove(0).items;
+        let moon = recent.iter().find(|a| a.id == "l.moon").unwrap();
+        assert_eq!(moon.catalog_id, "77");
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn a_catalog_album_is_in_the_library_when_all_its_songs_are() {
+        let (store, base) = daap_library();
+        sync_catalog_id(&store, "l.moon", "77");
+        let in_library = |songs: [(u32, u32); 2], track_count: u32, disc_count: u32| {
+            let tags = songs.map(|(disc, track)| {
+                serde_json::json!({
+                    "disc_number": disc, "track_number": track,
+                    "track_count": track_count, "disc_count": disc_count,
+                })
+            });
+            store.save_song_tags([(1, &tags[0]), (2, &tags[1])], &[], true);
+            store.has_catalog_item(77)
+        };
+        assert!(in_library([(1, 1), (1, 2)], 2, 1));
+        assert!(!in_library([(1, 1), (1, 2)], 3, 1));
+        assert!(!in_library([(1, 1), (1, 1)], 2, 1));
+        assert!(in_library([(1, 1), (2, 1)], 1, 2));
+        assert!(!in_library([(1, 1), (1, 2)], 2, 2));
+        assert!(!in_library([(1, 1), (1, 2)], 0, 0));
+        assert!(!store.has_catalog_item(78));
+        let _ = std::fs::remove_dir_all(base);
+    }
+
     #[test]
     fn daap_ids_are_found_by_song_catalog_and_album() {
         let (store, base) = daap_library();
@@ -6144,6 +6233,25 @@ mod tests {
         let next = store.songs_containing("tune", 1).unwrap();
         assert_eq!(next.len(), 1);
         assert_ne!(next[0].id, first[0].id);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn finds_library_songs_by_catalog_id() {
+        let base = temp_base("catalog-song");
+        let store = LibraryStore::new(Some(base.clone()));
+        let song = |id: &str, catalog_id: &str, in_library: bool| TrackItem {
+            catalog_id: catalog_id.into(),
+            in_library,
+            ..daap_track(id, "Song")
+        };
+        store.apply_daap_songs_sync(vec![(1, song("i.1", "11", true))], &[], true);
+        let playlist_only = HashMap::from([(2, song("i.2", "22", false))]);
+        store.apply_daap_playlist_only_sync(playlist_only, [], true);
+
+        assert!(store.has_catalog_item(11));
+        assert!(!store.has_catalog_item(22));
+        assert!(!store.has_catalog_item(0));
         let _ = std::fs::remove_dir_all(base);
     }
 

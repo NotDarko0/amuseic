@@ -24,8 +24,8 @@ Item {
     property var downloadingIds: []
     // Ratings by item id that are newer than the ones in item payloads.
     property var itemRatings: ({})
-    // For player and queue items, which do not say whether the library has them: id => { in_library, catalog_id, is_explicit }.
-    property var songLibraryState: (id) => ({})
+    // For songs and albums that do not say whether the library has them: id => { in_library, catalog_id, is_explicit }.
+    property var libraryState: (id) => ({})
     property real anchorX: 0
     property real anchorY: 0
     property real edgeMargin: 12
@@ -100,8 +100,8 @@ Item {
     }
 
     function withLibraryState(item) {
-        if (item.in_library !== undefined || !LibraryItem.isLibrarySong(item)) return item
-        return Object.assign({}, item, songLibraryState(item.id))
+        if (LibraryItem.isLibraryStateKnown(item)) return item
+        return Object.assign({}, item, libraryState(item.id))
     }
 
     function close() {

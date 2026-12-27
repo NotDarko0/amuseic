@@ -12,7 +12,10 @@ Item {
         id: menu
         isAuthenticated: true
         canEditSongInfo: true
-        songLibraryState: (id) => id === "i.1" ? { in_library: false, catalog_id: "11" } : { in_library: true }
+        libraryState: (id) => ({
+            "i.1": { in_library: false, catalog_id: "11" },
+            "5": { in_library: false }
+        })[id] || { in_library: true }
     }
 
     TestCase {
@@ -54,6 +57,15 @@ Item {
             compare(libraryActions({ id: "i.1", kind: "library-songs" }), ["add_library"])
             compare(LibraryItem.addId(menu.targetItem), "11")
             compare(libraryActions({ id: "i.2", kind: "library-songs" }), ["delete_library"])
+            compare(libraryActions({ id: "22", kind: "songs" }), ["delete_library"])
+            compare(libraryActions({ id: "5", kind: "songs" }), ["add_library"])
+        }
+
+        function test_catalogItemsMarkedNotInLibraryAskTheLibrary() {
+            compare(libraryActions({ id: "22", kind: "songs", in_library: false }), ["delete_library"])
+            compare(libraryActions({ id: "22", kind: "albums", in_library: false }), ["delete_library"])
+            compare(libraryActions({ id: "5", kind: "albums", in_library: false }), ["add_library"])
+            compare(libraryActions({ id: "22", kind: "playlists", in_library: false }), ["add_library"])
         }
 
         function test_editInfoNeedsLibrarySongs() {

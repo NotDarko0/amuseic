@@ -931,6 +931,26 @@ impl LibraryDb {
         query_items(&conn, 8, filter)
     }
 
+    /// Whether the library has the song, the music video or every song of the album with this catalog ID.
+    pub fn has_catalog_item(&self, catalog_id: i64) -> rusqlite::Result<bool> {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM item_store WHERE subscription_store_item_id = ?1)
+                 OR (SELECT COALESCE(MIN(total > 0 AND songs >= total) AND COUNT(*) >= MAX(discs), 0)
+                     FROM (SELECT COUNT(DISTINCT tags_json ->> 'track_number') AS songs,
+                                  MAX(tags_json ->> 'track_count') AS total,
+                                  MAX(tags_json ->> 'disc_count') AS discs
+                           FROM album a
+                           JOIN item i ON i.album_pid = a.album_pid
+                           JOIN item_store s ON s.item_pid = i.item_pid
+                           JOIN amuseic_song_tags t ON t.daap_id = s.sync_id
+                           WHERE a.store_id = ?1
+                           GROUP BY tags_json ->> 'disc_number'))",
+            params![catalog_id],
+            |row| row.get(0),
+        )
+    }
+
     /// The DAAP ID of the song with this library ID, or else this catalog ID.
     pub fn daap_id_of_song(&self, id: &str) -> rusqlite::Result<Option<u32>> {
         if id.is_empty() {
