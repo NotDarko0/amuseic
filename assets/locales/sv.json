@@ -3188,7 +3188,7 @@
     "value": "Automatisk uppdatering är inte tillgänglig för din installation"
   },
   "Amuseic.SongUpload.Button": {
-    "description": "Button on the Songs page that picks song files to upload to the user's library.",
+    "description": "Button on the Songs page, and title of the file picker, for uploading song files to the user's library.",
     "value": "Ladda upp låtar…"
   },
   "Amuseic.SongUpload.CoverFailed": {
@@ -3196,7 +3196,7 @@
     "value": "Uppladdad utan omslag."
   },
   "Amuseic.SongUpload.Drop": {
-    "description": "Shown over the Songs page while files are dragged onto it.",
+    "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
     "value": "Släpp MP3- eller AAC-låtar för att ladda upp dem"
   },
   "Amuseic.SongUpload.Failed": {
@@ -3204,7 +3204,7 @@
     "value": "Det gick inte att ladda upp låten."
   },
   "Amuseic.SongUpload.Progress": {
-    "description": "Label of the upload button while songs are uploading.",
+    "description": "Label of the upload button, and a short message on other pages, while songs are uploading.",
     "value": "Laddar upp @@current@@ av @@total@@…"
   },
   "Amuseic.SongUpload.TooLarge": {

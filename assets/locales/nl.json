@@ -3188,7 +3188,7 @@
     "value": "Automatisch bijwerken is niet beschikbaar voor je installatie"
   },
   "Amuseic.SongUpload.Button": {
-    "description": "Button on the Songs page that picks song files to upload to the user's library.",
+    "description": "Button on the Songs page, and title of the file picker, for uploading song files to the user's library.",
     "value": "Upload nummers…"
   },
   "Amuseic.SongUpload.CoverFailed": {
@@ -3196,7 +3196,7 @@
     "value": "Geüpload zonder de hoes."
   },
   "Amuseic.SongUpload.Drop": {
-    "description": "Shown over the Songs page while files are dragged onto it.",
+    "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
     "value": "Zet MP3- of AAC-nummers neer om ze te uploaden"
   },
   "Amuseic.SongUpload.Failed": {
@@ -3204,7 +3204,7 @@
     "value": "Dit nummer kon niet worden geüpload."
   },
   "Amuseic.SongUpload.Progress": {
-    "description": "Label of the upload button while songs are uploading.",
+    "description": "Label of the upload button, and a short message on other pages, while songs are uploading.",
     "value": "@@current@@ van @@total@@ uploaden…"
   },
   "Amuseic.SongUpload.TooLarge": {

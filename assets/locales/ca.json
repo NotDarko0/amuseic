@@ -3188,7 +3188,7 @@
     "value": "L'actualització automàtica no està disponible a la vostra instal·lació"
   },
   "Amuseic.SongUpload.Button": {
-    "description": "Button on the Songs page that picks song files to upload to the user's library.",
+    "description": "Button on the Songs page, and title of the file picker, for uploading song files to the user's library.",
     "value": "Puja cançons…"
   },
   "Amuseic.SongUpload.CoverFailed": {
@@ -3196,7 +3196,7 @@
     "value": "S’ha pujat sense la portada."
   },
   "Amuseic.SongUpload.Drop": {
-    "description": "Shown over the Songs page while files are dragged onto it.",
+    "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
     "value": "Deixa anar cançons MP3 o AAC per pujar-les"
   },
   "Amuseic.SongUpload.Failed": {
@@ -3204,7 +3204,7 @@
     "value": "No s’ha pogut pujar aquesta cançó."
   },
   "Amuseic.SongUpload.Progress": {
-    "description": "Label of the upload button while songs are uploading.",
+    "description": "Label of the upload button, and a short message on other pages, while songs are uploading.",
     "value": "S’està pujant @@current@@ de @@total@@…"
   },
   "Amuseic.SongUpload.TooLarge": {

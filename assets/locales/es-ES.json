@@ -3188,7 +3188,7 @@
     "value": "La actualización automática no está disponible en tu instalación"
   },
   "Amuseic.SongUpload.Button": {
-    "description": "Button on the Songs page that picks song files to upload to the user's library.",
+    "description": "Button on the Songs page, and title of the file picker, for uploading song files to the user's library.",
     "value": "Subir canciones…"
   },
   "Amuseic.SongUpload.CoverFailed": {
@@ -3196,7 +3196,7 @@
     "value": "Se ha subido sin su portada."
   },
   "Amuseic.SongUpload.Drop": {
-    "description": "Shown over the Songs page while files are dragged onto it.",
+    "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
     "value": "Suelta canciones MP3 o AAC para subirlas"
   },
   "Amuseic.SongUpload.Failed": {
@@ -3204,7 +3204,7 @@
     "value": "No se ha podido subir esta canción."
   },
   "Amuseic.SongUpload.Progress": {
-    "description": "Label of the upload button while songs are uploading.",
+    "description": "Label of the upload button, and a short message on other pages, while songs are uploading.",
     "value": "Subiendo @@current@@ de @@total@@…"
   },
   "Amuseic.SongUpload.TooLarge": {

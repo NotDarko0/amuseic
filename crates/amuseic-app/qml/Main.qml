@@ -71,6 +71,10 @@ ApplicationWindow {
     readonly property var pageFlickable: activeEntry ? activeEntry.flickable : fallbackFlickable
     readonly property var searchPage: activeEntry ? activeEntry.searchPageItem : null
     readonly property var libraryPage: activeEntry ? activeEntry.libraryPageItem : null
+    readonly property bool songUploadPageOpen: activeSeeAllShelf === null
+        && pageModel.route_kind === "library"
+        && libraryPage !== null
+        && libraryPage.takesSongUploads
     readonly property var detailPage: activeEntry ? activeEntry.detailPageItem : null
     readonly property string effectiveBgHex: activeEntry ? activeEntry.effectiveBgHex : ""
     readonly property bool effectiveDarkAmbient: activeEntry ? activeEntry.effectiveDarkAmbient : Theme.isDark
@@ -636,6 +640,8 @@ ApplicationWindow {
             } else {
                 exportLibraryDialog.active = true
             }
+        } else if (actionId === "upload_songs") {
+            root.pickSongsToUpload()
         } else if (actionId === "focus_search" || actionId === "nav_search") {
             if (!Router.currentPath.startsWith("/search")) {
                 Router.navigate("/search", pageFlickable.contentY)
@@ -756,6 +762,12 @@ ApplicationWindow {
     Connections {
         target: authBridge
         function onIs_authenticatedChanged() { root.syncMacMenuState() }
+        function onSong_upload_totalChanged() { root.showSongUploadProgress() }
+        function onSong_upload_currentChanged() { root.showSongUploadProgress() }
+        function onSong_upload_errorsChanged() {
+            if (authBridge.song_upload_errors.length === 0 || root.songUploadPageOpen) return
+            libraryToast.show(Strings.t(JSON.parse(authBridge.song_upload_errors)[0].key))
+        }
         function onUser_display_nameChanged() { root.syncMacMenuState() }
         function onSocial_badging_jsonChanged() {
             Theme.setSocialBadgingJson(authBridge.social_badging_json)
@@ -2603,7 +2615,7 @@ ApplicationWindow {
                                 uploadCurrent: authBridge.song_upload_current
                                 uploadTotal: authBridge.song_upload_total
                                 uploadErrors: authBridge.song_upload_errors.length > 0 ? JSON.parse(authBridge.song_upload_errors) : []
-                                onUploadSongsRequested: (urls) => root.uploadSongs(urls)
+                                onUploadSongsRequested: root.pickSongsToUpload()
                                 onUploadErrorsDismissed: authBridge.song_upload_errors = ""
                                 onShuffleSongsRequested: root.playLibrarySongsShuffled(pageModel.title.length > 0 ? pageModel.title : root.routeTitleFor(entryHost.routePath))
                                 onContextMenuRequested: (payload, gx, gy) => contextMenu.build().openAt(payload, gx, gy)
@@ -2901,11 +2913,7 @@ ApplicationWindow {
             anchors.fill: scrollViewportContainer
             z: Theme.zPlayerBar
             enabled: scrollViewportContainer.visible
-                     && root.activeSeeAllShelf === null
-                     && root.pageModel.route_kind === "library"
-                     && root.libraryPage !== null
-                     && root.libraryPage.isSongsView
-                     && root.libraryPage.canUploadSongs
+                     && root.songUploadPageOpen
                      && authBridge.song_upload_total === 0
             onSongsDropped: (urls) => root.uploadSongs(urls)
         }
@@ -3513,6 +3521,22 @@ ApplicationWindow {
                 onRatingLookupRequested: (kind, id) => authBridge.load_item_rating(kind, id)
                 onActionTriggered: (actionId, item, extra) => handleContextAction(actionId, item, extra)
             }
+        }
+
+        Loader {
+            id: uploadSongsDialog
+            active: false
+            sourceComponent: FileDialog {
+                title: Strings.t("Amuseic.SongUpload.Button")
+                fileMode: FileDialog.OpenFiles
+                nameFilters: ["MP3, AAC (*.mp3 *.m4a)"]
+                onAccepted: {
+                    root.uploadSongs(selectedFiles)
+                    uploadSongsDialog.active = false
+                }
+                onRejected: uploadSongsDialog.active = false
+            }
+            onLoaded: item.open()
         }
 
         Loader {
@@ -4945,6 +4969,22 @@ ApplicationWindow {
         root.explicitDialogMode = mode || "play"
         root._pendingExplicitAction = retryFn || null
         root.explicitDialogOpen = true
+    }
+
+    function pickSongsToUpload() {
+        if (!playerBridge.apple_store_signed_in) {
+            authModal.open()
+        } else if (authBridge.song_upload_total > 0) {
+            root.showSongUploadProgress()
+        } else {
+            uploadSongsDialog.active = true
+        }
+    }
+
+    // The button on the Songs page shows the progress there.
+    function showSongUploadProgress() {
+        if (authBridge.song_upload_total === 0 || (songUploadPageOpen && libraryPage.isSongsView)) return
+        libraryToast.show(Strings.t("Amuseic.SongUpload.Progress", { current: authBridge.song_upload_current, total: authBridge.song_upload_total }))
     }
 
     function uploadSongs(urls) {

@@ -18,6 +18,7 @@ Item {
     SignalSpy { id: playSpy; target: page; signalName: "playTrackListRequested" }
     SignalSpy { id: moreSpy; target: page; signalName: "loadMoreSongsRequested" }
     SignalSpy { id: dismissSpy; target: page; signalName: "uploadErrorsDismissed" }
+    SignalSpy { id: uploadSpy; target: page; signalName: "uploadSongsRequested" }
 
     TestCase {
         name: "LibrarySongs"
@@ -178,6 +179,36 @@ Item {
             verify(findText(page, "Amuseic.SongUpload.Progress"))
             page.uploadTotal = 0
             page.canUploadSongs = false
+        }
+
+        function test_upload_button_asks_for_songs_once_at_a_time() {
+            page.canUploadSongs = true
+            wait(50)
+            const label = findText(page, "Amuseic.SongUpload.Button")
+            uploadSpy.clear()
+            mouseClick(label)
+            compare(uploadSpy.count, 1)
+            page.uploadTotal = 2
+            mouseClick(label)
+            compare(uploadSpy.count, 1)
+            page.uploadTotal = 0
+            page.canUploadSongs = false
+        }
+
+        function test_recently_added_takes_uploads_without_a_button() {
+            const path = page.currentPath
+            page.currentPath = "/library/recently-added"
+            verify(!page.takesSongUploads)
+            page.canUploadSongs = true
+            verify(page.takesSongUploads)
+            verify(!findText(page, "Amuseic.SongUpload.Button"))
+            page.uploadErrors = [{ file: "a.flac", key: "Amuseic.SongUpload.Unsupported" }]
+            tryVerify(() => findText(page, "a.flac: Amuseic.SongUpload.Unsupported"))
+            page.currentPath = "/library/albums"
+            verify(!page.takesSongUploads)
+            page.uploadErrors = []
+            page.canUploadSongs = false
+            page.currentPath = path
         }
 
         function test_failed_uploads_stay_listed_until_dismissed() {

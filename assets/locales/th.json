@@ -3188,7 +3188,7 @@
     "value": "การอัปเดตอัตโนมัติไม่พร้อมใช้งานในการติดตั้งของคุณ"
   },
   "Amuseic.SongUpload.Button": {
-    "description": "Button on the Songs page that picks song files to upload to the user's library.",
+    "description": "Button on the Songs page, and title of the file picker, for uploading song files to the user's library.",
     "value": "อัปโหลดเพลง…"
   },
   "Amuseic.SongUpload.CoverFailed": {
@@ -3196,7 +3196,7 @@
     "value": "อัปโหลดแล้วโดยไม่มีหน้าปก"
   },
   "Amuseic.SongUpload.Drop": {
-    "description": "Shown over the Songs page while files are dragged onto it.",
+    "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
     "value": "วางเพลง MP3 หรือ AAC เพื่ออัปโหลด"
   },
   "Amuseic.SongUpload.Failed": {
@@ -3204,7 +3204,7 @@
     "value": "ไม่สามารถอัปโหลดเพลงนี้ได้"
   },
   "Amuseic.SongUpload.Progress": {
-    "description": "Label of the upload button while songs are uploading.",
+    "description": "Label of the upload button, and a short message on other pages, while songs are uploading.",
     "value": "กำลังอัปโหลด @@current@@ จาก @@total@@…"
   },
   "Amuseic.SongUpload.TooLarge": {
