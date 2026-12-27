@@ -72,9 +72,13 @@ ApplicationWindow {
     readonly property var searchPage: activeEntry ? activeEntry.searchPageItem : null
     readonly property var libraryPage: activeEntry ? activeEntry.libraryPageItem : null
     readonly property bool songUploadPageOpen: activeSeeAllShelf === null
+        && !pageModel.loading
+        && pageModel.error_message.length === 0
         && pageModel.route_kind === "library"
         && libraryPage !== null
         && libraryPage.takesSongUploads
+    readonly property bool songUploadButtonShown: songUploadPageOpen && libraryPage.isSongsView
+    onSongUploadButtonShownChanged: showSongUploadProgress()
     readonly property var detailPage: activeEntry ? activeEntry.detailPageItem : null
     readonly property string effectiveBgHex: activeEntry ? activeEntry.effectiveBgHex : ""
     readonly property bool effectiveDarkAmbient: activeEntry ? activeEntry.effectiveDarkAmbient : Theme.isDark
@@ -766,7 +770,9 @@ ApplicationWindow {
         function onSong_upload_currentChanged() { root.showSongUploadProgress() }
         function onSong_upload_errorsChanged() {
             if (authBridge.song_upload_errors.length === 0 || root.songUploadPageOpen) return
-            libraryToast.show(Strings.t(JSON.parse(authBridge.song_upload_errors)[0].key))
+            const errors = JSON.parse(authBridge.song_upload_errors)
+            const more = errors.length > 1 ? " (+" + (errors.length - 1) + ")" : ""
+            libraryToast.show(errors[0].file + ": " + Strings.t(errors[0].key) + more)
         }
         function onUser_display_nameChanged() { root.syncMacMenuState() }
         function onSocial_badging_jsonChanged() {
@@ -3567,7 +3573,7 @@ ApplicationWindow {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: root.isMobileLayout ? (playerBridge.has_track ? 142 : 84) : (16 + (playerBar.visible && !root.topPlayerBarDocked ? parent.height - playerBar.y : 0))
             anchors.horizontalCenter: root.isMobileLayout ? parent.horizontalCenter : playerBar.horizontalCenter
-            width: libraryToastLabel.implicitWidth + 32
+            width: libraryToastLabel.width + 32
             height: 36
             radius: height / 2
             z: Theme.zContextualMenus
@@ -3583,6 +3589,9 @@ ApplicationWindow {
             Text {
                 id: libraryToastLabel
                 anchors.centerIn: parent
+                width: Math.min(implicitWidth, root.width - 64)
+                elide: Text.ElideLeft
+                textFormat: Text.PlainText
                 text: libraryToast.message
                 font.family: Typography.fontFamily
                 font.pixelSize: Typography.subheadSize
@@ -4981,9 +4990,8 @@ ApplicationWindow {
         }
     }
 
-    // The button on the Songs page shows the progress there.
     function showSongUploadProgress() {
-        if (authBridge.song_upload_total === 0 || (songUploadPageOpen && libraryPage.isSongsView)) return
+        if (authBridge.song_upload_total === 0 || songUploadButtonShown) return
         libraryToast.show(Strings.t("Amuseic.SongUpload.Progress", { current: authBridge.song_upload_current, total: authBridge.song_upload_total }))
     }
 
