@@ -33,6 +33,7 @@ ColumnLayout {
     signal selectLibraryArtistRequested(string artistId)
     signal playShuffledRequested(var payload)
     signal loadMoreSongsRequested()
+    signal sortSongsRequested(string key, bool asc)
     signal shuffleSongsRequested()
     signal uploadSongsRequested()
     signal uploadErrorsDismissed()
@@ -365,6 +366,8 @@ ColumnLayout {
                 }))
                 .sort((a, b) => {
                     if (a.date !== b.date) return (a.date - b.date) * dir
+                    // Apple's web API sorts songs by date but leaves the date out.
+                    if (a.date === 0 && isSongsView && !showsFoundSongs) return a.index - b.index
                     if (a.title < b.title) return -dir
                     if (a.title > b.title) return dir
                     return a.index - b.index
@@ -393,6 +396,7 @@ ColumnLayout {
         } else if (isSongsView) {
             Theme.songsSortKey = sortKey
             Theme.songsSortAsc = sortAsc
+            sortSongsRequested(sortKey, sortAsc)
         }
     }
 

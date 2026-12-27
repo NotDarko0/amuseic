@@ -1812,6 +1812,7 @@ ApplicationWindow {
 
                     function initForPath(path) {
                         routePath = path
+                        pageModel.sort_library_songs(Theme.songsSortKey, Theme.songsSortAsc)
                         pageModel.load_route(path)
                         if (path.startsWith("/search?term=")) {
                             const raw = path.slice(13)
@@ -2611,6 +2612,7 @@ ApplicationWindow {
                                 onFindSongsRequested: (query) => pageModel.find_library_songs(query)
                                 onSongQueryChanged: entryHost.foundSongs = null
                                 onSelectLibraryArtistRequested: (aid) => pageModel.load_library_artist_detail(aid)
+                                onSortSongsRequested: (key, asc) => pageModel.sort_library_songs(key, asc)
                                 onLoadMoreSongsRequested: pageModel.load_more_library_songs()
                                 onItemActivated: (path) => Router.navigate(path, pageFlickable.contentY)
                                 onSignInRequested: authModal.open()

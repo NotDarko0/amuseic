@@ -753,6 +753,11 @@ pub mod qobject {
         #[qinvokable]
         fn apply_playlist_tracks_json(self: Pin<&mut PageModel>, tracks_json: &QString);
 
+        /// Sorts the whole library, not only the loaded pages, and reloads the Songs page if
+        /// it is shown. `key` is a sort key of `LibraryPage.qml`.
+        #[qinvokable]
+        fn sort_library_songs(self: Pin<&mut PageModel>, key: &QString, ascending: bool);
+
         #[qinvokable]
         fn load_more_library_songs(self: Pin<&mut PageModel>);
 

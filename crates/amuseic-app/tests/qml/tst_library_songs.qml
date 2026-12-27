@@ -17,6 +17,7 @@ Item {
     SignalSpy { id: findSpy; target: page; signalName: "findSongsRequested" }
     SignalSpy { id: playSpy; target: page; signalName: "playTrackListRequested" }
     SignalSpy { id: moreSpy; target: page; signalName: "loadMoreSongsRequested" }
+    SignalSpy { id: sortSpy; target: page; signalName: "sortSongsRequested" }
     SignalSpy { id: dismissSpy; target: page; signalName: "uploadErrorsDismissed" }
     SignalSpy { id: uploadSpy; target: page; signalName: "uploadSongsRequested" }
 
@@ -121,6 +122,23 @@ Item {
             wait(0)
             compare(shownRow(0).trackData.id, data.first)
             if (data.second) compare(shownRow(1).trackData.id, data.second)
+        }
+
+        function test_choosing_a_sort_asks_for_the_whole_library_in_that_order() {
+            sortSpy.clear()
+            page.toggleSort("dateAdded")
+            compare(sortSpy.count, 1)
+            compare(sortSpy.signalArguments[0][0], "dateAdded")
+            compare(sortSpy.signalArguments[0][1], false)
+            page.toggleSort("dateAdded")
+            compare(sortSpy.signalArguments[1][1], true)
+        }
+
+        function test_songs_without_a_date_keep_the_order_they_arrive_in() {
+            page.tracks = [{ id: "i.new", title: "A" }, { id: "i.old", title: "B" }]
+            page.sortKey = "dateAdded"
+            page.sortAsc = false
+            compare(page.sortedTracks.map(t => t.id), ["i.new", "i.old"])
         }
 
         function test_double_click_plays_the_sorted_list_from_that_row() {
