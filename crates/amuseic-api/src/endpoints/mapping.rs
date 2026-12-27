@@ -914,6 +914,8 @@ pub(super) fn track_from_value(v: &Value, fallback_num: u32) -> TrackItem {
             .pointer("/attributes/isCompilation")
             .and_then(Value::as_bool)
             .unwrap_or(false),
+        artist_catalog_id: String::new(),
+        album_catalog_id: String::new(),
     }
 }
 

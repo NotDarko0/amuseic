@@ -180,6 +180,12 @@ pub struct TrackItem {
     pub date_added_unix: u64,
     #[serde(default)]
     pub is_compilation: bool,
+    /// Apple Music page of the artist, when `artist_id` is the one in the library.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub artist_catalog_id: String,
+    /// Apple Music page of the album, when `album_id` is the one in the library.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub album_catalog_id: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
