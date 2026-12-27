@@ -6,7 +6,7 @@ use super::state::{
 use amuseic_api::endpoints;
 use amuseic_core::artwork::is_custom_artwork;
 use amuseic_core::i18n::I18nCatalog;
-use amuseic_core::models::{LockupItem, PageData, ShelfSection, TrackItem};
+use amuseic_core::models::{ArtistCredit, LockupItem, PageData, ShelfSection, TrackItem};
 use amuseic_core::router::Route;
 use amuseic_musickit::library_store::{LibraryDetailKind, SongSort};
 use cxx_qt::{CxxQtType, Threading};
@@ -1927,15 +1927,21 @@ impl qobject::PageModel {
         shared_runtime().spawn(async move {
             let (sf, lang) = current_locale();
             let store = shared_library_store();
-            let local = match kind {
-                LibraryDetailKind::Album => store.local_album_detail(&id),
-                _ => store.local_artist_detail(&id),
+            let saved = store.get_detail(kind, &id, &lang);
+            let saved_id = saved.as_ref().map_or("", |page| page.catalog_id.as_str());
+            let route = if !saved_id.is_empty() {
+                match kind {
+                    LibraryDetailKind::Album => format!("/album/{saved_id}"),
+                    _ => format!("/artist/{saved_id}"),
+                }
+            } else {
+                let local = match kind {
+                    LibraryDetailKind::Album => store.local_album_detail(&id),
+                    _ => store.local_artist_detail(&id),
+                };
+                let songs = local.or(saved).map(|page| page.tracks).unwrap_or_default();
+                catalog_path(&client, &sf, &lang, kind, &songs, &name).await
             };
-            let songs = local
-                .or_else(|| store.get_detail(kind, &id, &lang))
-                .map(|page| page.tracks)
-                .unwrap_or_default();
-            let route = catalog_path(&client, &sf, &lang, kind, &songs, &name).await;
             let _ = qt_thread.queue(move |mut qobj| {
                 qobj.as_mut().resolved_route(QString::from(&route));
             });
@@ -1976,30 +1982,45 @@ async fn catalog_path(
     name: &str,
 ) -> String {
     const SONGS_TO_TRY: usize = 3;
-    let catalog_ids = songs
-        .iter()
-        .map(|song| song.catalog_id.as_str())
-        .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()));
-    for song_id in catalog_ids.take(SONGS_TO_TRY) {
-        let (_, album_id, artists) =
-            endpoints::fetch_track_artists_and_relations(client, sf, lang, song_id, "songs").await;
+    let linked = songs.iter().filter(|song| {
+        !song.catalog_id.is_empty() && song.catalog_id.bytes().all(|b| b.is_ascii_digit())
+    });
+    for song in linked.take(SONGS_TO_TRY) {
+        let song_id = &song.catalog_id;
         if kind == LibraryDetailKind::Album {
-            if !album_id.is_empty() {
-                return format!("/album/{album_id}");
+            match endpoints::fetch_song_to_album_page(client, sf, lang, song_id).await {
+                Ok(page)
+                    if page.resource_kind == "albums" && is_same_album_title(&page.title, name) =>
+                {
+                    return format!("/album/{}", page.resource_id);
+                }
+                Ok(_) => {}
+                Err(err) => log_error("page", &format!("album of song {song_id} failed: {err}")),
             }
-        } else if let Some(artist) = artists
-            .iter()
-            .find(|artist| artist.name.to_lowercase() == name.to_lowercase())
-        {
-            return format!("/artist/{}", artist.id);
+        } else {
+            let (_, _, artists) =
+                endpoints::fetch_track_artists_and_relations(client, sf, lang, song_id, "songs")
+                    .await;
+            if let Some(artist) = credited_artist(&artists, song, name) {
+                return format!("/artist/{}", artist.id);
+            }
         }
     }
-    if kind == LibraryDetailKind::Artist
-        && let Some(id) = endpoints::resolve_artist_id_by_name(client, sf, lang, name).await
-    {
-        return format!("/artist/{id}");
-    }
     search_path(name)
+}
+
+/// The credit for the library artist `name`. A sole credit counts under any name, because Apple
+/// renames artists and the library keeps the old name.
+fn credited_artist<'a>(
+    credits: &'a [ArtistCredit],
+    song: &TrackItem,
+    name: &str,
+) -> Option<&'a ArtistCredit> {
+    let is_named = |credit: &&ArtistCredit| credit.name.to_lowercase() == name.to_lowercase();
+    credits.iter().find(is_named).or(match credits {
+        [only] if song.artist_name == name => Some(only),
+        _ => None,
+    })
 }
 
 fn route_kind_name(r: &Route) -> &'static str {
@@ -2673,6 +2694,33 @@ mod tests {
             title: format!("Zażółć \"{id}\" ]"),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn an_artist_is_matched_by_name_or_sole_credit() {
+        let credit = |id: &str, name: &str| ArtistCredit {
+            id: id.into(),
+            name: name.into(),
+        };
+        let by = |artist: &str| TrackItem {
+            artist_name: artist.into(),
+            ..song("i.1")
+        };
+        let duo = [credit("1", "Disclosure"), credit("2", "Lorde")];
+        let renamed = [credit("3", "i-dle")];
+        let found = |credits: &[ArtistCredit], song: &TrackItem, name: &str| {
+            credited_artist(credits, song, name).map(|artist| artist.id.clone())
+        };
+        assert_eq!(
+            found(&duo, &by("Disclosure"), "lorde").as_deref(),
+            Some("2")
+        );
+        assert_eq!(
+            found(&renamed, &by("(G)I-DLE"), "(G)I-DLE").as_deref(),
+            Some("3")
+        );
+        assert_eq!(found(&renamed, &by("Someone"), "(G)I-DLE"), None);
+        assert_eq!(found(&duo, &by("Other"), "Other"), None);
     }
 
     #[test]
