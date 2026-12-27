@@ -611,6 +611,14 @@ async fn run_amp_sync(
     }
 }
 
+fn catalog_id_text(adam_id: u64) -> String {
+    if adam_id > 0 {
+        adam_id.to_string()
+    } else {
+        String::new()
+    }
+}
+
 pub(super) fn daap_track_to_track_item(t: &DaapTrack) -> TrackItem {
     let catalog_id = t.effective_catalog_id();
     let lib_id = t.effective_library_id();
@@ -657,6 +665,8 @@ pub(super) fn daap_track_to_track_item(t: &DaapTrack) -> TrackItem {
         catalog_id,
         artist_id,
         album_id: t.cloud_album_id.clone(),
+        artist_catalog_id: catalog_id_text(t.artist_adam_id),
+        album_catalog_id: catalog_id_text(t.album_adam_id),
         in_library: !t.is_playlist_only,
         is_favorited: t.liked_state == 2,
         rating,
@@ -1679,6 +1689,29 @@ pub(super) async fn load_daap_playlist_detail(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn synced_songs_carry_library_and_catalog_ids() {
+        let ids = |track: &DaapTrack| {
+            let song = daap_track_to_track_item(track);
+            [
+                song.album_id,
+                song.album_catalog_id,
+                song.artist_id,
+                song.artist_catalog_id,
+            ]
+        };
+        let mut track = DaapTrack {
+            cloud_album_id: "l.moon".into(),
+            cloud_artist_id: "r.air".into(),
+            album_adam_id: 77,
+            artist_adam_id: 55,
+            ..Default::default()
+        };
+        assert_eq!(ids(&track), ["l.moon", "77", "r.air", "55"]);
+        (track.album_adam_id, track.artist_adam_id) = (0, 0);
+        assert_eq!(ids(&track), ["l.moon", "", "r.air", ""]);
+    }
 
     #[test]
     fn a_new_album_gets_its_cover_from_one_song() {

@@ -20,6 +20,7 @@ pub struct DaapTrack {
     pub cloud_id: i64,
     pub universal_library_id: String,
     pub artist_adam_id: u64,
+    pub album_adam_id: u64,
     pub adam_id: u64,
     pub subscription_adam_id: u64,
     pub title: String,
@@ -1263,6 +1264,11 @@ fn parse_track_mlit(buf: &[u8]) -> Option<DaapTrack> {
                     track.artist_adam_id = v;
                 }
             }
+            b"aePI" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    track.album_adam_id = v;
+                }
+            }
             b"ajsa" | b"aeS2" => {
                 if let Some(v) = dmap::decode_uint(val)
                     && v > 0
@@ -2480,6 +2486,7 @@ mod tests {
         mlit.extend_from_slice(&atom(b"miid", &42u32.to_be_bytes()));
         mlit.extend_from_slice(&atom(b"aeUL", b"i.ABC123"));
         mlit.extend_from_slice(&atom(b"aeAI", &655714856u64.to_be_bytes()));
+        mlit.extend_from_slice(&atom(b"aePI", &1739008075u64.to_be_bytes()));
         mlit.extend_from_slice(&atom(b"aeSI", &1440857780u64.to_be_bytes()));
         mlit.extend_from_slice(&atom(b"aeS2", &1440857781u64.to_be_bytes()));
         mlit.extend_from_slice(&atom(b"minm", b"Sayang"));
@@ -2502,6 +2509,7 @@ mod tests {
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].daap_id, 42);
         assert_eq!(items[0].artist_adam_id, 655714856);
+        assert_eq!(items[0].album_adam_id, 1739008075);
         assert_eq!(items[0].adam_id, 1440857780);
         assert_eq!(items[0].effective_library_id(), "i.ABC123");
         assert_eq!(items[0].effective_catalog_id(), "1440857781");

@@ -1848,33 +1848,15 @@ impl qobject::PageModel {
             let (sf, lang) = current_locale();
             let (artist_id, album_id) =
                 endpoints::fetch_track_relations(&client, &sf, &lang, &tid, &tkind).await;
-            let route = if tgt == "album" {
-                if !album_id.is_empty() {
-                    if album_id.starts_with("l.") {
-                        format!("/library/albums/{album_id}")
-                    } else {
-                        format!("/album/{album_id}")
-                    }
-                } else if !fallback.is_empty() {
-                    search_path(&fallback)
-                } else {
-                    String::new()
-                }
-            } else if !artist_id.is_empty() {
-                if artist_id.starts_with("r.") {
-                    format!("/library/artist/{artist_id}")
-                } else {
-                    format!("/artist/{artist_id}")
-                }
-            } else if !fallback.is_empty() {
-                search_path(&fallback)
+            let (kind, id) = if tgt == "album" {
+                (LibraryDetailKind::Album, album_id)
             } else {
-                String::new()
+                (LibraryDetailKind::Artist, artist_id)
             };
-            let route = if missing_from_library(&route) && !fallback.is_empty() {
-                search_path(&fallback)
-            } else {
-                route
+            let route = match page_route(kind, &id, "", missing_from_library) {
+                Some(route) => route.canonical_path(),
+                None if fallback.is_empty() => String::new(),
+                None => search_path(&fallback),
             };
             if !route.is_empty() {
                 let _ = qt_thread.queue(move |mut qobj| {
@@ -1948,20 +1930,64 @@ impl qobject::PageModel {
         });
     }
 
-    pub fn is_missing_from_library(&self, route: &QString) -> bool {
-        missing_from_library(&route.to_string())
+    pub fn album_route(&self, id: &QString, catalog_id: &QString) -> QString {
+        page_path(LibraryDetailKind::Album, id, catalog_id)
+    }
+
+    pub fn artist_route(&self, id: &QString, catalog_id: &QString) -> QString {
+        page_path(LibraryDetailKind::Artist, id, catalog_id)
     }
 }
 
-fn missing_from_library(route: &str) -> bool {
-    let (kind, id) = match Route::parse(route) {
-        Route::LibraryAlbum { id } => (LibraryDetailKind::Album, id),
-        Route::LibraryArtist { id } => (LibraryDetailKind::Artist, id),
-        _ => return false,
+fn page_path(kind: LibraryDetailKind, id: &QString, catalog_id: &QString) -> QString {
+    page_route(
+        kind,
+        &id.to_string(),
+        &catalog_id.to_string(),
+        missing_from_library,
+    )
+    .map_or_else(QString::default, |route| {
+        QString::from(&route.canonical_path())
+    })
+}
+
+/// The page of an album or artist: the library one if it has songs there, else the catalog one.
+/// `id` can come from either; history and playlists hold library IDs of songs not in the library.
+fn page_route(
+    kind: LibraryDetailKind,
+    id: &str,
+    catalog_id: &str,
+    is_missing: impl Fn(LibraryDetailKind, &str) -> bool,
+) -> Option<Route> {
+    let is_album = kind == LibraryDetailKind::Album;
+    let is_library_id = id.starts_with(if is_album { "l." } else { "r." });
+    if is_library_id && !is_missing(kind, id) {
+        let id = id.to_owned();
+        return Some(if is_album {
+            Route::LibraryAlbum { id }
+        } else {
+            Route::LibraryArtist { id }
+        });
+    }
+    let id = if is_library_id || id.is_empty() {
+        catalog_id
+    } else {
+        id
     };
+    (!id.is_empty()).then(|| {
+        let id = id.to_owned();
+        if is_album {
+            Route::Album { id }
+        } else {
+            Route::Artist { id }
+        }
+    })
+}
+
+fn missing_from_library(kind: LibraryDetailKind, id: &str) -> bool {
     let (_, lang) = current_locale();
     shared_hls_backend().apple_store().is_signed_in()
-        && shared_library_store().lacks_page(kind, &id, &lang)
+        && shared_library_store().lacks_page(kind, id, &lang)
 }
 
 fn search_path(term: &str) -> String {
@@ -2694,6 +2720,26 @@ mod tests {
             title: format!("Zażółć \"{id}\" ]"),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn pages_open_from_the_library_first_and_the_catalog_otherwise() {
+        let path = |kind, id: &str, catalog_id: &str| {
+            page_route(kind, id, catalog_id, |_, id| id.ends_with("gone"))
+                .map(|route| route.canonical_path())
+                .unwrap_or_default()
+        };
+        let album = |id, catalog_id| path(LibraryDetailKind::Album, id, catalog_id);
+        assert_eq!(album("l.1", "77"), "/library/albums/l.1");
+        assert_eq!(album("l.gone", "77"), "/album/77");
+        assert_eq!(album("l.gone", ""), "");
+        assert_eq!(album("88", "77"), "/album/88");
+        assert_eq!(album("", "77"), "/album/77");
+        assert_eq!(album("", ""), "");
+        let artist = |id, catalog_id| path(LibraryDetailKind::Artist, id, catalog_id);
+        assert_eq!(artist("r.1", "55"), "/library/artist/r.1");
+        assert_eq!(artist("r.gone", "55"), "/artist/55");
+        assert_eq!(artist("66", ""), "/artist/66");
     }
 
     #[test]

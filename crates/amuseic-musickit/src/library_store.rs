@@ -15,7 +15,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub const LIBRARY_STORE_VERSION: u32 = 2;
 pub const DAAP_CONTAINER_SCHEMA_VERSION: u32 = 14;
 /// Raise it when a sync starts to store more about each song or album. The next sync is then a full one.
-const DAAP_ITEM_SCHEMA_VERSION: u32 = 3;
+const DAAP_ITEM_SCHEMA_VERSION: u32 = 4;
 pub const DETAIL_STORE_VERSION: u32 = 12;
 pub const FULL_RECONCILE_TTL_SECS: u64 = 24 * 3600;
 pub const RECENTLY_ADDED_PROBE_LIMIT: usize = 15;
@@ -2403,6 +2403,9 @@ impl LibraryStore {
                         .map(|song| song.album_id)
                         .unwrap_or_default()
                 });
+                if *id != old.album_id {
+                    track.album_catalog_id.clear();
+                }
                 track.album_id = id.clone();
             }
             if track.artist_name != old.artist_name {
@@ -2427,6 +2430,9 @@ impl LibraryStore {
                         .map(|song| song.artist_id)
                         .unwrap_or_default()
                 });
+                if *id != old.artist_id {
+                    track.artist_catalog_id.clear();
+                }
                 track.artist_id = id.clone();
             }
         }
@@ -2452,6 +2458,10 @@ impl LibraryStore {
             track.title = song.title.clone();
             track.album_name = song.album_name.clone();
             track.album_id = song.album_id.clone();
+            track.album_catalog_id = song.album_catalog_id.clone();
+            if track.artist_id == song.artist_id {
+                track.artist_catalog_id = song.artist_catalog_id.clone();
+            }
             track.track_number = song.track_number;
             track.disc_number = song.disc_number;
             track.composer_name = song.composer_name.clone();
@@ -3346,6 +3356,12 @@ impl LibraryStore {
                     }
                     if t.album_id.is_empty() && !c.album_id.is_empty() {
                         t.album_id = c.album_id.clone();
+                    }
+                    if t.album_catalog_id.is_empty() {
+                        t.album_catalog_id = c.album_catalog_id.clone();
+                    }
+                    if t.artist_catalog_id.is_empty() {
+                        t.artist_catalog_id = c.artist_catalog_id.clone();
                     }
                     if t.preview_url.is_empty() && !c.preview_url.is_empty() {
                         t.preview_url = c.preview_url.clone();
@@ -4661,8 +4677,18 @@ fn artist_lockups(songs: &SongList, existing: &[LockupItem]) -> Vec<LockupItem> 
             })
             .unwrap_or_default();
         let date_added_unix = group.iter().map(|t| t.date_added_unix()).max().unwrap_or(0);
+        // One library artist can hold songs by several Apple Music artists.
+        let mut linked = group
+            .iter()
+            .map(|t| t.artist_catalog_id())
+            .filter(|id| !id.is_empty());
+        let catalog_id = linked
+            .next()
+            .filter(|first| linked.all(|id| id == *first))
+            .unwrap_or_default();
         artists.push(LockupItem {
             id: key.clone(),
+            catalog_id: catalog_id.to_owned(),
             kind: "library-artists".into(),
             title: name,
             subtitle: "Artist".into(),
@@ -6182,6 +6208,57 @@ mod tests {
     }
 
     #[test]
+    fn artists_link_to_apple_music_when_their_songs_agree() {
+        let (store, base) = daap_library();
+        let mut songs = store.songs_by_ids(&HashSet::from(["i.1".to_owned(), "i.2".to_owned()]));
+        let mut air = |first: &str, second: &str| {
+            songs[0].artist_catalog_id = first.into();
+            songs[1].artist_catalog_id = second.into();
+            store.put_songs(&songs);
+            store.rebuild_daap_derived_collections();
+            let artists = store.read_artists().unwrap();
+            let others = artists.iter().filter(|a| a.id != "r.air");
+            assert!(others.map(|a| &a.catalog_id).all(String::is_empty));
+            let air = artists.iter().find(|a| a.id == "r.air").unwrap();
+            air.catalog_id.clone()
+        };
+        assert_eq!(air("55", "55"), "55");
+        assert_eq!(air("", "55"), "55");
+        assert_eq!(air("55", "66"), "");
+        assert_eq!(air("", ""), "");
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn songs_keep_library_and_catalog_ids_apart() {
+        let (store, base) = daap_library();
+        let mut songs = store.songs_by_ids(&HashSet::from(["i.1".to_owned()]));
+        songs[0].album_catalog_id = "77".into();
+        songs[0].artist_catalog_id = "55".into();
+        store.put_songs(&songs);
+        let ids = |id| {
+            let song = store.song(id).unwrap();
+            [
+                song.album_id,
+                song.album_catalog_id,
+                song.artist_id,
+                song.artist_catalog_id,
+            ]
+        };
+        assert_eq!(ids("i.1"), ["l.moon", "77", "r.air", "55"]);
+        assert_eq!(ids("i.2"), ["l.moon", "", "r.air", ""]);
+
+        let row = TrackItem {
+            id: "i.1".into(),
+            ..Default::default()
+        };
+        let page = store.local_playlist_detail("p.1", vec![row]);
+        assert_eq!(page.tracks[0].album_catalog_id, "77");
+        assert_eq!(page.tracks[0].artist_catalog_id, "55");
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
     fn library_albums_keep_the_catalog_id_from_the_sync() {
         let (store, base) = daap_library();
         sync_catalog_id(&store, "l.moon", "77");
@@ -6756,6 +6833,8 @@ mod tests {
             title: id.into(),
             album_id: format!("l.{album}"),
             album_name: album.into(),
+            album_catalog_id: "1".into(),
+            artist_catalog_id: "10".into(),
             artist_id: format!("r.{artist}"),
             artist_name: artist.into(),
             kind: "library-songs".into(),
@@ -6772,7 +6851,11 @@ mod tests {
         store.apply_daap_songs_sync(incoming, &[], true);
         store.rebuild_daap_derived_collections();
         let page = PageData {
-            tracks: vec![songs[0].clone()],
+            tracks: vec![TrackItem {
+                album_catalog_id: String::new(),
+                artist_catalog_id: String::new(),
+                ..songs[0].clone()
+            }],
             ..Default::default()
         };
         store.save_detail(LibraryDetailKind::Playlist, "p.1", "en", page);
@@ -6786,13 +6869,19 @@ mod tests {
         };
         let to_album =
             |name: &'static str| move |track: &mut TrackItem| track.album_name = name.into();
-        assert_eq!(edit(&["a1"], &to_album("B"))[0].album_id, "l.B");
+        let moved = edit(&["a1"], &to_album("B"));
+        assert_eq!(moved[0].album_id, "l.B");
+        assert_eq!(moved[0].album_catalog_id, "");
+        assert_eq!(moved[0].artist_catalog_id, "10");
         assert_eq!(edit(&["a1"], &to_album("New"))[0].album_id, "");
         let whole = edit(&["a1", "a2"], &to_album("New"));
         assert!(whole.iter().all(|track| track.album_id == "l.A"));
+        assert!(whole.iter().all(|track| track.album_catalog_id == "1"));
         let artist = edit(&["a1"], &|track| track.artist_name = "Y".into());
         assert_eq!(artist[0].artist_id, "r.Y");
+        assert_eq!(artist[0].artist_catalog_id, "");
         assert_eq!(artist[0].album_id, "l.A");
+        assert_eq!(artist[0].album_catalog_id, "1");
 
         store.put_songs(&whole);
         assert_eq!(store.local_album_detail("l.A").unwrap().title, "New");
@@ -6800,6 +6889,8 @@ mod tests {
             .get_detail(LibraryDetailKind::Playlist, "p.1", "en")
             .unwrap();
         assert_eq!(playlist.tracks[0].album_name, "New");
+        assert_eq!(playlist.tracks[0].album_catalog_id, "1");
+        assert_eq!(playlist.tracks[0].artist_catalog_id, "10");
 
         let resynced = whole.iter().cloned().map(|track| TrackItem {
             album_id: "l.New".into(),

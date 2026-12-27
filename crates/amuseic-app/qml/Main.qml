@@ -274,15 +274,14 @@ ApplicationWindow {
     function closeLyricsDrawer() {
         playerBridge.lyrics_open = false
     }
-    // Songs in history and playlists can have library ids without being in the library.
     function catalogIdOf(track) {
         return track.catalog_id || (track.play_params && track.play_params.catalog_id)
             || (track.id && libraryState(track.id).catalog_id) || ""
     }
-    function navigateToArtist(artistId, artistName, trackId, trackKind, trackCatalogId) {
-        const artRoute = !artistId ? "" : (artistId.startsWith("r.") ? "/library/artist/" : "/artist/") + artistId
+    function navigateToArtist(artistId, artistName, trackId, trackKind, trackCatalogId, artistCatalogId) {
+        const artRoute = pageModel.artist_route(artistId || "", artistCatalogId || "")
         const catalogId = trackCatalogId || catalogIdOf({ id: trackId })
-        if (artRoute && !pageModel.is_missing_from_library(artRoute)) {
+        if (artRoute) {
             Router.navigate(artRoute, pageFlickable.contentY)
         } else if (catalogId) {
             pageModel.resolve_track_route(catalogId, "songs", "artist", artistName || "")
@@ -296,8 +295,8 @@ ApplicationWindow {
     }
     property string highlightedTrackId: ""
 
-    function navigateToAlbum(albumId, albumName, trackId, trackKind, trackCatalogId) {
-        const albRoute = !albumId ? "" : (albumId.startsWith("l.") ? "/library/albums/" : "/album/") + albumId
+    function navigateToAlbum(albumId, albumName, trackId, trackKind, trackCatalogId, albumCatalogId) {
+        const albRoute = pageModel.album_route(albumId || "", albumCatalogId || "")
         const catalogId = trackCatalogId || catalogIdOf({ id: trackId })
         if (trackId && trackId.length > 0) {
             root.highlightedTrackId = trackId
@@ -306,7 +305,8 @@ ApplicationWindow {
         } else {
             root.highlightedTrackId = ""
         }
-        if (albRoute && !pageModel.is_missing_from_library(albRoute)) {
+        if (albRoute) {
+            if (catalogId && albRoute.startsWith("/album/")) root.highlightedTrackId = catalogId
             Router.navigate(albRoute, pageFlickable.contentY)
         } else if (catalogId) {
             root.highlightedTrackId = catalogId
@@ -4773,11 +4773,11 @@ ApplicationWindow {
             return
         }
         if (actionId === "go_album" && it.album_id) {
-            root.navigateToAlbum(it.album_id, it.album_name, it.id, kind, root.catalogIdOf(it))
+            root.navigateToAlbum(it.album_id, it.album_name, it.id, kind, root.catalogIdOf(it), it.album_catalog_id)
             return
         }
         if (actionId === "go_artist" && it.artist_id) {
-            root.navigateToArtist(it.artist_id, it.artist_name, it.id, kind, root.catalogIdOf(it))
+            root.navigateToArtist(it.artist_id, it.artist_name, it.id, kind, root.catalogIdOf(it), it.artist_catalog_id)
             return
         }
         if (actionId === "play_next") {

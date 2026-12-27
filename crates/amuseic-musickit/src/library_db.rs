@@ -2224,6 +2224,19 @@ fn upsert_person_tx(
     Ok(actual_pid)
 }
 
+/// Catalog IDs are saved as numbers, with 0 for none.
+fn catalog_number(id: &str) -> i64 {
+    id.parse().unwrap_or(0)
+}
+
+fn catalog_text(id: i64) -> String {
+    if id > 0 {
+        id.to_string()
+    } else {
+        String::new()
+    }
+}
+
 fn upsert_item_tx(
     tx: &Transaction<'_>,
     track: &TrackItem,
@@ -2248,7 +2261,6 @@ fn upsert_item_tx(
         0
     };
     if artist_pid != 0 {
-        let store_artist_id = track.artist_id.parse::<i64>().unwrap_or(0);
         tx.execute(
             "INSERT INTO item_artist (
                 item_artist_pid, item_artist, sort_item_artist, store_id, cloud_library_id, representative_item_pid
@@ -2260,7 +2272,7 @@ fn upsert_item_tx(
                 artist_pid,
                 track.artist_name,
                 track.artist_name.to_lowercase(),
-                store_artist_id,
+                catalog_number(&track.artist_catalog_id),
                 track.artist_id,
                 item_pid,
             ],
@@ -2370,7 +2382,6 @@ fn upsert_item_tx(
     )?;
 
     let sub_adam_id = track.catalog_id.parse::<i64>().unwrap_or(0);
-    let store_artist_id = track.artist_id.parse::<i64>().unwrap_or(0);
     let artists_json = if track.artists.is_empty() {
         String::new()
     } else {
@@ -2381,13 +2392,13 @@ fn upsert_item_tx(
             item_pid, store_item_id, subscription_store_item_id, store_artist_id,
             sync_id, is_subscription, cloud_in_my_library, cloud_asset_available,
             cloud_album_id, cloud_library_universal_id, preview_url, share_url,
-            track_kind, artists_json, catalog_id_text, artist_id_text
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+            track_kind, artists_json, catalog_id_text, artist_id_text, store_album_id
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
         params![
             item_pid,
             sub_adam_id,
             sub_adam_id,
-            store_artist_id,
+            catalog_number(&track.artist_catalog_id),
             i64::from(daap_id),
             i64::from(sub_adam_id > 0),
             i64::from(track.in_library),
@@ -2400,6 +2411,7 @@ fn upsert_item_tx(
             artists_json,
             track.catalog_id,
             track.artist_id,
+            catalog_number(&track.album_catalog_id),
         ],
     )?;
 
@@ -2613,7 +2625,9 @@ fn query_items(
             s.artists_json,
             e.artwork_joe_colors,
             COALESCE(aw.relative_path, ''),
-            s.cloud_asset_available
+            s.cloud_asset_available,
+            s.store_artist_id,
+            s.store_album_id
          FROM item i
          JOIN item_extra e ON e.item_pid = i.item_pid
          JOIN item_store s ON s.item_pid = i.item_pid
@@ -2670,6 +2684,8 @@ fn query_items(
             let colors_json: String = row.get(23)?;
             let artwork_url: String = row.get(24)?;
             let cloud_asset_available: i64 = row.get(25).unwrap_or(1);
+            let artist_catalog_id = catalog_text(row.get(26)?);
+            let album_catalog_id = catalog_text(row.get(27)?);
 
             let genre_names: Vec<String> = if !genres_grouping.is_empty() {
                 serde_json::from_str(&genres_grouping).unwrap_or_else(|_| {
@@ -2711,6 +2727,8 @@ fn query_items(
                 artist_id,
                 artists,
                 album_id,
+                artist_catalog_id,
+                album_catalog_id,
                 artwork_url,
                 artwork_colors,
                 preview_url,

@@ -51,6 +51,8 @@ struct Row {
     catalog_id: u32,
     artist_id: u32,
     album_id: u32,
+    artist_catalog_id: u32,
+    album_catalog_id: u32,
     share_url: u32,
     contributor_id: u32,
     contributor_name: u32,
@@ -106,6 +108,8 @@ impl SongListBuilder {
             artist_id,
             artists,
             album_id,
+            artist_catalog_id,
+            album_catalog_id,
             share_url,
             in_library,
             is_favorited,
@@ -142,6 +146,8 @@ impl SongListBuilder {
             catalog_id: self.text(catalog_id),
             artist_id: self.text(artist_id),
             album_id: self.text(album_id),
+            artist_catalog_id: self.text(artist_catalog_id),
+            album_catalog_id: self.text(album_catalog_id),
             share_url: self.text(share_url),
             contributor_id: self.text(contributor_id),
             contributor_name: self.text(contributor_name),
@@ -271,6 +277,10 @@ impl<'a> Song<'a> {
         self.list.text(self.row.artist_id)
     }
 
+    pub fn artist_catalog_id(&self) -> &'a str {
+        self.list.text(self.row.artist_catalog_id)
+    }
+
     pub fn is_explicit(&self) -> bool {
         self.row.is_explicit
     }
@@ -325,6 +335,8 @@ impl<'a> Song<'a> {
                 })
                 .collect(),
             album_id: text(row.album_id),
+            artist_catalog_id: text(row.artist_catalog_id),
+            album_catalog_id: text(row.album_catalog_id),
             share_url: text(row.share_url),
             in_library: row.in_library,
             is_favorited: row.is_favorited,
@@ -434,6 +446,8 @@ mod tests {
                 },
             ],
             album_id: text("album-id"),
+            artist_catalog_id: text("artist-catalog"),
+            album_catalog_id: text("album-catalog"),
             share_url: text("share"),
             in_library: n.is_multiple_of(3),
             is_favorited: n.is_multiple_of(5),

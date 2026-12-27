@@ -809,9 +809,13 @@ pub mod qobject {
             name: &QString,
         );
 
-        /// True for a library album or artist route whose page would be empty.
+        /// The library page of an album, else its Apple Music page. Empty when neither is known.
         #[qinvokable]
-        fn is_missing_from_library(self: &PageModel, route: &QString) -> bool;
+        fn album_route(self: &PageModel, id: &QString, catalog_id: &QString) -> QString;
+
+        /// The library page of an artist, else the Apple Music page. Empty when neither is known.
+        #[qinvokable]
+        fn artist_route(self: &PageModel, id: &QString, catalog_id: &QString) -> QString;
 
         #[qsignal]
         fn resolved_route(self: Pin<&mut PageModel>, route: QString);
