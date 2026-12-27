@@ -43,6 +43,7 @@ Item {
                 if (!image) continue
                 const left = slot.x - view.contentX
                 out.push({
+                    slot: slot,
                     title: slot.modelData.title,
                     distance: Math.max(0, -(left + slot.width), left - view.width),
                     cover: image.source.toString()
@@ -60,7 +61,7 @@ Item {
         }
         function test_a_card_requests_its_cover_as_soon_as_it_is_built() {
             const view = list()
-            view.contentX = 1500
+            view.contentX = 3000
             view.forceLayout()
             const shown = cards().filter(c => c.distance === 0)
             verify(shown.length > 0)
@@ -77,12 +78,13 @@ Item {
         }
         function test_a_reused_card_requests_the_cover_of_its_new_album() {
             const view = list()
+            const firstSlots = cards().map(c => c.slot)
             for (const x of [3000, 5000]) {
                 view.contentX = x
                 wait(200)
             }
             const shown = cards().filter(c => c.distance === 0)
-            verify(shown.length > 0)
+            verify(shown.some(c => firstSlots.includes(c.slot)))
             for (const card of shown) {
                 compare(card.cover, "https://example.com/" + card.title.slice(6) + ".jpg")
             }
