@@ -1636,10 +1636,8 @@ impl LibraryStore {
                 .then_with(|| a.track_number.cmp(&b.track_number))
                 .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
         });
-        let albums = self.read_albums();
-        let cached_album = albums
-            .as_ref()
-            .and_then(|albs| albs.iter().find(|a| a.id == trimmed));
+        let albums = self.albums_by_ids(&[trimmed.to_owned()].into());
+        let cached_album = albums.first();
         let first = tracks.first()?;
         let title = cached_album
             .map(|a| a.title.clone())
@@ -1706,22 +1704,13 @@ impl LibraryStore {
         if trimmed_id.is_empty() || trimmed_bg.is_empty() {
             return;
         }
-        let mut albums_to_write = None;
-        let mut recent_to_write = None;
-        if let Some(mut albums) = self.read_albums() {
-            let mut changed = false;
-            for a in albums.iter_mut() {
-                if (a.id == trimmed_id || (!a.catalog_id.is_empty() && a.catalog_id == trimmed_id))
-                    && a.bg_color != trimmed_bg
-                {
-                    a.bg_color = trimmed_bg.to_owned();
-                    changed = true;
-                }
-            }
-            if changed {
-                albums_to_write = Some(albums);
-            }
+        let ids = HashSet::from([trimmed_id.to_owned()]);
+        let mut albums = self.albums_by_ids(&ids);
+        albums.retain(|a| a.bg_color != trimmed_bg);
+        for album in &mut albums {
+            album.bg_color = trimmed_bg.to_owned();
         }
+        let mut recent_to_write = None;
         if let Some(mut recent) = self.read_recently_added() {
             let mut changed = false;
             for item in recent.iter_mut() {
@@ -1737,10 +1726,10 @@ impl LibraryStore {
                 recent_to_write = Some(recent);
             }
         }
-        if albums_to_write.is_some() || recent_to_write.is_some() {
+        if !albums.is_empty() || recent_to_write.is_some() {
             let _ = self.with_db(|db| {
-                if let Some(items) = albums_to_write {
-                    let _ = db.save_albums(&items);
+                if !albums.is_empty() {
+                    let _ = db.update_albums_and_artists(&ids, &albums, &[]);
                 }
                 if let Some(items) = recent_to_write {
                     let _ = db.save_collection_lockups("recently_added", &items);
@@ -2250,6 +2239,29 @@ impl LibraryStore {
             !is_hidden_song(&hidden, [&track.id, &track.catalog_id, &track.album_id])
         });
         tracks
+    }
+
+    fn albums_by_ids(&self, ids: &HashSet<String>) -> Vec<LockupItem> {
+        self.with_existing_db(|db| db.albums_by_ids(ids))
+            .and_then(Result::ok)
+            .unwrap_or_default()
+    }
+
+    /// The song with this library ID, or else this catalog ID.
+    pub fn song(&self, id: &str) -> Option<TrackItem> {
+        if id.is_empty() {
+            return None;
+        }
+        self.songs_by_ids(&[id.to_owned()].into())
+            .into_iter()
+            .next()
+            .or_else(|| {
+                // Songs without a catalog ID are saved with 0.
+                let catalog_id = id.parse().ok().filter(|&id: &i64| id > 0)?;
+                self.find_songs(SongFilter::CatalogId(catalog_id))
+                    .into_iter()
+                    .next()
+            })
     }
 
     /// The library songs with these IDs, in library order.
@@ -3010,15 +3022,8 @@ impl LibraryStore {
                 .then_with(|| a.track_number.cmp(&b.track_number))
                 .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
         });
-        let matching_album_keys: HashSet<Cow<str>> = tracks.iter().map(track_album_key).collect();
-        let mut artist_albums: Vec<LockupItem> = self
-            .read_albums()
-            .map(|albs| {
-                albs.into_iter()
-                    .filter(|a| matching_album_keys.contains(a.id.as_str()))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let album_keys = tracks.iter().map(|t| track_album_key(t).into_owned());
+        let mut artist_albums = self.albums_by_ids(&album_keys.collect());
         artist_albums.sort_by_key(|a| a.title.to_lowercase());
 
         let artists = self.read_artists();
@@ -6064,6 +6069,70 @@ mod tests {
             titles(&recent, |a| &a.title),
             ["Loose", "Hits", "Tapes", "Moon"]
         );
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn a_song_is_found_by_library_or_catalog_id() {
+        let (store, base) = daap_library();
+        let title = |id| store.song(id).map(|song| song.title);
+        assert_eq!(title("i.1").as_deref(), Some("Second"));
+        assert_eq!(title("901").as_deref(), Some("First"));
+        assert_eq!(title("daap.3").as_deref(), Some("Tape B"));
+        for unknown in ["i.none", "999", "0", "", "l.moon"] {
+            assert_eq!(title(unknown), None, "{unknown}");
+        }
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn a_found_song_keeps_its_favorite_and_catalog_id() {
+        let (store, base) = daap_library();
+        let mut songs = store.songs_by_ids(&HashSet::from(["i.1".to_owned()]));
+        songs[0].is_favorited = true;
+        store.put_songs(&songs);
+        for id in ["i.1", "900"] {
+            let song = store.song(id).unwrap();
+            assert!(song.is_favorited, "{id}");
+            assert_eq!(song.catalog_id, "900");
+        }
+        assert!(!store.song("i.2").unwrap().is_favorited);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn detail_pages_use_only_their_own_albums() {
+        let (store, base) = daap_library();
+        store.update_album_bg_color("l.moon", "#102030");
+        let albums = store.read_albums().unwrap();
+        for album in &albums {
+            let page = store.local_album_detail(&album.id).unwrap();
+            assert_eq!(page.title, album.title);
+            assert_eq!(page.bg_color, album.bg_color, "{}", album.title);
+        }
+        for artist in store.read_artists().unwrap() {
+            let page = store.local_artist_detail(&artist.id).unwrap();
+            let shown: Vec<_> = page.shelves.iter().flat_map(|s| &s.items).collect();
+            let expected: Vec<_> = albums
+                .iter()
+                .filter(|a| page.tracks.iter().any(|t| track_album_key(t) == a.id))
+                .map(|a| &a.id)
+                .collect();
+            assert_eq!(shown.iter().map(|a| &a.id).collect::<Vec<_>>(), expected);
+        }
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn a_new_album_color_leaves_the_other_albums_alone() {
+        let (store, base) = daap_library();
+        let mut expected = store.read_albums().unwrap();
+        let artists = store.read_artists();
+        store.update_album_bg_color("l.moon", "#102030");
+        let moon = expected.iter_mut().find(|a| a.id == "l.moon").unwrap();
+        moon.bg_color = "#102030".into();
+        assert_eq!(store.read_albums().unwrap(), expected);
+        assert_eq!(store.read_artists(), artists);
         let _ = std::fs::remove_dir_all(base);
     }
 
