@@ -116,6 +116,7 @@ pub struct AppleMusicStore {
 const SONG_TAGS_PER_LOCK: usize = 10;
 /// Songs in one edit request. Apple took 200 when this was written.
 const SONG_EDITS_PER_REQUEST: usize = 100;
+const ARTWORK_BATCH_PAUSE: std::time::Duration = std::time::Duration::from_millis(20);
 
 impl AppleMusicStore {
     pub fn new(state_path: impl Into<PathBuf>) -> Self {
@@ -877,27 +878,49 @@ impl AppleMusicStore {
         Ok(res)
     }
 
+    /// Covers of songs and albums, by ID. Asking for a whole library takes minutes, so the
+    /// Apple session is free for other requests after each batch.
     pub fn daap_fetch_items_artwork(
         &self,
         item_daap_ids: &[u32],
         cloud_album_ids: &[String],
     ) -> Result<HashMap<String, (String, String)>, AppleStoreError> {
-        let mut guard = self
-            .inner
-            .lock()
-            .map_err(|_| AppleStoreError::Store("store mutex poisoned".into()))?;
-        let state = guard.as_mut().ok_or(AppleStoreError::NotSignedIn)?;
-        if state.session.is_null() {
-            return Err(AppleStoreError::NotSignedIn);
+        if item_daap_ids.is_empty() && cloud_album_ids.is_empty() {
+            return Ok(HashMap::new());
         }
-        let res = crate::daap::fetch_items_artwork(
-            state.client,
-            state.session,
+        let (account_id, base_url, session_id, db_id) = self.with_signed_in(|state| {
+            let (daap, db_id, _) =
+                crate::daap::mutations::open_session_and_db(state.client, state.session)?;
+            let base_url = daap.base_url().to_owned();
+            Ok((state.account_id.clone(), base_url, daap.session_id(), db_id))
+        })?;
+        let covers = crate::daap::fetch_items_artwork(
             item_daap_ids,
             cloud_album_ids,
+            &mut |kind, daap_ids, album_ids| {
+                let batch = self.with_signed_in(|state| {
+                    if state.account_id != account_id {
+                        return Err(AppleStoreError::NotSignedIn);
+                    }
+                    let daap = crate::daap::session::DaapSession::resume(
+                        state.client,
+                        state.session,
+                        base_url.clone(),
+                        session_id,
+                    );
+                    crate::daap::library::fetch_cloud_artwork_info(
+                        &daap, db_id, kind, daap_ids, album_ids,
+                    )
+                });
+                // The mutex is not fair: without a pause this loop takes it back first.
+                std::thread::sleep(ARTWORK_BATCH_PAUSE);
+                batch
+            },
         )?;
-        checkpoint_state(state.client, state.session, &self.state_path)?;
-        Ok(res)
+        self.with_signed_in(|state| {
+            checkpoint_state(state.client, state.session, &self.state_path)
+        })?;
+        Ok(covers)
     }
 
     pub fn daap_fetch_containers_artwork(
