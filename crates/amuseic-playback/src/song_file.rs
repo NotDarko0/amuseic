@@ -21,7 +21,7 @@ const MAX_DURATION_MS: u64 = 2 * 60 * 60 * 1000;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SongFileError {
-    #[error("only MP3 and AAC (M4A) files can be uploaded")]
+    #[error("unsupported audio format or FFmpeg is unavailable to convert it")]
     Unsupported,
     #[error("the song is over 200 MB or 2 hours")]
     TooLarge,
@@ -37,17 +37,562 @@ pub struct SongFile {
 
 pub fn read_song_file(path: &Path) -> Result<SongFile, SongFileError> {
     let unreadable = |err: std::io::Error| SongFileError::Unreadable(err.to_string());
-    if std::fs::metadata(path).map_err(unreadable)?.len() > MAX_BYTES {
-        return Err(SongFileError::TooLarge);
-    }
     let file_name = path
         .file_name()
         .ok_or_else(|| SongFileError::Unreadable("not a file".into()))?
         .to_string_lossy();
-    parse(&file_name, std::fs::read(path).map_err(unreadable)?)
+    let meta = std::fs::metadata(path).map_err(unreadable)?;
+    let raw = if meta.len() <= MAX_BYTES {
+        let bytes = std::fs::read(path).map_err(unreadable)?;
+        match parse(&file_name, bytes.clone()) {
+            Ok(song) => return Ok(song),
+            Err(SongFileError::Unsupported) => Some(bytes),
+            Err(err) => return Err(err),
+        }
+    } else {
+        None
+    };
+
+    if let Some(ref bytes) = raw
+        && has_video_track(bytes)
+    {
+        return Err(SongFileError::Unsupported);
+    }
+
+    let original_meta = raw.as_deref().and_then(extract_metadata_and_cover);
+    let converted = transcode_to_m4a(path)?;
+    if converted.len() as u64 > MAX_BYTES {
+        return Err(SongFileError::TooLarge);
+    }
+
+    let stem = Path::new(file_name.as_ref())
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "song".to_owned());
+    let converted_name = format!("{stem}.m4a");
+    let mut song = parse(&converted_name, converted)?;
+    if let Some((tags, cover)) = original_meta {
+        merge_missing_tags(&mut song.upload, &tags);
+        if song.cover.is_none() {
+            song.cover = cover;
+        }
+    }
+    if song.upload.title.trim().is_empty() {
+        song.upload.title = stem;
+    }
+    Ok(song)
+}
+
+fn has_video_track(bytes: &[u8]) -> bool {
+    let source = MediaSourceStream::new(Box::new(Cursor::new(bytes.to_vec())), Default::default());
+    let Ok(reader) = symphonia::default::get_probe().probe(
+        &Hint::new(),
+        source,
+        FormatOptions::default(),
+        MetadataOptions::default(),
+    ) else {
+        return false;
+    };
+    reader
+        .tracks()
+        .iter()
+        .any(|track| matches!(track.codec_params, Some(CodecParameters::Video(_))))
+}
+
+#[derive(Default)]
+struct ExtractedTags {
+    title: String,
+    artist: String,
+    album: String,
+    album_artist: String,
+    genre: String,
+    composer: String,
+    comment: String,
+    year: u16,
+    track_number: u16,
+    track_count: u16,
+    disc_number: u16,
+    disc_count: u16,
+    compilation: bool,
+}
+
+fn extract_metadata_and_cover(bytes: &[u8]) -> Option<(ExtractedTags, Option<Vec<u8>>)> {
+    let source = MediaSourceStream::new(Box::new(Cursor::new(bytes.to_vec())), Default::default());
+    let mut reader = symphonia::default::get_probe()
+        .probe(
+            &Hint::new(),
+            source,
+            FormatOptions::default(),
+            MetadataOptions::default(),
+        )
+        .ok()?;
+    let mut metadata_log = reader.metadata();
+    let metadata = metadata_log.skip_to_latest()?;
+    let mut dummy = SongUpload {
+        file_name: String::new(),
+        format: SongUploadFormat::M4a,
+        audio: Vec::new(),
+        duration_ms: 0,
+        sample_rate: 0,
+        bit_rate_kbps: 0,
+        title: String::new(),
+        artist: String::new(),
+        album: String::new(),
+        album_artist: String::new(),
+        genre: String::new(),
+        composer: String::new(),
+        comment: String::new(),
+        year: 0,
+        track_number: 0,
+        track_count: 0,
+        disc_number: 0,
+        disc_count: 0,
+        compilation: false,
+    };
+    apply_tags(&mut dummy, metadata);
+    let cover = front_cover(metadata);
+    Some((
+        ExtractedTags {
+            title: dummy.title,
+            artist: dummy.artist,
+            album: dummy.album,
+            album_artist: dummy.album_artist,
+            genre: dummy.genre,
+            composer: dummy.composer,
+            comment: dummy.comment,
+            year: dummy.year,
+            track_number: dummy.track_number,
+            track_count: dummy.track_count,
+            disc_number: dummy.disc_number,
+            disc_count: dummy.disc_count,
+            compilation: dummy.compilation,
+        },
+        cover,
+    ))
+}
+
+fn merge_missing_tags(target: &mut SongUpload, src: &ExtractedTags) {
+    if !src.title.trim().is_empty() {
+        target.title = src.title.clone();
+    }
+    if target.artist.is_empty() && !src.artist.is_empty() {
+        target.artist = src.artist.clone();
+    }
+    if target.album.is_empty() && !src.album.is_empty() {
+        target.album = src.album.clone();
+    }
+    if target.album_artist.is_empty() && !src.album_artist.is_empty() {
+        target.album_artist = src.album_artist.clone();
+    }
+    if target.genre.is_empty() && !src.genre.is_empty() {
+        target.genre = src.genre.clone();
+    }
+    if target.composer.is_empty() && !src.composer.is_empty() {
+        target.composer = src.composer.clone();
+    }
+    if target.comment.is_empty() && !src.comment.is_empty() {
+        target.comment = src.comment.clone();
+    }
+    if target.year == 0 && src.year != 0 {
+        target.year = src.year;
+    }
+    if target.track_number == 0 && src.track_number != 0 {
+        target.track_number = src.track_number;
+    }
+    if target.track_count == 0 && src.track_count != 0 {
+        target.track_count = src.track_count;
+    }
+    if target.disc_number == 0 && src.disc_number != 0 {
+        target.disc_number = src.disc_number;
+    }
+    if target.disc_count == 0 && src.disc_count != 0 {
+        target.disc_count = src.disc_count;
+    }
+    if !target.compilation && src.compilation {
+        target.compilation = true;
+    }
+}
+
+struct TempFileGuard(std::path::PathBuf);
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn target_aac_sample_rate(src_sr: Option<u32>) -> Option<u32> {
+    let sr = src_sr?;
+    if sr <= 48_000 {
+        return None;
+    }
+    if sr % 44_100 == 0 {
+        Some(44_100)
+    } else {
+        Some(48_000)
+    }
+}
+
+fn probe_source_sample_rate(path: &Path) -> Option<u32> {
+    let file = std::fs::File::open(path).ok()?;
+    let mut hint = Hint::new();
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        hint.with_extension(ext);
+    }
+    let source = MediaSourceStream::new(Box::new(file), Default::default());
+    let reader = symphonia::default::get_probe()
+        .probe(
+            &hint,
+            source,
+            FormatOptions::default(),
+            MetadataOptions::default(),
+        )
+        .ok()?;
+    let track = reader.default_track(TrackType::Audio)?;
+    let params = track.codec_params.as_ref()?.audio()?;
+    params.sample_rate.filter(|r| *r > 0)
+}
+
+#[cfg(target_os = "macos")]
+fn decode_to_f32_wav(input: &Path, wav_out: &Path) -> Option<u32> {
+    use std::io::{BufWriter, Seek, SeekFrom, Write};
+
+    let file = std::fs::File::open(input).ok()?;
+    let mut hint = Hint::new();
+    if let Some(ext) = input.extension().and_then(|e| e.to_str()) {
+        hint.with_extension(ext);
+    }
+    let source = MediaSourceStream::new(Box::new(file), Default::default());
+    let mut reader = symphonia::default::get_probe()
+        .probe(
+            &hint,
+            source,
+            FormatOptions::default(),
+            MetadataOptions::default(),
+        )
+        .ok()?;
+    if reader
+        .tracks()
+        .iter()
+        .any(|t| matches!(t.codec_params, Some(CodecParameters::Video(_))))
+    {
+        return None;
+    }
+    let track = reader.default_track(TrackType::Audio)?;
+    let track_id = track.id;
+    let params = track.codec_params.as_ref()?.audio()?.clone();
+    let mut decoder = symphonia::default::get_codecs()
+        .make_audio_decoder(&params, &AudioDecoderOptions::default())
+        .ok()?;
+
+    let out_file = std::fs::File::create(wav_out).ok()?;
+    let mut writer = BufWriter::new(out_file);
+    writer.write_all(&[0u8; 44]).ok()?;
+
+    let mut sample_buf: Vec<f32> = Vec::new();
+    let mut pcm_bytes: Vec<u8> = Vec::new();
+    let mut channels: u16 = 0;
+    let mut sample_rate: u32 = 0;
+    let mut data_bytes: u64 = 0;
+
+    loop {
+        let pkt = match reader.next_packet() {
+            Ok(Some(pkt)) => pkt,
+            Ok(None) => break,
+            Err(SymphoniaError::IoError(ref e))
+                if e.kind() == std::io::ErrorKind::UnexpectedEof =>
+            {
+                break;
+            }
+            Err(SymphoniaError::ResetRequired) => {
+                decoder.reset();
+                continue;
+            }
+            Err(_) => return None,
+        };
+        if pkt.track_id != track_id {
+            continue;
+        }
+        let Ok(decoded) = decoder.decode(&pkt) else {
+            continue;
+        };
+        if decoded.frames() == 0 {
+            continue;
+        }
+        let spec = decoded.spec();
+        if channels == 0 {
+            let ch = spec.channels().count();
+            let sr = spec.rate();
+            if ch == 0 || ch > 8 || sr == 0 {
+                return None;
+            }
+            channels = ch as u16;
+            sample_rate = sr;
+        }
+        decoded.copy_to_vec_interleaved(&mut sample_buf);
+        pcm_bytes.clear();
+        pcm_bytes.reserve(sample_buf.len() * 4);
+        for &s in &sample_buf {
+            pcm_bytes.extend_from_slice(&s.to_le_bytes());
+        }
+        data_bytes = data_bytes.checked_add(pcm_bytes.len() as u64)?;
+        if data_bytes > u32::MAX as u64 - 36 {
+            return None;
+        }
+        writer.write_all(&pcm_bytes).ok()?;
+    }
+
+    if channels == 0 || sample_rate == 0 || data_bytes == 0 {
+        return None;
+    }
+
+    writer.flush().ok()?;
+    let mut out_file = writer.into_inner().ok()?;
+    out_file.seek(SeekFrom::Start(0)).ok()?;
+
+    let block_align = channels * 4;
+    let byte_rate = sample_rate * u32::from(block_align);
+    let data_len = data_bytes as u32;
+    let riff_len = 36u32.checked_add(data_len)?;
+
+    let mut header = [0u8; 44];
+    header[0..4].copy_from_slice(b"RIFF");
+    header[4..8].copy_from_slice(&riff_len.to_le_bytes());
+    header[8..12].copy_from_slice(b"WAVE");
+    header[12..16].copy_from_slice(b"fmt ");
+    header[16..20].copy_from_slice(&16u32.to_le_bytes());
+    header[20..22].copy_from_slice(&3u16.to_le_bytes()); // IEEE float
+    header[22..24].copy_from_slice(&channels.to_le_bytes());
+    header[24..28].copy_from_slice(&sample_rate.to_le_bytes());
+    header[28..32].copy_from_slice(&byte_rate.to_le_bytes());
+    header[32..34].copy_from_slice(&block_align.to_le_bytes());
+    header[34..36].copy_from_slice(&32u16.to_le_bytes());
+    header[36..40].copy_from_slice(b"data");
+    header[40..44].copy_from_slice(&data_len.to_le_bytes());
+    out_file.write_all(&header).ok()?;
+    out_file.flush().ok()?;
+    Some(sample_rate)
+}
+
+#[cfg(target_os = "macos")]
+fn run_afconvert(input: &Path, out_path: &Path, target_sr: Option<u32>) -> Option<Vec<u8>> {
+    use std::process::{Command, Stdio};
+
+    let data_fmt = match target_sr {
+        Some(sr) => format!("aac@{sr}"),
+        None => "aac".to_owned(),
+    };
+
+    // 1. Apple CoreAudio True VBR max quality (TVBR 127) with mastering SRC (`bats`).
+    // 2. Fallback to Constrained VBR 320 kbps if TVBR fails or exceeds Apple's 200 MB limit.
+    // 3. Fallback to Constrained VBR 256 kbps for very long tracks (> ~80 min).
+    let profiles: [&[&str]; 3] = [
+        &[
+            "-s",
+            "3",
+            "-ue",
+            "vbrq",
+            "127",
+            "-q",
+            "127",
+            "--src-complexity",
+            "bats",
+            "-r",
+            "127",
+        ],
+        &[
+            "-s",
+            "2",
+            "-b",
+            "320000",
+            "-q",
+            "127",
+            "--src-complexity",
+            "bats",
+            "-r",
+            "127",
+        ],
+        &[
+            "-s",
+            "2",
+            "-b",
+            "256000",
+            "-q",
+            "127",
+            "--src-complexity",
+            "bats",
+            "-r",
+            "127",
+        ],
+    ];
+
+    for profile in profiles {
+        let _ = std::fs::remove_file(out_path);
+        let status = Command::new("/usr/bin/afconvert")
+            .args(["-f", "m4af", "-d", &data_fmt])
+            .args(profile)
+            .arg(input)
+            .arg(out_path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        if let Ok(status) = status
+            && status.success()
+            && let Ok(bytes) = std::fs::read(out_path)
+            && !bytes.is_empty()
+            && bytes.len() as u64 <= MAX_BYTES
+        {
+            return Some(bytes);
+        }
+    }
+    None
+}
+
+#[derive(Clone, Copy)]
+enum FfmpegAacEncoder {
+    #[cfg(target_os = "macos")]
+    AudioToolbox,
+    LibFdkAac,
+    NativeAac,
+}
+
+fn detect_best_aac_encoder(ffmpeg: &Path) -> FfmpegAacEncoder {
+    use std::process::{Command, Stdio};
+    use std::sync::OnceLock;
+
+    static ENCODER: OnceLock<FfmpegAacEncoder> = OnceLock::new();
+    *ENCODER.get_or_init(|| {
+        let mut cmd = Command::new(ffmpeg);
+        cmd.args(["-hide_banner", "-encoders"])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null());
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000);
+        }
+        let out = cmd
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+            .unwrap_or_default();
+
+        #[cfg(target_os = "macos")]
+        if out.contains(" aac_at ") {
+            return FfmpegAacEncoder::AudioToolbox;
+        }
+        if out.contains(" libfdk_aac ") {
+            return FfmpegAacEncoder::LibFdkAac;
+        }
+        FfmpegAacEncoder::NativeAac
+    })
+}
+
+fn run_ffmpeg_transcode(
+    ffmpeg: &Path,
+    input: &Path,
+    out_path: &Path,
+    target_sr: Option<u32>,
+) -> Option<Vec<u8>> {
+    use std::process::{Command, Stdio};
+
+    let encoder = detect_best_aac_encoder(ffmpeg);
+    let profiles: Vec<Vec<&str>> = match encoder {
+        #[cfg(target_os = "macos")]
+        FfmpegAacEncoder::AudioToolbox => vec![
+            vec!["-c:a", "aac_at", "-aac_at_mode", "vbr", "-q:a", "14"],
+            vec!["-c:a", "aac_at", "-aac_at_mode", "cvbr", "-b:a", "320k"],
+            vec!["-c:a", "aac_at", "-aac_at_mode", "cvbr", "-b:a", "256k"],
+        ],
+        FfmpegAacEncoder::LibFdkAac => vec![
+            vec!["-c:a", "libfdk_aac", "-vbr", "5", "-afterburner", "1"],
+            vec!["-c:a", "libfdk_aac", "-b:a", "320k", "-afterburner", "1"],
+            vec!["-c:a", "libfdk_aac", "-b:a", "256k", "-afterburner", "1"],
+        ],
+        FfmpegAacEncoder::NativeAac => vec![
+            vec!["-c:a", "aac", "-b:a", "320k", "-aac_coder", "twoloop"],
+            vec!["-c:a", "aac", "-b:a", "256k", "-aac_coder", "twoloop"],
+        ],
+    };
+
+    for profile in &profiles {
+        let _ = std::fs::remove_file(out_path);
+        let mut cmd = Command::new(ffmpeg);
+        cmd.args(["-v", "error", "-y", "-i"])
+            .arg(input)
+            .args(["-map", "0:a:0", "-vn", "-sn", "-dn"]);
+        if let Some(sr) = target_sr {
+            cmd.args(["-ar", &sr.to_string()]);
+        }
+        cmd.args(profile)
+            .args(["-movflags", "+faststart"])
+            .arg(out_path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000);
+        }
+        if let Ok(status) = cmd.status()
+            && status.success()
+            && let Ok(bytes) = std::fs::read(out_path)
+            && !bytes.is_empty()
+            && bytes.len() as u64 <= MAX_BYTES
+        {
+            return Some(bytes);
+        }
+    }
+    None
+}
+
+fn transcode_to_m4a(input: &Path) -> Result<Vec<u8>, SongFileError> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static SEQ: AtomicU64 = AtomicU64::new(1);
+    let id = SEQ.fetch_add(1, Ordering::Relaxed);
+    let out_path = std::env::temp_dir().join(format!(
+        "amuseic-upload-{}-{id}.m4a",
+        std::process::id()
+    ));
+    let _guard = TempFileGuard(out_path.clone());
+    let target_sr = target_aac_sample_rate(probe_source_sample_rate(input));
+
+    // On macOS, prefer Apple's native CoreAudio AAC encoder (`afconvert`) first:
+    // it requires no FFmpeg installation and produces mastering-grade TVBR AAC.
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(bytes) = run_afconvert(input, &out_path, target_sr) {
+            return Ok(bytes);
+        }
+        // Fallback: decode losslessly to 32-bit float WAV via Symphonia, then encode with CoreAudio.
+        let wav_path = std::env::temp_dir().join(format!(
+            "amuseic-upload-{}-{id}.wav",
+            std::process::id()
+        ));
+        let _wav_guard = TempFileGuard(wav_path.clone());
+        if let Some(sr) = decode_to_f32_wav(input, &wav_path)
+            && let Some(bytes) = run_afconvert(&wav_path, &out_path, target_aac_sample_rate(Some(sr)))
+        {
+            return Ok(bytes);
+        }
+    }
+
+    if let Some(ffmpeg) = crate::cast::tv_ffmpeg::find_ffmpeg()
+        && let Some(bytes) = run_ffmpeg_transcode(ffmpeg, input, &out_path, target_sr)
+    {
+        return Ok(bytes);
+    }
+
+    Err(SongFileError::Unsupported)
 }
 
 fn parse(file_name: &str, audio: Vec<u8>) -> Result<SongFile, SongFileError> {
+    if audio.len() as u64 > MAX_BYTES {
+        return Err(SongFileError::TooLarge);
+    }
     let source = MediaSourceStream::new(Box::new(Cursor::new(audio.clone())), Default::default());
     let mut reader = symphonia::default::get_probe()
         .probe(
@@ -270,5 +815,41 @@ mod tests {
                 Err(SongFileError::Unsupported)
             ));
         }
+    }
+
+    #[test]
+    fn auto_converts_wav_to_m4a_when_transcoder_available() {
+        let has_transcoder = cfg!(target_os = "macos") || crate::cast::tv_ffmpeg::find_ffmpeg().is_some();
+        if !has_transcoder {
+            return;
+        }
+        // 0.5 second silent 44.1 kHz 16-bit stereo WAV
+        let data_len: u32 = 44_100 * 2 * 2 / 2;
+        let mut wav = Vec::with_capacity(44 + data_len as usize);
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&44_100u32.to_le_bytes());
+        wav.extend_from_slice(&176_400u32.to_le_bytes());
+        wav.extend_from_slice(&4u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_len.to_le_bytes());
+        wav.resize(44 + data_len as usize, 0);
+
+        let wav_path = std::env::temp_dir().join(format!(
+            "amuseic-test-upload-{}.wav",
+            std::process::id()
+        ));
+        let _guard = TempFileGuard(wav_path.clone());
+        std::fs::write(&wav_path, wav).unwrap();
+
+        let song = read_song_file(&wav_path).unwrap().upload;
+        assert_eq!(song.format, SongUploadFormat::M4a);
+        assert!(song.file_name.ends_with(".m4a"));
+        assert!((400..=700).contains(&song.duration_ms));
     }
 }
