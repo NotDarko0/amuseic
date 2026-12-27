@@ -18,6 +18,11 @@ function isInLibrary(item) {
     return !!item.in_library || kind.startsWith("library-")
 }
 
+// Edit Info finds songs by library id, and catalog ids are the numeric ones.
+function canEditInfo(item) {
+    return isInLibrary(item) && /^(library-)?songs$/i.test(item.kind || "") && !/^\d+$/.test(item.id || "")
+}
+
 // Apple only adds by catalog id. Empty when the item has none.
 function addId(item) {
     if (!item) return ""

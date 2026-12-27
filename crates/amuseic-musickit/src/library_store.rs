@@ -611,12 +611,16 @@ impl LibraryStore {
 
     /// The library IDs of the albums with this catalog ID. The library can split one into several.
     pub fn library_ids_of_album(&self, catalog_id: &str) -> Vec<String> {
-        if catalog_id.is_empty() {
+        // Albums without a catalog ID are saved with 0.
+        let Some(catalog_id) = catalog_id.parse().ok().filter(|&id: &i64| id > 0) else {
             return Vec::new();
-        }
-        let albums = self.read_albums().unwrap_or_default().into_iter();
-        let albums = albums.filter(|a| a.catalog_id == catalog_id);
-        albums.map(|a| a.id).collect()
+        };
+        self.with_existing_db(|db| db.library_ids_of_album(catalog_id))
+            .unwrap_or(Ok(Vec::new()))
+            .unwrap_or_else(|err| {
+                eprintln!("[amuseic-library] could not look up album {catalog_id}: {err}");
+                Vec::new()
+            })
     }
 
     /// The songs that a playlist holds and the library does not, by id.
@@ -6049,6 +6053,17 @@ mod tests {
         assert_eq!(store.library_ids_of_album("77"), ["l.moon"]);
         assert!(store.library_ids_of_album("901").is_empty());
         assert!(store.library_ids_of_album("").is_empty());
+        assert!(store.library_ids_of_album("0").is_empty());
+        let hits = store
+            .albums_page()
+            .unwrap()
+            .shelves
+            .remove(0)
+            .items
+            .remove(0)
+            .id;
+        sync_catalog_id(&store, &hits, "77");
+        assert_eq!(store.library_ids_of_album("77").len(), 2);
         let recent = store.recently_added_page().unwrap().shelves.remove(0).items;
         let moon = recent.iter().find(|a| a.id == "l.moon").unwrap();
         assert_eq!(moon.catalog_id, "77");

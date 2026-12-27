@@ -951,6 +951,14 @@ impl LibraryDb {
         )
     }
 
+    /// The library IDs of the albums with this catalog ID.
+    pub fn library_ids_of_album(&self, catalog_id: i64) -> rusqlite::Result<Vec<String>> {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = conn.prepare("SELECT cloud_library_id FROM album WHERE store_id = ?1")?;
+        stmt.query_map(params![catalog_id], |row| row.get(0))?
+            .collect()
+    }
+
     /// The DAAP ID of the song with this library ID, or else this catalog ID.
     pub fn daap_id_of_song(&self, id: &str) -> rusqlite::Result<Option<u32>> {
         if id.is_empty() {

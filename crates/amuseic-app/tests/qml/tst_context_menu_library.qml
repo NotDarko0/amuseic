@@ -75,6 +75,8 @@ Item {
             }
             verify(canEdit(owned))
             verify(!canEdit(playlistOnly))
+            verify(!canEdit({ id: "22", kind: "songs" }))
+            verify(!canEdit({ selected_tracks: [owned, { id: "22", kind: "songs", in_library: true }] }))
             verify(canEdit({ selected_tracks: [owned, owned] }))
             verify(!canEdit({ selected_tracks: [owned, playlistOnly] }))
         }
