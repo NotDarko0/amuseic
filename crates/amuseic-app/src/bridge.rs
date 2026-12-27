@@ -800,6 +800,10 @@ pub mod qobject {
         #[qinvokable]
         fn resolve_artist_route(self: Pin<&mut PageModel>, artist_name: &QString);
 
+        /// True for a library album or artist route whose page would be empty.
+        #[qinvokable]
+        fn is_missing_from_library(self: &PageModel, route: &QString) -> bool;
+
         #[qsignal]
         fn resolved_route(self: Pin<&mut PageModel>, route: QString);
 

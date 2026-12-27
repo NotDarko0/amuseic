@@ -274,10 +274,18 @@ ApplicationWindow {
     function closeLyricsDrawer() {
         playerBridge.lyrics_open = false
     }
-    function navigateToArtist(artistId, artistName, trackId, trackKind) {
-        if (artistId && artistId.length > 0) {
-            const artRoute = artistId.startsWith("r.") ? ("/library/artist/" + artistId) : ("/artist/" + artistId)
+    // Songs in history and playlists can have library ids without being in the library.
+    function catalogIdOf(track) {
+        return track.catalog_id || (track.play_params && track.play_params.catalog_id)
+            || (track.id && libraryState(track.id).catalog_id) || ""
+    }
+    function navigateToArtist(artistId, artistName, trackId, trackKind, trackCatalogId) {
+        const artRoute = !artistId ? "" : (artistId.startsWith("r.") ? "/library/artist/" : "/artist/") + artistId
+        const catalogId = trackCatalogId || catalogIdOf({ id: trackId })
+        if (artRoute && !pageModel.is_missing_from_library(artRoute)) {
             Router.navigate(artRoute, pageFlickable.contentY)
+        } else if (catalogId) {
+            pageModel.resolve_track_route(catalogId, "songs", "artist", artistName || "")
         } else if (trackId && trackId.length > 0) {
             pageModel.resolve_track_route(trackId, trackKind || "songs", "artist", artistName || "")
         } else if (playerBridge && playerBridge.track_id && playerBridge.track_id.length > 0 && artistName === playerBridge.track_artist) {
@@ -288,7 +296,9 @@ ApplicationWindow {
     }
     property string highlightedTrackId: ""
 
-    function navigateToAlbum(albumId, albumName, trackId, trackKind) {
+    function navigateToAlbum(albumId, albumName, trackId, trackKind, trackCatalogId) {
+        const albRoute = !albumId ? "" : (albumId.startsWith("l.") ? "/library/albums/" : "/album/") + albumId
+        const catalogId = trackCatalogId || catalogIdOf({ id: trackId })
         if (trackId && trackId.length > 0) {
             root.highlightedTrackId = trackId
         } else if (playerBridge && playerBridge.track_id && playerBridge.track_id.length > 0 && albumName === playerBridge.track_album) {
@@ -296,9 +306,11 @@ ApplicationWindow {
         } else {
             root.highlightedTrackId = ""
         }
-        if (albumId && albumId.length > 0) {
-            const albRoute = albumId.startsWith("l.") ? ("/library/albums/" + albumId) : ("/album/" + albumId)
+        if (albRoute && !pageModel.is_missing_from_library(albRoute)) {
             Router.navigate(albRoute, pageFlickable.contentY)
+        } else if (catalogId) {
+            root.highlightedTrackId = catalogId
+            pageModel.resolve_track_route(catalogId, "songs", "album", albumName || "")
         } else if (trackId && trackId.length > 0) {
             pageModel.resolve_track_route(trackId, trackKind || "songs", "album", albumName || "")
         } else if (playerBridge && playerBridge.track_id && playerBridge.track_id.length > 0 && albumName === playerBridge.track_album) {
@@ -4759,18 +4771,11 @@ ApplicationWindow {
             return
         }
         if (actionId === "go_album" && it.album_id) {
-            root.highlightedTrackId = it.id || ""
-            const albRoute = it.album_id.startsWith("l.")
-                ? ("/library/albums/" + it.album_id)
-                : ("/album/" + it.album_id)
-            Router.navigate(albRoute, pageFlickable.contentY)
+            root.navigateToAlbum(it.album_id, it.album_name, it.id, kind, root.catalogIdOf(it))
             return
         }
         if (actionId === "go_artist" && it.artist_id) {
-            const artRoute = it.artist_id.startsWith("r.")
-                ? ("/library/artist/" + it.artist_id)
-                : ("/artist/" + it.artist_id)
-            Router.navigate(artRoute, pageFlickable.contentY)
+            root.navigateToArtist(it.artist_id, it.artist_name, it.id, kind, root.catalogIdOf(it))
             return
         }
         if (actionId === "play_next") {

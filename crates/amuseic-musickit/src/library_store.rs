@@ -2969,6 +2969,22 @@ impl LibraryStore {
         any_changed
     }
 
+    /// True when the synced library holds no such album or artist, in its songs or saved pages.
+    pub fn lacks_page(&self, kind: LibraryDetailKind, id: &str, lang: &str) -> bool {
+        self.has_collection("songs")
+            && self.local_page(kind, id).is_none()
+            && self.get_detail(kind, id, lang).is_none()
+    }
+
+    /// The album or artist page built from the library's songs.
+    pub fn local_page(&self, kind: LibraryDetailKind, id: &str) -> Option<PageData> {
+        match kind {
+            LibraryDetailKind::Album => self.local_album_detail(id),
+            LibraryDetailKind::Artist => self.local_artist_detail(id),
+            LibraryDetailKind::Playlist | LibraryDetailKind::PlaylistFolder => None,
+        }
+    }
+
     pub fn local_artist_detail(&self, id: &str) -> Option<PageData> {
         let trimmed = id.trim();
         if trimmed.is_empty() {
@@ -5738,6 +5754,33 @@ mod tests {
         assert_eq!(song_ids(&store), ["i.0"]);
         assert_eq!(song_ids(&LibraryStore::new(Some(base.clone()))), ["i.0"]);
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn only_a_synced_library_lacks_an_album() {
+        let store = LibraryStore::new(None);
+        let lacks = |id| store.lacks_page(LibraryDetailKind::Album, id, "en");
+        assert!(!lacks("l.gone"));
+        store.save_songs_shared(Arc::new(
+            [TrackItem {
+                album_id: "l.1".into(),
+                ..sample_track("i.1")
+            }]
+            .into_iter()
+            .collect(),
+        ));
+        assert!(!lacks("l.1"));
+        assert!(lacks("l.gone"));
+        store.save_detail(
+            LibraryDetailKind::Album,
+            "l.gone",
+            "en",
+            PageData {
+                title: "Saved".into(),
+                ..Default::default()
+            },
+        );
+        assert!(!lacks("l.gone"));
     }
 
     #[test]

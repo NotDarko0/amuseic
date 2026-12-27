@@ -906,6 +906,12 @@ impl qobject::PageModel {
                                 &lang,
                             ) {
                                 Ok(cached)
+                            } else if shared_library_store().lacks_page(
+                                LibraryDetailKind::Artist,
+                                &id,
+                                &lang,
+                            ) {
+                                Err(format!("{id} is not in the library"))
                             } else {
                                 super::library_sync::spawn_library_sync(false);
                                 Ok(PageData {
@@ -991,6 +997,12 @@ impl qobject::PageModel {
                                 &lang,
                             ) {
                                 Ok(cached)
+                            } else if shared_library_store().lacks_page(
+                                LibraryDetailKind::Album,
+                                &id,
+                                &lang,
+                            ) {
+                                Err(format!("{id} is not in the library"))
                             } else {
                                 super::library_sync::spawn_library_sync(false);
                                 Ok(PageData {
@@ -1844,7 +1856,7 @@ impl qobject::PageModel {
                         format!("/album/{album_id}")
                     }
                 } else if !fallback.is_empty() {
-                    format!("/search?term={fallback}")
+                    search_path(&fallback)
                 } else {
                     String::new()
                 }
@@ -1855,7 +1867,7 @@ impl qobject::PageModel {
                     format!("/artist/{artist_id}")
                 }
             } else if !fallback.is_empty() {
-                format!("/search?term={fallback}")
+                search_path(&fallback)
             } else {
                 String::new()
             };
@@ -1881,13 +1893,32 @@ impl qobject::PageModel {
             {
                 format!("/artist/{aid}")
             } else {
-                format!("/search?term={name}")
+                search_path(&name)
             };
             let _ = qt_thread.queue(move |mut qobj| {
                 qobj.as_mut().resolved_route(QString::from(&route));
             });
         });
     }
+
+    pub fn is_missing_from_library(&self, route: &QString) -> bool {
+        let (kind, id) = match Route::parse(&route.to_string()) {
+            Route::LibraryAlbum { id } => (LibraryDetailKind::Album, id),
+            Route::LibraryArtist { id } => (LibraryDetailKind::Artist, id),
+            _ => return false,
+        };
+        let (_, lang) = current_locale();
+        shared_hls_backend().apple_store().is_signed_in()
+            && shared_library_store().lacks_page(kind, &id, &lang)
+    }
+}
+
+fn search_path(term: &str) -> String {
+    Route::SearchResults {
+        term: term.to_owned(),
+        scope: None,
+    }
+    .canonical_path()
 }
 
 fn route_kind_name(r: &Route) -> &'static str {
