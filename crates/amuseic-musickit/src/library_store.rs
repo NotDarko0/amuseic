@@ -2247,21 +2247,14 @@ impl LibraryStore {
             .unwrap_or_default()
     }
 
-    /// The song with this library ID, or else this catalog ID.
+    /// The song with this library or catalog ID.
     pub fn song(&self, id: &str) -> Option<TrackItem> {
         if id.is_empty() {
             return None;
         }
-        self.songs_by_ids(&[id.to_owned()].into())
+        self.find_songs(SongFilter::LibraryOrCatalogIds(&[id.to_owned()].into()))
             .into_iter()
             .next()
-            .or_else(|| {
-                // Songs without a catalog ID are saved with 0.
-                let catalog_id = id.parse().ok().filter(|&id: &i64| id > 0)?;
-                self.find_songs(SongFilter::CatalogId(catalog_id))
-                    .into_iter()
-                    .next()
-            })
     }
 
     /// The library songs with these IDs, in library order.
@@ -3261,7 +3254,6 @@ impl LibraryStore {
             .as_deref()
             .and_then(|pls| find_playlist_recursive(pls, trimmed));
         let meta = self.read_meta();
-        let songs = self.read_songs();
         let music_videos = self.read_music_videos();
         let playlist_only_songs = self
             .with_db(|db| db.load_playlist_only_songs())
@@ -3272,7 +3264,7 @@ impl LibraryStore {
             let daap_id = parse_daap_id(raw)?;
             meta.daap_item_id_map.get(&daap_id)
         };
-        let wanted: HashSet<&str> = fetched_tracks
+        let wanted: HashSet<String> = fetched_tracks
             .iter()
             .flat_map(|t| {
                 [
@@ -3282,6 +3274,7 @@ impl LibraryStore {
                 ]
             })
             .filter(|id| !id.is_empty())
+            .map(str::to_owned)
             .collect();
         let mut by_id: HashMap<String, Arc<TrackItem>> = HashMap::new();
         let mut by_cat: HashMap<String, Arc<TrackItem>> = HashMap::new();
@@ -3294,10 +3287,8 @@ impl LibraryStore {
                 by_cat.insert(track.catalog_id.clone(), track);
             }
         };
-        for song in songs.iter().flat_map(|songs| songs.iter()) {
-            if wanted.contains(song.id()) || wanted.contains(song.catalog_id()) {
-                keep(song.to_track());
-            }
+        for song in self.find_songs(SongFilter::LibraryOrCatalogIds(&wanted)) {
+            keep(song);
         }
         for t in music_videos.iter().flat_map(|(_, tracks)| tracks) {
             if wanted.contains(t.id.as_str()) || wanted.contains(t.catalog_id.as_str()) {
@@ -6082,6 +6073,33 @@ mod tests {
         for unknown in ["i.none", "999", "0", "", "l.moon"] {
             assert_eq!(title(unknown), None, "{unknown}");
         }
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn playlists_fill_in_songs_by_library_catalog_or_sync_id() {
+        let (store, base) = daap_library();
+        let track = |id: &str, catalog_id: &str| TrackItem {
+            id: id.into(),
+            catalog_id: catalog_id.into(),
+            ..Default::default()
+        };
+        let fetched = vec![
+            track("i.5", ""),
+            track("", "901"),
+            track("daap.1", ""),
+            track("daap.3", "0"),
+            track("i.none", "999"),
+        ];
+        let page = store.local_playlist_detail("p.1", fetched);
+        assert_eq!(
+            titles(&page.tracks, |t| &t.title),
+            ["Mixed", "First", "Second", "Tape B", ""]
+        );
+        assert_eq!(
+            titles(&page.tracks, |t| &t.id),
+            ["i.5", "i.2", "i.1", "daap.3", "i.none"]
+        );
         let _ = std::fs::remove_dir_all(base);
     }
 
