@@ -2448,7 +2448,7 @@ fn upsert_item_tx(
 pub enum SongFilter<'a> {
     All,
     Ids(&'a HashSet<String>),
-    CatalogId(i64),
+    LibraryOrCatalogIds(&'a HashSet<String>),
     /// Songs with this library, catalog or album ID.
     Reference(&'a str),
     AlbumId(&'a str),
@@ -2466,9 +2466,14 @@ impl SongFilter<'_> {
                 "+i.media_type = ?5 AND s.cloud_library_universal_id IN (SELECT value FROM json_each(?6))",
                 serde_json::json!(ids).to_string(),
             ),
-            Self::CatalogId(id) => (
-                "+i.media_type = ?5 AND s.subscription_store_item_id = CAST(?6 AS INTEGER)",
-                id.to_string(),
+            // Songs without a catalog ID are saved with 0.
+            Self::LibraryOrCatalogIds(ids) => (
+                "+i.media_type = ?5 AND i.item_pid IN (
+                    SELECT s.item_pid FROM json_each(?6) JOIN item_store s ON s.cloud_library_universal_id = value
+                    UNION ALL
+                    SELECT s.item_pid FROM json_each(?6) JOIN item_store s ON s.subscription_store_item_id = CAST(value AS INTEGER)
+                    WHERE CAST(value AS INTEGER) > 0)",
+                serde_json::json!(ids).to_string(),
             ),
             Self::Reference(id) => (
                 "+i.media_type = ?5 AND ?6 IN (s.cloud_library_universal_id, s.catalog_id_text, s.cloud_album_id)",
