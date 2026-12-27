@@ -290,7 +290,7 @@ Item {
 
         list.push({ id: "sep3", separator: true })
 
-        if ((kind === "library-playlists" || kind === "library-albums") && (it.catalog_id || "").length > 0) {
+        if (LibraryItem.canShowInAppleMusic(it)) {
             list.push({ id: "show_in_apple_music", label: Strings.t("Amuseic.Detail.ShowInAppleMusic"), icon: "qrc:/icons/actions/external-arrow.svg" })
         }
         if (root.canEditSongInfo && (kind === "library-albums" || LibraryItem.canEditInfo(it))) {

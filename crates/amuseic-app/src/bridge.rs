@@ -800,6 +800,15 @@ pub mod qobject {
         #[qinvokable]
         fn resolve_artist_route(self: Pin<&mut PageModel>, artist_name: &QString);
 
+        /// Finds the Apple Music page of a library album or artist and emits `resolved_route`.
+        #[qinvokable]
+        fn resolve_catalog_route(
+            self: Pin<&mut PageModel>,
+            kind: &QString,
+            id: &QString,
+            name: &QString,
+        );
+
         /// True for a library album or artist route whose page would be empty.
         #[qinvokable]
         fn is_missing_from_library(self: &PageModel, route: &QString) -> bool;
