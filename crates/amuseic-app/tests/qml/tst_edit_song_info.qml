@@ -129,6 +129,13 @@ Item {
             compare(form.isOpen, false)
         }
 
+        function test_cancelKeepsLyricsThatLoadedInTheOpenPopup() {
+            openOneSong()
+            form.lyricsJson = JSON.stringify({ text: "Old words", from_apple_music: false })
+            form.requestClose()
+            compare(lyricsInput().text, "Old words")
+        }
+
         function test_lyricsLoadedAfterCancelAreNotCleared() {
             openOneSong()
             form.requestClose()
