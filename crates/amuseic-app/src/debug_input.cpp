@@ -7,6 +7,10 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
+#include <QJSValue>
 #include <QKeyCombination>
 #include <QKeyEvent>
 #include <QKeySequence>
@@ -14,6 +18,9 @@
 #include <QMouseEvent>
 #include <QPointF>
 #include <QPointer>
+#include <QQmlContext>
+#include <QQmlEngine>
+#include <QQmlExpression>
 #include <QQuickItem>
 #include <QVector>
 #include <QQuickWindow>
@@ -400,4 +407,29 @@ extern "C" int amuseic_debug_scroll(double dy) {
     const qreal maxY = view->property("contentHeight").toReal() - view->height();
     view->setProperty("contentY", qBound(0.0, view->property("contentY").toReal() + dy, maxY));
     return 1;
+}
+
+// Runs JavaScript in the scope of Main.qml. *out becomes {"value": ...} or {"error": "..."}
+// and is freed with amuseic_free_buffer.
+extern "C" int amuseic_debug_eval(const char *code_utf8, char **out) {
+    QQuickWindow *window = mainWindow();
+    QQmlContext *context = window ? qmlContext(window) : nullptr;
+    if (!context) {
+        return 0;
+    }
+    QQmlExpression expression(context, window, QString::fromUtf8(code_utf8));
+    QVariant value = expression.evaluate();
+    QJsonObject result;
+    if (expression.hasError()) {
+        result.insert(QStringLiteral("error"), expression.error().description());
+    } else {
+        if (value.metaType() == QMetaType::fromType<QJSValue>()) {
+            value = value.value<QJSValue>().toVariant();
+        }
+        const QObject *object = value.value<QObject *>();
+        result.insert(QStringLiteral("value"),
+            object ? QJsonValue(classLabel(object->metaObject())) : QJsonValue::fromVariant(value));
+    }
+    *out = dupUtf8(QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)));
+    return *out ? 1 : 0;
 }

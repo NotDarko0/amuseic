@@ -3,7 +3,7 @@
 //! Enabled only when `AMUSEIC_DEBUG_PORT` names a port. It binds `127.0.0.1`,
 //! speaks one-request-per-connection HTTP/1.1, and answers JSON, so an agent
 //! can navigate, read page/library state, and synthesise input. The
-//! `/screenshot`, `/click`, `/type`, `/key`, and `/scroll` routes queue work onto the GUI
+//! `/screenshot`, `/click`, `/type`, `/key`, `/scroll`, and `/eval` routes queue work onto the GUI
 //! thread, which makes the app drivable headless (`QT_QPA_PLATFORM=offscreen`).
 //! Nothing here runs unless the environment variable is set.
 
@@ -34,6 +34,7 @@ unsafe extern "C" {
     fn amuseic_debug_type(text: *const c_char) -> c_int;
     fn amuseic_debug_key(sequence: *const c_char) -> c_int;
     fn amuseic_debug_scroll(dy: f64) -> c_int;
+    fn amuseic_debug_eval(code: *const c_char, out: *mut *mut c_char) -> c_int;
     fn amuseic_free_buffer(buf: *mut c_char);
 }
 
@@ -250,6 +251,7 @@ fn route(method: &str, target: &str, body: &[u8]) -> (u16, Value) {
         ("POST", "/type") => type_payload(body),
         ("POST", "/key") => key_payload(body),
         ("POST", "/scroll") => scroll_payload(body),
+        ("POST", "/eval") => eval_payload(body),
         _ => (
             404,
             json!({ "error": format!("unknown route {method} {path}") }),
@@ -588,6 +590,38 @@ fn scroll_payload(body: &[u8]) -> (u16, Value) {
     }
 }
 
+fn eval_payload(body: &[u8]) -> (u16, Value) {
+    let parsed = json_body(body);
+    let Some(code) = parsed
+        .as_ref()
+        .and_then(|v| v["code"].as_str())
+        .filter(|code| !code.trim().is_empty())
+    else {
+        return (
+            400,
+            json!({ "error": "body must be {\"code\": \"Router.currentPath\"}" }),
+        );
+    };
+    let Ok(c_code) = CString::new(code) else {
+        return (400, json!({ "error": "code contains a NUL byte" }));
+    };
+    let result = on_gui(move |_| {
+        let mut out: *mut c_char = std::ptr::null_mut();
+        if unsafe { amuseic_debug_eval(c_code.as_ptr(), &mut out) } != 1 {
+            return None;
+        }
+        let reply = unsafe { CStr::from_ptr(out) }.to_bytes().to_vec();
+        unsafe { amuseic_free_buffer(out) };
+        json_body(&reply)
+    });
+    match result {
+        None => (503, json!({ "error": "gui thread not ready" })),
+        Some(None) => (500, json!({ "error": "eval failed" })),
+        Some(Some(reply)) if reply.get("error").is_some() => (400, reply),
+        Some(Some(reply)) => (200, reply),
+    }
+}
+
 fn parse_query(query: &str) -> std::collections::HashMap<String, String> {
     query
         .split('&')
@@ -687,6 +721,12 @@ mod tests {
     fn scroll_without_a_distance_is_rejected() {
         assert_eq!(scroll_payload(b"{}").0, 400);
         assert_eq!(scroll_payload(b"{\"dy\": \"far\"}").0, 400);
+    }
+
+    #[test]
+    fn eval_without_code_is_rejected() {
+        assert_eq!(eval_payload(b"{}").0, 400);
+        assert_eq!(eval_payload(b"{\"code\": \" \"}").0, 400);
     }
 
     #[test]
