@@ -117,6 +117,7 @@ RowLayout {
             id: volSliderMouse
             anchors.fill: parent
             hoverEnabled: true
+            preventStealing: true
             onPressed: (mouse) => root.volumeChangedByUser(Math.max(0.0, Math.min(1.0, mouse.x / Math.max(1, width))))
             onPositionChanged: (mouse) => {
                 if (pressed) {

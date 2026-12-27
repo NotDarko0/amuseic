@@ -239,18 +239,19 @@ Item {
             anchors.fill: parent
             acceptedButtons: Qt.AllButtons
             hoverEnabled: true
-        }
-        DragHandler {
-            enabled: root.dockMode === "top-docked"
-            target: null
-            onActiveChanged: if (active && root.Window.window) root.Window.window.startSystemMove()
-        }
-        TapHandler {
-            enabled: root.dockMode === "top-docked" && root.allowDoubleClickMaximize
-            onDoubleTapped: {
-                if (!root.Window.window) return
-                if (root.Window.window.visibility === Window.Maximized) root.Window.window.showNormal()
-                else root.Window.window.showMaximized()
+
+            DragHandler {
+                enabled: root.dockMode === "top-docked"
+                target: null
+                onActiveChanged: if (active && root.Window.window) root.Window.window.startSystemMove()
+            }
+            TapHandler {
+                enabled: root.dockMode === "top-docked" && root.allowDoubleClickMaximize
+                onDoubleTapped: {
+                    if (!root.Window.window) return
+                    if (root.Window.window.visibility === Window.Maximized) root.Window.window.showNormal()
+                    else root.Window.window.showMaximized()
+                }
             }
         }
         WheelHandler {

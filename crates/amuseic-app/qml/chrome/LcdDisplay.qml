@@ -611,6 +611,7 @@ Item {
                         anchors.fill: parent
                         enabled: root.durationMs > 0
                         hoverEnabled: true
+                        preventStealing: true
                         onPressed: (mouse) => {
                             root.isScrubbing = true
                             root.scrubFraction = Math.max(0.0, Math.min(1.0, mouse.x / Math.max(1, width)))
