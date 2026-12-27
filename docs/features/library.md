@@ -62,8 +62,9 @@ can edit and save before that.
 A cover you set can be replaced but not removed. For a song from Apple Music,
 **Restore Original Cover** uploads Apple Music's own cover in its place.
 
-The note button beside **Change Cover…** shows the song's lyrics, or that it has none, and
-lets you edit them or paste new ones. For a song from Apple Music it starts with Apple
+The note button to the right of the cover opens the song's lyrics in their own window, where
+you can edit them or paste new ones. **Done** keeps the text, and **Save** in Edit Info saves
+it with the other changes. For a song from Apple Music it starts with Apple
 Music's own lyrics, and your version is saved to your library alongside them. To remove
 your version, delete all the text and save. The player shows
 [your own lyrics first](lyrics.md#your-own-lyrics).

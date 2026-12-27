@@ -79,7 +79,7 @@ Item {
             form.tagsJson = JSON.stringify(JSON.parse(fromLibrary).slice(0, 1))
             requestSpy.target = form
             requestSpy.clear()
-            form.toggleLyrics()
+            form.openLyrics()
         }
 
         function lyricsInput() {
@@ -94,8 +94,8 @@ Item {
             compare(lyricsInput().text, "Old words")
             compare(lyricsInput().enabled, true)
             lyricsInput().text = "New words"
-            form.toggleLyrics()
-            form.toggleLyrics()
+            form.lyricsOpen = false
+            form.openLyrics()
             compare(requestSpy.count, 1)
             compare(lyricsInput().text, "New words")
             form.save()
@@ -104,13 +104,38 @@ Item {
 
         function test_lyricsAreAskedForAgainOnlyAfterAnError() {
             openOneSong()
-            form.toggleLyrics()
-            form.toggleLyrics()
+            form.requestClose()
+            form.openLyrics()
             compare(requestSpy.count, 1)
             form.errorKey = "Amuseic.EditInfo.LyricsLoadFailed"
-            form.toggleLyrics()
-            form.toggleLyrics()
+            form.lyricsOpen = false
+            form.openLyrics()
             compare(requestSpy.count, 2)
+        }
+
+        function test_cancellingLyricsKeepsTheFormAndTheLastText() {
+            openOneSong()
+            form.lyricsJson = JSON.stringify({ text: "Old words", from_apple_music: false })
+            compare(lyricsInput().activeFocus, true)
+            lyricsInput().text = "Kept words"
+            form.lyricsOpen = false
+            form.openLyrics()
+            lyricsInput().text = "Dropped words"
+            form.requestClose()
+            compare(form.lyricsOpen, false)
+            compare(form.isOpen, true)
+            compare(lyricsInput().text, "Kept words")
+            form.requestClose()
+            compare(form.isOpen, false)
+        }
+
+        function test_lyricsLoadedAfterCancelAreNotCleared() {
+            openOneSong()
+            form.requestClose()
+            form.lyricsJson = JSON.stringify({ text: "Old words", from_apple_music: false })
+            form.openLyrics()
+            form.requestClose()
+            compare(lyricsInput().text, "Old words")
         }
 
         function test_lyricsDoNotStayForTheNextSong() {

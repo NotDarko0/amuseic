@@ -1415,7 +1415,7 @@ ApplicationWindow {
             else if (playlistBarOverlay.sortMenuOpen) playlistBarOverlay.closeMenu()
             else if (playerBar.sleepTimerMenuOpen) playerBar.closeSleepTimerMenu()
             else if (editPlaylistModal.isOpen) editPlaylistModal.item.requestClose()
-            else if (editSongInfoModal.isOpen) editSongInfoModal.close()
+            else if (editSongInfoModal.isOpen) editSongInfoModal.item.requestClose()
             else if (collaborationModal.isOpen) collaborationModal.item.requestClose()
             else if (root.findFriendsOpen) { root.findFriendsOpen = false; authBridge.clear_social_search() }
             else if (root.socialEditorOpen && !authBridge.social_busy) root.socialEditorOpen = false
