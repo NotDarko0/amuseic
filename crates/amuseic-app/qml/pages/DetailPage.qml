@@ -311,8 +311,8 @@ ColumnLayout {
     }
     signal seeAllRequested(var shelfPayload)
     signal artistBioRequested(string title, string notes, string artworkUrl)
-    signal artistClicked(string artistId, string artistName)
-    signal albumClicked(string albumId, string albumName, string trackId, string trackKind)
+    signal artistClicked(string artistId, string artistName, string catalogId)
+    signal albumClicked(string albumId, string albumName, string trackId, string trackKind, string catalogId)
     signal followProfileRequested(string profileId, bool follow)
     signal cancelFollowRequestRequested(string profileId)
     signal blockProfileRequested(string profileId, bool block)
@@ -981,7 +981,7 @@ ColumnLayout {
                 anchors.fill: parent
                 enabled: root.artistId.length > 0
                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                onClicked: root.artistClicked(root.artistId, root.title)
+                onClicked: root.artistClicked(root.artistId, root.title, "")
             }
         }
 
@@ -1003,7 +1003,7 @@ ColumnLayout {
                 enabled: root.artistId.length > 0
                 hoverEnabled: enabled
                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                onClicked: root.artistClicked(root.artistId, root.title)
+                onClicked: root.artistClicked(root.artistId, root.title, "")
             }
         }
 
@@ -1588,7 +1588,7 @@ ColumnLayout {
                         anchors.fill: parent
                         enabled: root.isAlbum && root.artistId.length > 0
                         cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                        onClicked: root.artistClicked(root.artistId, root.subtitle)
+                        onClicked: root.artistClicked(root.artistId, root.subtitle, "")
                     }
                 }
 
@@ -1930,7 +1930,7 @@ ColumnLayout {
                                 anchors.fill: parent
                                 enabled: modelData.isArtist
                                 hoverEnabled: enabled
-                                onClicked: root.artistClicked(modelData.artistId || "", modelData.artistName || "")
+                                onClicked: root.artistClicked(modelData.artistId || "", modelData.artistName || "", "")
                             }
                         }
                     }
@@ -3135,8 +3135,8 @@ ColumnLayout {
                     onPlayRequested: (td, idx) => root.playTrackListRequested(root.topSongsShelf ? (root.topSongsShelf.tracks || []).slice(0, 5) : [td], idx)
                     onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
                     onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
-                    onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
-                    onAlbumClicked: (albid, albname, tid, tkind) => root.albumClicked(albid, albname, tid, tkind)
+                    onArtistClicked: (aid, aname, catalogId) => root.artistClicked(aid, aname, catalogId)
+                    onAlbumClicked: (albid, albname, tid, tkind, catalogId) => root.albumClicked(albid, albname, tid, tkind, catalogId)
                 }
             }
         }
@@ -3377,8 +3377,8 @@ ColumnLayout {
                         onPlayRequested: (td, idx) => root.playTrackListRequested(root.topSongsShelf ? (root.topSongsShelf.tracks || []).slice(0, 6) : [td], idx)
                         onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
                         onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
-                        onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
-                        onAlbumClicked: (albid, albname, tid, tkind) => root.albumClicked(albid, albname, tid, tkind)
+                        onArtistClicked: (aid, aname, catalogId) => root.artistClicked(aid, aname, catalogId)
+                        onAlbumClicked: (albid, albname, tid, tkind, catalogId) => root.albumClicked(albid, albname, tid, tkind, catalogId)
                     }
                 }
             }
@@ -3708,8 +3708,8 @@ ColumnLayout {
                             }
                         }
                         onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
-                        onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
-                        onAlbumClicked: (albid, albname, tid, tkind) => root.albumClicked(albid, albname, tid, tkind)
+                        onArtistClicked: (aid, aname, catalogId) => root.artistClicked(aid, aname, catalogId)
+                        onAlbumClicked: (albid, albname, tid, tkind, catalogId) => root.albumClicked(albid, albname, tid, tkind, catalogId)
                     }
 
                     Rectangle {

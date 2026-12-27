@@ -17,8 +17,8 @@ ColumnLayout {
     signal playTrackListRequested(var tracks, int index)
     signal contextMenuRequested(var payload, real gx, real gy)
     signal toggleFavoriteRequested(var payload)
-    signal artistClicked(string aid, string aname)
-    signal albumClicked(string albid, string albname, string tid, string tkind)
+    signal artistClicked(string aid, string aname, string catalogId)
+    signal albumClicked(string albid, string albname, string tid, string tkind, string catalogId)
 
     visible: activeSeeAllShelf !== null
     spacing: 16
@@ -146,8 +146,8 @@ ColumnLayout {
                 onPlayRequested: (td, idx) => seeAllCol.playTrackListRequested(seeAllCol.shelfTracks, idx)
                 onContextMenuRequested: (payload, gx, gy) => seeAllCol.contextMenuRequested(payload, gx, gy)
                 onToggleFavoriteRequested: (payload) => seeAllCol.toggleFavoriteRequested(payload)
-                onArtistClicked: (aid, aname) => seeAllCol.artistClicked(aid, aname)
-                onAlbumClicked: (albid, albname, tid, tkind) => seeAllCol.albumClicked(albid, albname, tid, tkind)
+                onArtistClicked: (aid, aname, catalogId) => seeAllCol.artistClicked(aid, aname, catalogId)
+                onAlbumClicked: (albid, albname, tid, tkind, catalogId) => seeAllCol.albumClicked(albid, albname, tid, tkind, catalogId)
             }
         }
     }

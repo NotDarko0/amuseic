@@ -42,6 +42,11 @@ Item {
         target: row
         signalName: "artistClicked"
     }
+    SignalSpy {
+        id: albumSpy
+        target: row
+        signalName: "albumClicked"
+    }
 
     TestCase {
         name: "TrackRowPress"
@@ -61,6 +66,7 @@ Item {
             contextSpy.clear()
             favoriteSpy.clear()
             artistSpy.clear()
+            albumSpy.clear()
         }
 
         function test_leftPressEmitsOnceBeforeRelease() {
@@ -80,6 +86,20 @@ Item {
             mouseClick(row, 400, 27, Qt.LeftButton)
             compare(playSpy.count, 0, "artist action must not start playback")
             compare(artistSpy.count, 1, "artist action should fire")
+        }
+
+        function test_linksCarryTheAppleMusicIds() {
+            row.trackData = {
+                id: "i.1", kind: "library-songs", title: "Track One",
+                artist_name: "Artist", artist_id: "r.1", artist_catalog_id: "55",
+                album_name: "Album", album_id: "l.1", album_catalog_id: "77"
+            }
+            mouseClick(row, 400, 27, Qt.LeftButton)
+            compare(Array.from(artistSpy.signalArguments[0]), ["r.1", "Artist", "55"])
+            for (let x = 420; x < 850 && albumSpy.count === 0; x += 20)
+                mouseClick(row, x, 27, Qt.LeftButton)
+            compare(Array.from(albumSpy.signalArguments[0]), ["l.1", "Album", "i.1", "library-songs", "77"])
+            compare(row.artistCatalogId("another-credited-artist"), "")
         }
 
         function test_nestedFavoriteActionDoesNotPlay() {

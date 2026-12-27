@@ -24,11 +24,11 @@ ColumnLayout {
     signal playRequested(var payload)
     signal playTrackListRequested(var tracks, int startIndex)
     signal contextMenuRequested(var payload, real gx, real gy)
-    signal artistClicked(string artistId, string artistName)
+    signal artistClicked(string artistId, string artistName, string catalogId)
     property string activeTrackId: ""
     property string highlightedTrackId: ""
     property bool isPlaying: false
-    signal albumClicked(string albumId, string albumName, string trackId, string trackKind)
+    signal albumClicked(string albumId, string albumName, string trackId, string trackKind, string catalogId)
     signal toggleFavoriteRequested(var payload)
     signal selectLibraryArtistRequested(string artistId)
     signal playShuffledRequested(var payload)
@@ -1747,8 +1747,8 @@ ColumnLayout {
                         isPlaying: root.isPlaying
                         onPlayRequested: (trackData, rowIndex) => root.playTrackListRequested(root.sortedTracks, rowIndex)
                         onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
-                        onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
-                        onAlbumClicked: (albid, albname, tid, tkind) => root.albumClicked(albid, albname, tid, tkind)
+                        onArtistClicked: (aid, aname, catalogId) => root.artistClicked(aid, aname, catalogId)
+                        onAlbumClicked: (albid, albname, tid, tkind, catalogId) => root.albumClicked(albid, albname, tid, tkind, catalogId)
                         onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
                     }
                 }

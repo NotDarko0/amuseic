@@ -29,8 +29,8 @@ Rectangle {
     signal playRequested(var trackData, int rowIndex)
     signal contextMenuRequested(var payload, real gx, real gy)
     signal toggleFavoriteRequested(var payload)
-    signal artistClicked(string artistId, string artistName)
-    signal albumClicked(string albumId, string albumName, string trackId, string trackKind)
+    signal artistClicked(string artistId, string artistName, string catalogId)
+    signal albumClicked(string albumId, string albumName, string trackId, string trackKind, string catalogId)
 
     readonly property string trackIdVal: (trackData && (trackData.id || "")) || ""
     readonly property string trackCatalogIdVal: (trackData && (trackData.catalog_id || "")) || ""
@@ -44,6 +44,10 @@ Rectangle {
     readonly property bool rowHovered: rowHoverHandler.hovered
     readonly property bool isSelected: selection !== null && selection.indices.indexOf(rowIndex) >= 0
     readonly property color rowSelected: effDark ? "#2bffffff" : "#17000000"
+
+    function artistCatalogId(artistId) {
+        return artistId && artistId === root.trackData.artist_id ? (root.trackData.artist_catalog_id || "") : ""
+    }
 
     readonly property var artistSegments: {
         const raw = (root.trackData && root.trackData.artist_name) ? String(root.trackData.artist_name).trim() : ""
@@ -474,7 +478,7 @@ Rectangle {
                                 anchors.fill: parent
                                 enabled: modelData.isArtist
                                 hoverEnabled: enabled
-                                onClicked: root.artistClicked(modelData.artistId || "", modelData.artistName || "")
+                                onClicked: root.artistClicked(modelData.artistId || "", modelData.artistName || "", root.artistCatalogId(modelData.artistId))
                             }
                         }
                     }
@@ -544,7 +548,7 @@ Rectangle {
                             anchors.fill: parent
                             enabled: modelData.isArtist
                             hoverEnabled: enabled
-                            onClicked: root.artistClicked(modelData.artistId || "", modelData.artistName || "")
+                            onClicked: root.artistClicked(modelData.artistId || "", modelData.artistName || "", root.artistCatalogId(modelData.artistId))
                         }
                     }
                 }
@@ -581,7 +585,8 @@ Rectangle {
                         root.trackData.album_id || "",
                         root.trackData.album_name || "",
                         root.trackData.id || "",
-                        root.trackData.kind || "songs"
+                        root.trackData.kind || "songs",
+                        root.trackData.album_catalog_id || ""
                     )
                 }
             }
