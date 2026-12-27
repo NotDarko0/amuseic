@@ -1906,6 +1906,42 @@ impl qobject::PageModel {
         });
     }
 
+    pub fn resolve_catalog_route(
+        self: Pin<&mut Self>,
+        kind: &QString,
+        id: &QString,
+        name: &QString,
+    ) {
+        let kind = match kind.to_string().as_str() {
+            "library-albums" => LibraryDetailKind::Album,
+            "library-artists" => LibraryDetailKind::Artist,
+            other => {
+                log_error("page", &format!("no Apple Music page for kind {other:?}"));
+                return;
+            }
+        };
+        let id = id.to_string();
+        let name = name.to_string();
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let (sf, lang) = current_locale();
+            let store = shared_library_store();
+            let local = match kind {
+                LibraryDetailKind::Album => store.local_album_detail(&id),
+                _ => store.local_artist_detail(&id),
+            };
+            let songs = local
+                .or_else(|| store.get_detail(kind, &id, &lang))
+                .map(|page| page.tracks)
+                .unwrap_or_default();
+            let route = catalog_path(&client, &sf, &lang, kind, &songs, &name).await;
+            let _ = qt_thread.queue(move |mut qobj| {
+                qobj.as_mut().resolved_route(QString::from(&route));
+            });
+        });
+    }
+
     pub fn is_missing_from_library(&self, route: &QString) -> bool {
         missing_from_library(&route.to_string())
     }
@@ -1928,6 +1964,42 @@ fn search_path(term: &str) -> String {
         scope: None,
     }
     .canonical_path()
+}
+
+/// The catalog page of a library album or artist, found through its songs, or a search for `name`.
+async fn catalog_path(
+    client: &amuseic_api::client::AmpClient,
+    sf: &str,
+    lang: &str,
+    kind: LibraryDetailKind,
+    songs: &[TrackItem],
+    name: &str,
+) -> String {
+    const SONGS_TO_TRY: usize = 3;
+    let catalog_ids = songs
+        .iter()
+        .map(|song| song.catalog_id.as_str())
+        .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()));
+    for song_id in catalog_ids.take(SONGS_TO_TRY) {
+        let (_, album_id, artists) =
+            endpoints::fetch_track_artists_and_relations(client, sf, lang, song_id, "songs").await;
+        if kind == LibraryDetailKind::Album {
+            if !album_id.is_empty() {
+                return format!("/album/{album_id}");
+            }
+        } else if let Some(artist) = artists
+            .iter()
+            .find(|artist| artist.name.to_lowercase() == name.to_lowercase())
+        {
+            return format!("/artist/{}", artist.id);
+        }
+    }
+    if kind == LibraryDetailKind::Artist
+        && let Some(id) = endpoints::resolve_artist_id_by_name(client, sf, lang, name).await
+    {
+        return format!("/artist/{id}");
+    }
+    search_path(name)
 }
 
 fn route_kind_name(r: &Route) -> &'static str {

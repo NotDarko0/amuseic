@@ -23,6 +23,13 @@ function canEditInfo(item) {
     return isInLibrary(item) && /^(library-)?songs$/i.test(item.kind || "") && !/^\d+$/.test(item.id || "")
 }
 
+// Only a shared or Apple playlist has a page in Apple Music.
+function canShowInAppleMusic(item) {
+    const kind = String(item.kind || "").toLowerCase()
+    if (kind === "library-albums" || kind === "library-artists") return true
+    return !!item.catalog_id && (kind === "library-playlists" || (kind === "artists" && !!item.in_library))
+}
+
 // Apple only adds by catalog id. Empty when the item has none.
 function addId(item) {
     if (!item) return ""

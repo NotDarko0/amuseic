@@ -81,6 +81,23 @@ Item {
             verify(!canEdit({ selected_tracks: [owned, playlistOnly] }))
         }
 
+        function test_showInAppleMusic_data() {
+            return [
+                { tag: "library album", item: { id: "l.1", kind: "library-albums" }, expected: true },
+                { tag: "library artist", item: { id: "r.1", kind: "library-artists" }, expected: true },
+                { tag: "library artist with catalog id", item: { id: "9", kind: "artists", catalog_id: "9", in_library: true }, expected: true },
+                { tag: "catalog artist", item: { id: "9", kind: "artists" }, expected: false },
+                { tag: "catalog album", item: { id: "9", kind: "albums" }, expected: false },
+                { tag: "shared library playlist", item: { id: "p.1", kind: "library-playlists", catalog_id: "pl.1" }, expected: true },
+                { tag: "private library playlist", item: { id: "p.1", kind: "library-playlists" }, expected: false }
+            ]
+        }
+
+        function test_showInAppleMusic(data) {
+            menu.openAt(data.item, 0, 0)
+            compare(menu.menuItems.some(row => row.id === "show_in_apple_music"), data.expected)
+        }
+
         function test_addsByCatalogId() {
             compare(LibraryItem.addId(playlistOnly), "11")
             compare(LibraryItem.addId({ id: "5", kind: "songs" }), "5")
