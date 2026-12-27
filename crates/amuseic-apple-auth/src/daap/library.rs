@@ -526,9 +526,36 @@ fn fetch_around_refused<T>(
     }
 }
 
-/// Covers of songs and albums, by ID. `request` sends one small batch, given its item kind,
-/// song IDs and album IDs, so the caller can let other requests in between two of them.
+/// Covers of songs and albums, by ID.
+///
+/// A whole library takes over a minute, so the store is free between batches.
 pub(crate) fn fetch_items_artwork(
+    store: &crate::AppleMusicStore,
+    item_daap_ids: &[u32],
+    cloud_album_ids: &[String],
+) -> Result<HashMap<String, (String, String)>, AppleStoreError> {
+    if item_daap_ids.is_empty() && cloud_album_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let (base_url, db_id) = store.with_session(|client, session| {
+        let base_url = resolve_cloud_bag_urls(client, session)?.daap_base_url;
+        let daap = DaapSession::open(client, session, &base_url)?;
+        let db_id = daap.database_id(daap.update_revision()?)?;
+        Ok((base_url, db_id))
+    })?;
+    fetch_covers_in_batches(item_daap_ids, cloud_album_ids, &mut |kind, ids, albums| {
+        let batch = store.with_session(|client, session| {
+            let daap = DaapSession::open(client, session, &base_url)?;
+            fetch_cloud_artwork_info(&daap, db_id, kind, ids, albums)
+        });
+        // The mutex is not fair: without a pause this loop takes it back first.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        batch
+    })
+}
+
+/// `request` gets an item kind with the song IDs or album IDs of one batch.
+fn fetch_covers_in_batches(
     item_daap_ids: &[u32],
     cloud_album_ids: &[String],
     request: &mut impl FnMut(
@@ -2369,7 +2396,7 @@ mod tests {
         let ids: Vec<u32> = (1..=120).collect();
         let albums = ["with-cover", "without"].map(str::to_owned);
         let mut asked = Vec::new();
-        let found = fetch_items_artwork(&ids, &albums, &mut |kind, ids, albums| {
+        let found = fetch_covers_in_batches(&ids, &albums, &mut |kind, ids, albums| {
             asked.push((kind, ids.len(), albums.to_vec()));
             let keys = ids.iter().map(u32::to_string).chain(albums.to_vec());
             let with_album = ids.first().map(|_| "with-cover".to_owned());

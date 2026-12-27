@@ -93,21 +93,6 @@ impl DaapSession {
         })
     }
 
-    /// Continues the login of an earlier [`Self::open`] by the same account.
-    pub(crate) fn resume(
-        client: *mut aauth_client,
-        session: *mut aauth_store_session,
-        base_url: String,
-        session_id: u32,
-    ) -> Self {
-        Self {
-            client,
-            session,
-            base_url,
-            session_id,
-        }
-    }
-
     pub(crate) fn session_id(&self) -> u32 {
         self.session_id
     }
