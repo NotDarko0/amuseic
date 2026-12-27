@@ -796,6 +796,9 @@ ApplicationWindow {
         function onSong_list_updated() {
             if (!pageModel.loading && Router.currentPath.startsWith("/library/songs")) pageModel.load_route(Router.currentPath)
         }
+        function onSong_lyrics_saved(daapId) {
+            lyricsBridge.reload_saved_lyrics(daapId)
+        }
         // A failed save opens the form again with everything still in it.
         function onSong_tags_errorChanged() {
             if (authBridge.song_tags_error.length > 0) editSongInfoModal.open()
@@ -4523,12 +4526,14 @@ ApplicationWindow {
             tagsJson: authBridge.song_tags_json
             currentCover: authBridge.song_tags_cover
             catalogCover: authBridge.song_tags_catalog_cover
+            lyricsJson: authBridge.song_tags_lyrics
             errorKey: authBridge.song_tags_error
             progressDone: authBridge.song_tags_done
             progressTotal: authBridge.song_tags_total
             suggest: (field, typed) => root.safeJsonArray(bridge.tag_suggestions(field, typed))
             titleTool: (tool, songs) => bridge.apply_title_tool(tool, songs)
-            onSaveRequested: (editedJson, cover) => authBridge.save_song_tags(editedJson, cover)
+            onSaveRequested: (editedJson, cover, lyrics) => authBridge.save_song_tags(editedJson, cover, lyrics)
+            onLyricsRequested: authBridge.load_song_lyrics()
             onClosed: authBridge.cancel_song_tags_load()
         }
     }

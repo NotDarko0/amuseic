@@ -1,10 +1,11 @@
-//! `AMuseic tags`: reads and edits library song tags from a terminal or script.
+//! `AMuseic tags`: reads and edits library song tags and lyrics from a terminal or script.
 //!
 //! The command talks to the running app, which owns the Apple session, the synced library
 //! and the selection. The app listens on a random `127.0.0.1` port and writes the port and
 //! a secret to a file only the user can read. Each connection carries one JSON line each way.
 
 use super::qobject;
+use super::song_tags::{SongLyrics, fetch_lyrics, save_lyrics};
 use super::state::{
     current_auth_bridge_thread, instance_data_dir, log_error, log_info, shared_hls_backend,
     shared_library_store,
@@ -15,6 +16,7 @@ use cxx_qt_lib::QString;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -28,11 +30,17 @@ usage: AMuseic tags <command>
   list --selected        songs selected in the AMuseic window
   list --album <title>   library songs on the album with this title
   list --find <words>    up to 50 library songs matching the words
+  list --lyrics ...      the same, with the lyrics of each song
   set                    read edits as JSON from standard input
 
 `list` prints a JSON array of songs with their tags, read from Apple.
 `set` takes an array in the same shape. Each song needs its `id`; tags you leave
-out keep their value. AMuseic must be running and signed in to an Apple Account.";
+out keep their value.
+
+`--lyrics` takes a few seconds per song. It adds `lyrics`, and
+`lyrics_from_apple_music`, which is true when you have not saved your own. `set`
+saves changed `lyrics` as your own; empty text removes them. Text in LRC format
+follows the song in the player. AMuseic must be running and signed in to an Apple Account.";
 const MAX_FOUND: usize = 50;
 const MAX_REQUEST_BYTES: u64 = 16 << 20;
 
@@ -53,7 +61,7 @@ struct Request {
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Command {
-    List(Source),
+    List { source: Source, lyrics: bool },
     Set(Vec<SongPatch>),
 }
 
@@ -69,6 +77,11 @@ enum Source {
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 struct SongPatch {
     id: String,
+    #[serde(default)]
+    lyrics: Option<String>,
+    /// Only there so that `list` output can be sent back.
+    #[serde(default, rename = "lyrics_from_apple_music")]
+    _lyrics_from_apple_music: Option<bool>,
     #[serde(flatten)]
     tags: Map<String, Value>,
 }
@@ -159,12 +172,12 @@ fn answer(mut stream: TcpStream, token: &str) -> std::io::Result<()> {
 
 fn run(command: Command) -> Reply {
     match command {
-        Command::List(source) => list(source),
+        Command::List { source, lyrics } => list(source, lyrics),
         Command::Set(patches) => set(patches),
     }
 }
 
-fn list(source: Source) -> Reply {
+fn list(source: Source, with_lyrics: bool) -> Reply {
     let by_track = matches!(source, Source::Album(_));
     let ids = match source {
         Source::Selected => SELECTED.lock().unwrap_or_else(|e| e.into_inner()).clone(),
@@ -195,8 +208,16 @@ fn list(source: Source) -> Reply {
     }
     let songs = songs
         .iter()
-        .map(|(tags, (_, id))| with_id(id, tags))
-        .collect::<Result<Vec<_>, _>>()?;
+        .map(|(tags, (daap_id, id))| {
+            let mut song = with_id(id, tags)?;
+            if let (true, Some(daap_id)) = (with_lyrics, daap_id) {
+                let lyrics = lyrics_of(id, *daap_id)?;
+                song["lyrics"] = json!(lyrics.text);
+                song["lyrics_from_apple_music"] = json!(lyrics.from_apple_music);
+            }
+            Ok(song)
+        })
+        .collect::<Result<Vec<_>, String>>()?;
     Ok(json!({ "songs": songs, "not_in_library": missing.len() }))
 }
 
@@ -217,6 +238,15 @@ fn load(daap_ids: &[u32]) -> Result<Vec<DaapSongTags>, String> {
         .apple_store()
         .daap_song_tags(daap_ids, &mut |_, _| true)
         .map_err(|err| err.to_string())
+}
+
+fn lyrics_of(id: &str, daap_id: u32) -> Result<SongLyrics, String> {
+    let fail = |reason: String| format!("song {id}: {reason}");
+    let songs = shared_library_store().songs_by_ids(&HashSet::from([id.to_owned()]));
+    let song = songs
+        .first()
+        .ok_or_else(|| fail("not in the library".into()))?;
+    fetch_lyrics(daap_id, &song.catalog_id).map_err(fail)
 }
 
 fn with_id(id: &str, tags: &DaapSongTags) -> Result<Value, String> {
@@ -248,7 +278,7 @@ fn set(patches: Vec<SongPatch>) -> Reply {
         })
         .collect::<Result<Vec<_>, String>>()?;
     if edits.is_empty() {
-        return Ok(json!({ "saved": 0 }));
+        return Ok(json!({ "saved": 0, "saved_lyrics": 0 }));
     }
     let mut saved_ids = Vec::new();
     let result = shared_hls_backend()
@@ -266,7 +296,19 @@ fn set(patches: Vec<SongPatch>) -> Reply {
     }
     let saved = result.map_err(|err| err.to_string())?;
     log_info("tags-cli", &format!("Saved tags of {saved} songs"));
-    Ok(json!({ "saved": saved }))
+    let mut saved_lyrics = 0;
+    for (patch, &daap_id) in patches.iter().zip(&daap_ids) {
+        let Some(typed) = &patch.lyrics else {
+            continue;
+        };
+        let changed = lyrics_of(&patch.id, daap_id)
+            .and_then(|loaded| save_lyrics(daap_id, &loaded, typed))
+            .map_err(|err| {
+                format!("{err}; the tags and the lyrics of {saved_lyrics} songs were saved")
+            })?;
+        saved_lyrics += usize::from(changed.is_some());
+    }
+    Ok(json!({ "saved": saved, "saved_lyrics": saved_lyrics }))
 }
 
 fn apply(patch: &SongPatch, original: &DaapSongTags) -> Result<DaapSongTags, String> {
@@ -308,7 +350,11 @@ pub(crate) fn run_client(args: &[String]) -> i32 {
 
 /// `None` when the arguments make no sense; reading edits from standard input can also fail.
 fn parse_args(args: &[&str]) -> Option<Result<Command, String>> {
-    let source = match args {
+    let (lyrics, args) = match args {
+        ["list", "--lyrics", ..] => (true, [&args[..1], &args[2..]].concat()),
+        _ => (false, args.to_vec()),
+    };
+    let source = match args.as_slice() {
         ["list", "--selected"] => Source::Selected,
         ["list", "--album", title] => Source::Album((*title).to_owned()),
         ["list", "--find", words @ ..] if !words.is_empty() => Source::Find(words.join(" ")),
@@ -321,7 +367,7 @@ fn parse_args(args: &[&str]) -> Option<Result<Command, String>> {
         }
         _ => return None,
     };
-    Some(Ok(Command::List(source)))
+    Some(Ok(Command::List { source, lyrics }))
 }
 
 fn send(command: Command) -> Reply {
@@ -384,8 +430,14 @@ mod tests {
 
     #[test]
     fn listed_songs_can_be_sent_back_unchanged() {
-        let listed = with_id("i.1", &original()).unwrap();
-        assert_eq!(apply(&patch(listed), &original()), Ok(original()));
+        let mut listed = with_id("i.1", &original()).unwrap();
+        assert_eq!(apply(&patch(listed.clone()), &original()), Ok(original()));
+
+        listed["lyrics"] = json!("One\nTwo");
+        listed["lyrics_from_apple_music"] = json!(true);
+        let sent = patch(listed);
+        assert_eq!(sent.lyrics.as_deref(), Some("One\nTwo"));
+        assert_eq!(apply(&sent, &original()), Ok(original()));
     }
 
     #[test]
@@ -399,7 +451,9 @@ mod tests {
             let err = apply(&patch(bad), &original()).unwrap_err();
             assert!(err.starts_with("song i.1: "), "{err}");
         }
-        assert!(serde_json::from_value::<SongPatch>(json!({ "title": "x" })).is_err());
+        for bad in [json!({ "title": "x" }), json!({ "id": "i.1", "lyrics": 1 })] {
+            assert!(serde_json::from_value::<SongPatch>(bad).is_err());
+        }
     }
 
     #[test]
@@ -407,12 +461,26 @@ mod tests {
         let list = |args: &[&str]| parse_args(args).map(|command| command.unwrap());
         assert_eq!(
             list(&["list", "--find", "sexy", "boy"]),
-            Some(Command::List(Source::Find("sexy boy".into())))
+            Some(Command::List {
+                source: Source::Find("sexy boy".into()),
+                lyrics: false,
+            })
         );
         assert_eq!(
             list(&["list", "--selected"]),
-            Some(Command::List(Source::Selected))
+            Some(Command::List {
+                source: Source::Selected,
+                lyrics: false,
+            })
         );
+        assert_eq!(
+            list(&["list", "--lyrics", "--album", "Moon"]),
+            Some(Command::List {
+                source: Source::Album("Moon".into()),
+                lyrics: true,
+            })
+        );
+        assert_eq!(list(&["list", "--lyrics"]), None);
         assert_eq!(list(&["list"]), None);
         assert_eq!(list(&["list", "--album"]), None);
         assert_eq!(list(&[]), None);

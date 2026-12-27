@@ -599,6 +599,10 @@
     "description": "Label of the album artist field.",
     "value": "Albumartist"
   },
+  "Amuseic.EditInfo.AppleMusicLyrics": {
+    "description": "Note below the lyrics box in the song info form while it shows Apple Music’s own lyrics.",
+    "value": "Fra Apple Music. Rediger eller lim inn for å lagre din egen versjon."
+  },
   "Amuseic.EditInfo.ChangeCover": {
     "description": "Button that picks a new cover image for the song or album.",
     "value": "Endre cover…"
@@ -639,9 +643,17 @@
     "description": "Error shown when the tags of a song could not be loaded.",
     "value": "Kunne ikke laste inn informasjon om sangen."
   },
+  "Amuseic.EditInfo.LyricsFailed": {
+    "description": "Error shown when saving the lyrics of a song fails.",
+    "value": "Kunne ikke lagre sangteksten."
+  },
   "Amuseic.EditInfo.Mixed": {
     "description": "Placeholder in a field where the open songs have different values.",
     "value": "Blandet"
+  },
+  "Amuseic.EditInfo.NoLyrics": {
+    "description": "Placeholder of the empty lyrics box in the song info form, for a song without lyrics.",
+    "value": "Ingen sangtekst. Lim den inn her."
   },
   "Amuseic.EditInfo.PartlySaved": {
     "description": "Error shown when saving stopped partway through several songs.",

@@ -599,6 +599,10 @@
     "description": "Label of the album artist field.",
     "value": "Artiste de l’album"
   },
+  "Amuseic.EditInfo.AppleMusicLyrics": {
+    "description": "Note below the lyrics box in the song info form while it shows Apple Music’s own lyrics.",
+    "value": "D’Apple Music. Modifiez-les ou collez-en d’autres pour enregistrer votre propre version."
+  },
   "Amuseic.EditInfo.ChangeCover": {
     "description": "Button that picks a new cover image for the song or album.",
     "value": "Changer la pochette…"
@@ -639,9 +643,17 @@
     "description": "Error shown when the tags of a song could not be loaded.",
     "value": "Impossible de charger les infos du morceau."
   },
+  "Amuseic.EditInfo.LyricsFailed": {
+    "description": "Error shown when saving the lyrics of a song fails.",
+    "value": "Impossible d’enregistrer les paroles."
+  },
   "Amuseic.EditInfo.Mixed": {
     "description": "Placeholder in a field where the open songs have different values.",
     "value": "Divers"
+  },
+  "Amuseic.EditInfo.NoLyrics": {
+    "description": "Placeholder of the empty lyrics box in the song info form, for a song without lyrics.",
+    "value": "Aucune parole. Collez-les ici."
   },
   "Amuseic.EditInfo.PartlySaved": {
     "description": "Error shown when saving stopped partway through several songs.",

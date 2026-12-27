@@ -1130,6 +1130,12 @@ async fn try_run_daap_sync(
                 &without_tags,
                 is_full,
             );
+            let lyrics_tokens: Vec<_> = daap_res
+                .upserted_items
+                .iter()
+                .map(|t| (t.daap_id, t.lyrics_token.as_str()))
+                .collect();
+            store.save_lyrics_tokens(&lyrics_tokens, &daap_res.deleted_item_ids, is_full);
             with_refused_covers(|refused| {
                 for t in &daap_res.upserted_items {
                     refused.remove(&t.daap_id);

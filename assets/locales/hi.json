@@ -599,6 +599,10 @@
     "description": "Label of the album artist field.",
     "value": "ऐल्बम कलाकार"
   },
+  "Amuseic.EditInfo.AppleMusicLyrics": {
+    "description": "Note below the lyrics box in the song info form while it shows Apple Music’s own lyrics.",
+    "value": "Apple Music से। अपना संस्करण सहेजने के लिए संपादित या पेस्ट करें।"
+  },
   "Amuseic.EditInfo.ChangeCover": {
     "description": "Button that picks a new cover image for the song or album.",
     "value": "कवर बदलें…"
@@ -639,9 +643,17 @@
     "description": "Error shown when the tags of a song could not be loaded.",
     "value": "गीत की जानकारी लोड नहीं हो सकी।"
   },
+  "Amuseic.EditInfo.LyricsFailed": {
+    "description": "Error shown when saving the lyrics of a song fails.",
+    "value": "बोल सहेजे नहीं जा सके।"
+  },
   "Amuseic.EditInfo.Mixed": {
     "description": "Placeholder in a field where the open songs have different values.",
     "value": "मिश्रित"
+  },
+  "Amuseic.EditInfo.NoLyrics": {
+    "description": "Placeholder of the empty lyrics box in the song info form, for a song without lyrics.",
+    "value": "बोल नहीं हैं। उन्हें यहाँ पेस्ट करें।"
   },
   "Amuseic.EditInfo.PartlySaved": {
     "description": "Error shown when saving stopped partway through several songs.",

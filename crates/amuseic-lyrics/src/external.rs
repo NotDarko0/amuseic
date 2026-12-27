@@ -530,6 +530,11 @@ pub fn parse_plain_text(text: &str, opts: &ParseOptions) -> Option<ParsedLyrics>
     )
 }
 
+/// Lyrics typed or pasted by the user: timed when they are in LRC format, plain otherwise.
+pub fn parse_user_text(text: &str, opts: &ParseOptions) -> Option<ParsedLyrics> {
+    parse_lrc_text(text, opts).or_else(|| parse_plain_text(text, opts))
+}
+
 pub fn parse_lrclib_json(json_str: &str, opts: &ParseOptions) -> Option<ParsedLyrics> {
     let root: Value = serde_json::from_str(json_str).ok()?;
     let track_id = root.get("id").and_then(Value::as_u64);

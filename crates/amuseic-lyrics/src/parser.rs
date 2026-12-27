@@ -106,6 +106,26 @@ pub struct ParsedLyrics {
     pub lines: Vec<LyricLine>,
 }
 
+impl ParsedLyrics {
+    /// The words alone, with a blank line between verses.
+    pub fn plain_text(&self) -> String {
+        let line_text = |line: &LyricLine| match &line.bg {
+            Some(bg) if bg.keep_parenthesis => format!("{} ({})", line.content, bg.content),
+            Some(bg) => format!("{} {}", line.content, bg.content),
+            None => line.content.clone(),
+        };
+        let verses: Vec<String> = self
+            .verses
+            .iter()
+            .map(|verse| {
+                let lines: Vec<String> = verse.lines.iter().map(line_text).collect();
+                lines.join("\n")
+            })
+            .collect();
+        verses.join("\n\n")
+    }
+}
+
 #[inline]
 fn is_elem(n: Node<'_, '_>) -> bool {
     n.is_element()
@@ -696,4 +716,20 @@ pub fn parse_lyrics_with_options(
         verses,
         lines: flat_lines,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_text_keeps_verses_and_background_vocals() {
+        let ttml = r#"<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xmlns:itunes="http://music.apple.com/lyric-ttml-internal" itunes:timing="Word"><body>
+            <div begin="1.0" end="4.0"><p begin="1.0" end="2.0"><span begin="1.0" end="1.5">First</span> <span begin="1.5" end="2.0">line</span><span ttm:role="x-bg"><span begin="1.5" end="2.0">(echo)</span></span></p><p begin="3.0" end="4.0">Second</p></div>
+            <div begin="5.0" end="6.0"><p begin="5.0" end="6.0">Third</p></div></body></tt>"#;
+        assert_eq!(
+            parse_lyrics(ttml).unwrap().plain_text(),
+            "First line (echo)\nSecond\n\nThird"
+        );
+    }
 }

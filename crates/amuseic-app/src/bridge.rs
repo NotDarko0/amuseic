@@ -294,6 +294,7 @@ pub mod qobject {
         #[qproperty(QString, song_tags_json)]
         #[qproperty(QString, song_tags_cover)]
         #[qproperty(QString, song_tags_catalog_cover)]
+        #[qproperty(QString, song_tags_lyrics)]
         #[qproperty(QString, song_tags_error)]
         #[qproperty(i32, song_tags_revision)]
         #[qproperty(i32, song_tags_done)]
@@ -368,6 +369,10 @@ pub mod qobject {
         /// The Songs page can show the edits that `song_tags_revision` announced.
         #[qsignal]
         fn song_list_updated(self: Pin<&mut AuthBridge>);
+
+        /// The user's own lyrics of the song with this DAAP ID were changed or removed.
+        #[qsignal]
+        fn song_lyrics_saved(self: Pin<&mut AuthBridge>, daap_id: i32);
 
         /// Carries a locale key saying how a library change or export went.
         #[qsignal]
@@ -486,7 +491,15 @@ pub mod qobject {
         fn cancel_song_tags_load(self: Pin<&mut AuthBridge>);
 
         #[qinvokable]
-        fn save_song_tags(self: Pin<&mut AuthBridge>, edited_json: &QString, cover: &QString);
+        fn save_song_tags(
+            self: Pin<&mut AuthBridge>,
+            edited_json: &QString,
+            cover: &QString,
+            lyrics: &QString,
+        );
+
+        #[qinvokable]
+        fn load_song_lyrics(self: Pin<&mut AuthBridge>);
 
         #[qinvokable]
         fn upload_songs(self: Pin<&mut AuthBridge>, urls_json: &QString);
@@ -1232,6 +1245,10 @@ pub mod qobject {
 
         #[qinvokable]
         fn reload_with_provider(self: Pin<&mut LyricsBridge>, provider: &QString);
+
+        /// Loads the lyrics again when they are those of this song.
+        #[qinvokable]
+        fn reload_saved_lyrics(self: Pin<&mut LyricsBridge>, daap_id: i32);
 
         #[qinvokable]
         fn update_lyrics_config(self: Pin<&mut LyricsBridge>, config_json: &QString);

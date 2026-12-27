@@ -15,7 +15,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub const LIBRARY_STORE_VERSION: u32 = 2;
 pub const DAAP_CONTAINER_SCHEMA_VERSION: u32 = 14;
 /// Raise it when a sync starts to store more about each song. The next sync is then a full one.
-const DAAP_ITEM_SCHEMA_VERSION: u32 = 1;
+const DAAP_ITEM_SCHEMA_VERSION: u32 = 2;
 pub const DETAIL_STORE_VERSION: u32 = 12;
 pub const FULL_RECONCILE_TTL_SECS: u64 = 24 * 3600;
 pub const RECENTLY_ADDED_PROBE_LIMIT: usize = 15;
@@ -206,6 +206,13 @@ impl Default for LibrarySyncProgress {
             error: String::new(),
         }
     }
+}
+
+/// Lyrics the user saved with a library song. `text` is `None` until it was downloaded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredLyrics {
+    pub token: String,
+    pub text: Option<String>,
 }
 
 pub struct LibraryStore {
@@ -603,7 +610,8 @@ impl LibraryStore {
             .is_some_and(|songs| songs.iter().any(|t| t.id().starts_with("daap.")))
     }
 
-    /// Whether the last full sync was made by a version that did not store song tags.
+    /// Whether the last full sync was made by a version that did not store song tags
+    /// or which songs have saved lyrics.
     pub fn song_tags_need_heal(&self) -> bool {
         self.read_meta().daap_item_schema_version < DAAP_ITEM_SCHEMA_VERSION
     }
@@ -644,6 +652,35 @@ impl LibraryStore {
             });
         if let Err(err) = saved {
             eprintln!("[amuseic-library] could not store song tags: {err}");
+        }
+    }
+
+    /// The lyrics the user saved with a song, or `None` when there are none.
+    pub fn song_lyrics(&self, daap_id: u32) -> Option<StoredLyrics> {
+        self.with_existing_db(|db| db.load_song_lyrics(daap_id))?
+            .unwrap_or_else(|err| {
+                eprintln!("[amuseic-library] could not read the lyrics of {daap_id}: {err}");
+                None
+            })
+            .map(|(token, text)| StoredLyrics { token, text })
+    }
+
+    /// Takes the lyrics tokens of synced songs by DAAP ID, empty for a song without saved
+    /// lyrics, and drops the lyrics of `removed`. With `replace_all`, `tokens` are the whole
+    /// library.
+    pub fn save_lyrics_tokens(&self, tokens: &[(u32, &str)], removed: &[u32], replace_all: bool) {
+        if let Some(Err(err)) =
+            self.with_db(|db| db.save_lyrics_tokens(tokens, removed, replace_all))
+        {
+            eprintln!("[amuseic-library] could not store lyrics tokens: {err}");
+        }
+    }
+
+    /// Stores the text behind a token of [`Self::song_lyrics`]. For lyrics that were just
+    /// edited the token is empty until the next sync. Empty text means no saved lyrics.
+    pub fn save_song_lyrics(&self, daap_id: u32, token: &str, text: &str) {
+        if let Some(Err(err)) = self.with_db(|db| db.save_song_lyrics(daap_id, token, text)) {
+            eprintln!("[amuseic-library] could not store the lyrics of {daap_id}: {err}");
         }
     }
 
@@ -5135,6 +5172,38 @@ mod tests {
 
         store.save_song_tags([(1, &tags[0])], &[], true);
         assert_eq!(stored(&store), HashMap::from([(1, "a".to_owned())]));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn saved_lyrics_last_until_a_sync_brings_other_ones() {
+        let base = temp_base("song-lyrics");
+        let store = LibraryStore::new(Some(base.clone()));
+        let lyrics = |token: &str, text: Option<&str>| {
+            Some(StoredLyrics {
+                token: token.into(),
+                text: text.map(str::to_owned),
+            })
+        };
+        store.save_lyrics_tokens(&[(1, "t1"), (2, ""), (3, "t3")], &[], true);
+        assert_eq!(store.song_lyrics(1), lyrics("t1", None));
+        assert_eq!(store.song_lyrics(2), None);
+
+        store.save_song_lyrics(1, "t1", "Words");
+        store.save_lyrics_tokens(&[(1, "t1")], &[3], false);
+        assert_eq!(store.song_lyrics(1), lyrics("t1", Some("Words")));
+        assert_eq!(store.song_lyrics(3), None);
+
+        store.save_song_lyrics(1, "", "Edited");
+        assert_eq!(store.song_lyrics(1), lyrics("", Some("Edited")));
+        store.save_lyrics_tokens(&[(1, "t2")], &[], false);
+        assert_eq!(store.song_lyrics(1), lyrics("t2", None));
+
+        store.save_song_lyrics(1, "", "");
+        assert_eq!(store.song_lyrics(1), None);
+        store.save_lyrics_tokens(&[(4, "t4")], &[], false);
+        store.save_lyrics_tokens(&[(1, "t1")], &[], true);
+        assert_eq!(store.song_lyrics(4), None);
         let _ = std::fs::remove_dir_all(&base);
     }
 

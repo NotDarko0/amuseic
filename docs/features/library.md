@@ -46,7 +46,7 @@ are refused.
 
 When you are signed in with an Apple Account, right-click a library song and
 choose **Edit Info** to change its title, artist, album, album artist, composer,
-genre, year, track and disc numbers, compilation flag, comment or cover. Artist,
+genre, year, track and disc numbers, compilation flag, comment, cover or lyrics. Artist,
 album, composer and genre fields suggest names from your library.
 
 AMuseic shows the change right away and saves the fields you changed to your iCloud
@@ -61,6 +61,12 @@ can edit and save before that.
 
 A cover you set can be replaced but not removed. For a song from Apple Music,
 **Restore Original Cover** uploads Apple Music's own cover in its place.
+
+The note button beside **Change Cover…** shows the song's lyrics, or that it has none, and
+lets you edit them or paste new ones. For a song from Apple Music it starts with Apple
+Music's own lyrics, and your version is saved to your library alongside them. To remove
+your version, delete all the text and save. The player shows
+[your own lyrics first](lyrics.md#your-own-lyrics).
 
 To edit several songs at once, select them, or choose **Edit Info** on an album. A
 field that differs between the songs shows **Mixed** and stays as it is unless you type
@@ -79,19 +85,24 @@ takes back the last tool.
 ### Edit tags from a terminal
 
 While AMuseic is running and signed in with an Apple Account, the `tags` command
-reads and edits the same tags. On macOS the program is
+reads and edits the same tags and lyrics. On macOS the program is
 `/Applications/AMuseic.app/Contents/MacOS/AMuseic`.
 
 ```sh
 AMuseic tags list --selected               # songs selected in the window
 AMuseic tags list --album "Moon Safari"    # an album, in track order
 AMuseic tags list --find sexy boy          # up to 50 matching songs
+AMuseic tags list --lyrics --selected      # the same list with lyrics
 echo '[{"id": "i.abc", "title": "New title"}]' | AMuseic tags set
 ```
 
 `list` prints a JSON array. `set` reads an array in the same shape: each song needs
 its `id`, and tags you leave out keep their value. Reading takes
 about half a second per song. All songs are saved together.
+
+`--lyrics` takes a few seconds more per song. It adds `lyrics`, and
+`lyrics_from_apple_music`, which is `true` when you have not saved your own. `set` saves
+changed `lyrics` as your own, one song after another. Empty text removes them.
 
 ## Exporting your library
 

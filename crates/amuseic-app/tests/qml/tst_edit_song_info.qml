@@ -17,6 +17,11 @@ Item {
         signalName: "saveRequested"
     }
 
+    SignalSpy {
+        id: requestSpy
+        signalName: "lyricsRequested"
+    }
+
     TestCase {
         id: testCase
         name: "EditSongInfo"
@@ -68,6 +73,44 @@ Item {
             const saved = JSON.parse(saveSpy.signalArguments[0][0])
             compare(saved.map(song => song.title), ["Eraser (Live)", "Perfect"])
             compare(saved.map(song => song.track_number), [1, 5])
+        }
+
+        function openOneSong() {
+            form.tagsJson = JSON.stringify(JSON.parse(fromLibrary).slice(0, 1))
+            requestSpy.target = form
+            requestSpy.clear()
+            form.toggleLyrics()
+        }
+
+        function lyricsInput() {
+            return descendants(form, item => item.Accessible.name === "ASE.Web.Music.MediaComponents.Lyrics.Header" && item.cursorPosition !== undefined)[0]
+        }
+
+        function test_lyricsLoadOnceAndGoOutWithTheSave() {
+            openOneSong()
+            compare(requestSpy.count, 1)
+            compare(lyricsInput().enabled, false)
+            form.lyricsJson = JSON.stringify({ text: "Old words", from_apple_music: false })
+            compare(lyricsInput().text, "Old words")
+            compare(lyricsInput().enabled, true)
+            lyricsInput().text = "New words"
+            form.toggleLyrics()
+            form.toggleLyrics()
+            compare(requestSpy.count, 1)
+            compare(lyricsInput().text, "New words")
+            form.save()
+            compare(saveSpy.signalArguments[0][2], "New words")
+        }
+
+        function test_lyricsDoNotStayForTheNextSong() {
+            openOneSong()
+            form.lyricsJson = JSON.stringify({ text: "Old words", from_apple_music: false })
+            lyricsInput().text = "New words"
+            form.tagsJson = ""
+            form.lyricsJson = ""
+            form.tagsJson = JSON.stringify(JSON.parse(fromLibrary).slice(1))
+            compare(form.lyricsOpen, false)
+            compare(lyricsInput().text, "")
         }
 
         function test_aPastedTracklistDoesNotStayForTheNextAlbum() {

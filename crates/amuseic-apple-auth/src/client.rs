@@ -642,6 +642,48 @@ impl AppleMusicStore {
         checkpoint_state(state.client, state.session, &self.state_path)
     }
 
+    /// Replaces the lyrics saved with a library song. Empty text removes them.
+    pub fn upload_song_lyrics(&self, daap_id: u32, lyrics: &str) -> Result<(), AppleStoreError> {
+        let mut guard = self
+            .inner
+            .lock()
+            .map_err(|_| AppleStoreError::Store("store mutex poisoned".into()))?;
+        let state = guard.as_mut().ok_or(AppleStoreError::NotSignedIn)?;
+        if state.session.is_null() {
+            return Err(AppleStoreError::NotSignedIn);
+        }
+        let guid = session_guid(state.session)?;
+        let account_id = state
+            .account_id
+            .as_deref()
+            .ok_or(AppleStoreError::NotSignedIn)?;
+        crate::playlist_artwork::upload_song_lyrics_inner(
+            state.client,
+            state.session,
+            &guid,
+            account_id,
+            &mut state.cloud_client_info,
+            daap_id,
+            lyrics,
+        )?;
+        checkpoint_state(state.client, state.session, &self.state_path)
+    }
+
+    /// The lyrics saved with a library song. `None` when it only has Apple Music's own, or none.
+    pub fn daap_song_lyrics(&self, daap_id: u32) -> Result<Option<String>, AppleStoreError> {
+        let mut guard = self
+            .inner
+            .lock()
+            .map_err(|_| AppleStoreError::Store("store mutex poisoned".into()))?;
+        let state = guard.as_mut().ok_or(AppleStoreError::NotSignedIn)?;
+        if state.session.is_null() {
+            return Err(AppleStoreError::NotSignedIn);
+        }
+        let lyrics = crate::daap::lyrics::fetch_song_lyrics(state.client, state.session, daap_id)?;
+        checkpoint_state(state.client, state.session, &self.state_path)?;
+        Ok(lyrics)
+    }
+
     /// Uploads a local song to the cloud library and returns its cloud ID. A song that fails
     /// after Apple listed it is removed again. Takes as long as the upload does, and leaves
     /// the Apple session free for other requests in the meantime. `account_id` is the account
