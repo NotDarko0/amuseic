@@ -38,7 +38,7 @@ usage: AMuseic tags <command>
 out keep their value.
 
 `--lyrics` takes a few seconds per song. It adds `lyrics`, and
-`lyrics_from_apple_music`, which is true when you have not saved your own. `set`
+`lyrics_from_apple_music`, which is true when they are Apple Music's own. `set`
 saves changed `lyrics` as your own; empty text removes them. Text in LRC format
 follows the song in the player. AMuseic must be running and signed in to an Apple Account.";
 const MAX_FOUND: usize = 50;
@@ -296,19 +296,30 @@ fn set(patches: Vec<SongPatch>) -> Reply {
     }
     let saved = result.map_err(|err| err.to_string())?;
     log_info("tags-cli", &format!("Saved tags of {saved} songs"));
-    let mut saved_lyrics = 0;
-    for (patch, &daap_id) in patches.iter().zip(&daap_ids) {
+    let (saved_lyrics, result) = set_lyrics(&patches, &daap_ids);
+    if saved_lyrics > 0 {
+        super::library_sync::spawn_library_sync_after_change();
+    }
+    result.map_err(|err| {
+        format!("{err}; saved the tags of {saved} songs and the lyrics of {saved_lyrics}")
+    })?;
+    Ok(json!({ "saved": saved, "saved_lyrics": saved_lyrics }))
+}
+
+/// Saves changed lyrics until one fails. Also returns how many were saved.
+fn set_lyrics(patches: &[SongPatch], daap_ids: &[u32]) -> (usize, Result<(), String>) {
+    let mut saved = 0;
+    for (patch, &daap_id) in patches.iter().zip(daap_ids) {
         let Some(typed) = &patch.lyrics else {
             continue;
         };
-        let changed = lyrics_of(&patch.id, daap_id)
-            .and_then(|loaded| save_lyrics(daap_id, &loaded, typed))
-            .map_err(|err| {
-                format!("{err}; the tags and the lyrics of {saved_lyrics} songs were saved")
-            })?;
-        saved_lyrics += usize::from(changed.is_some());
+        match lyrics_of(&patch.id, daap_id).and_then(|loaded| save_lyrics(daap_id, &loaded, typed))
+        {
+            Ok(changed) => saved += usize::from(changed.is_some()),
+            Err(err) => return (saved, Err(err)),
+        }
     }
-    Ok(json!({ "saved": saved, "saved_lyrics": saved_lyrics }))
+    (saved, Ok(()))
 }
 
 fn apply(patch: &SongPatch, original: &DaapSongTags) -> Result<DaapSongTags, String> {

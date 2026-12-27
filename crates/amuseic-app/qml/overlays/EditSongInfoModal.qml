@@ -42,6 +42,7 @@ Item {
 
     readonly property var lyrics: lyricsJson.length > 0 ? JSON.parse(lyricsJson) : null
     property bool lyricsOpen: false
+    property bool lyricsAsked: false
 
     property string openTool: ""
     property string toolMessage: ""
@@ -78,6 +79,7 @@ Item {
     function reset() {
         pickedCover = ""
         lyricsOpen = false
+        lyricsAsked = false
         lyricsField.clear()
         openTool = ""
         toolMessage = ""
@@ -238,8 +240,12 @@ Item {
     function toggleLyrics() {
         lyricsOpen = !lyricsOpen
         if (!lyricsOpen) return
-        if (lyrics) lyricsInput.forceActiveFocus()
-        else lyricsRequested()
+        if (lyrics) {
+            lyricsInput.forceActiveFocus()
+        } else if (!lyricsAsked || errorKey.length > 0) {
+            lyricsAsked = true
+            lyricsRequested()
+        }
     }
 
     function pickCover() {

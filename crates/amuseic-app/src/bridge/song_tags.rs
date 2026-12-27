@@ -26,6 +26,7 @@ const LOAD_FAILED: &str = "Amuseic.EditInfo.LoadFailed";
 const SAVE_FAILED: &str = "Amuseic.EditInfo.SaveFailed";
 const PARTLY_SAVED: &str = "Amuseic.EditInfo.PartlySaved";
 const COVER_FAILED: &str = "Amuseic.EditInfo.CoverFailed";
+const LYRICS_LOAD_FAILED: &str = "Amuseic.EditInfo.LyricsLoadFailed";
 const LYRICS_FAILED: &str = "Amuseic.EditInfo.LyricsFailed";
 /// Edge in pixels of an Apple Music cover that is put back.
 const CATALOG_COVER_SIZE: u32 = 1500;
@@ -318,7 +319,7 @@ impl qobject::AuthBridge {
                     }
                     Err(err) => {
                         log_error("library", &format!("Could not load song lyrics: {err}"));
-                        qobj.set_song_tags_error(QString::from(LOAD_FAILED));
+                        qobj.set_song_tags_error(QString::from(LYRICS_LOAD_FAILED));
                     }
                 }
             });
@@ -411,8 +412,12 @@ impl qobject::AuthBridge {
             if let (Ok(()), Some(cover)) = (&result, &cover) {
                 (with_new_cover, result) = save_cover(&mut songs, cover);
             }
+            let mut lyrics_saved = false;
             if let (Ok(()), [song]) = (&result, songs.as_mut_slice()) {
-                result = save_edited_lyrics(song, &lyrics);
+                match save_edited_lyrics(song, &lyrics) {
+                    Ok(saved) => lyrics_saved = saved,
+                    Err(failure) => result = Err(failure),
+                }
             }
             let failed = result.is_err();
             if failed {
@@ -429,6 +434,8 @@ impl qobject::AuthBridge {
                         with_new_cover.len()
                     ),
                 );
+            }
+            if saved > 0 || !with_new_cover.is_empty() || lyrics_saved {
                 super::library_sync::spawn_library_sync_after_change();
             }
             let count = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
@@ -635,22 +642,24 @@ fn save_cover(
     (changed, Ok(()))
 }
 
-fn save_edited_lyrics(song: &mut LoadedSongTags, typed: &str) -> Result<(), SaveFailure> {
+/// Returns whether the lyrics had changed.
+fn save_edited_lyrics(song: &mut LoadedSongTags, typed: &str) -> Result<bool, SaveFailure> {
     let Some(loaded) = &song.lyrics else {
-        return Ok(());
+        return Ok(false);
     };
     let saved = save_lyrics(song.daap_id, loaded, typed).map_err(|err| {
         log_error("library", &format!("Could not save song lyrics: {err}"));
         SaveFailure::Lyrics
     })?;
-    if saved.is_some() {
+    let changed = saved.is_some();
+    if changed {
         song.lyrics = saved;
     }
-    Ok(())
+    Ok(changed)
 }
 
 /// Saves `typed` as the song's own lyrics and returns them, or `None` when it changes nothing
-/// about the `loaded` ones. Empty text removes the saved lyrics.
+/// about the `loaded` ones. Empty text removes the saved lyrics. The caller syncs the library.
 pub(super) fn save_lyrics(
     daap_id: u32,
     loaded: &SongLyrics,
@@ -668,7 +677,6 @@ pub(super) fn save_lyrics(
         let _ = thread.queue(move |qobj| qobj.song_lyrics_saved(id));
     }
     log_info("library", "Saved song lyrics");
-    super::library_sync::spawn_library_sync_after_change();
     Ok(Some(SongLyrics {
         text: text.to_owned(),
         from_apple_music: false,
