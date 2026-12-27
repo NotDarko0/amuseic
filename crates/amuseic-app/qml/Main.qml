@@ -671,7 +671,7 @@ ApplicationWindow {
                 root.setItemRating(playerBridge.track_id, nextFav ? 1 : 0)
                 authBridge.toggle_favorite(playerBridge.track_kind || "songs", playerBridge.track_id, nextFav)
                 if (nextFav && Theme.libraryAddFavoriteSongs) {
-                    root.maybeAddToLibrary(playerBridge.track_kind || "songs", playerBridge.track_id, false)
+                    root.maybeAddToLibrary(playerBridge.track_kind || "songs", playerBridge.track_id)
                 }
             }
         } else if (actionId === "add_to_library") {
@@ -3046,7 +3046,7 @@ ApplicationWindow {
                     root.setItemRating(playerBridge.track_id, nextFav ? 1 : 0)
                     authBridge.toggle_favorite(playerBridge.track_kind || "songs", playerBridge.track_id, nextFav)
                     if (nextFav && Theme.libraryAddFavoriteSongs) {
-                        root.maybeAddToLibrary(playerBridge.track_kind || "songs", playerBridge.track_id, false)
+                        root.maybeAddToLibrary(playerBridge.track_kind || "songs", playerBridge.track_id)
                     }
                 }
             }
@@ -3498,7 +3498,7 @@ ApplicationWindow {
                         root.setItemRating(playerBridge.track_id, nextFav ? 1 : 0)
                         authBridge.toggle_favorite(playerBridge.track_kind || "songs", playerBridge.track_id, nextFav)
                         if (nextFav && Theme.libraryAddFavoriteSongs) {
-                            root.maybeAddToLibrary(playerBridge.track_kind || "songs", playerBridge.track_id, false)
+                            root.maybeAddToLibrary(playerBridge.track_kind || "songs", playerBridge.track_id)
                         }
                     }
                 }
@@ -4957,7 +4957,7 @@ ApplicationWindow {
                 authBridge.toggle_favorite(tracks[i].kind || "songs", id, fav)
             }
             if (fav && Theme.libraryAddFavoriteSongs) {
-                forEachIdBatch(tracks.filter(t => !t.in_library && t.id && !String(t.id).startsWith("i.")), (kind, ids) => authBridge.add_to_library(kind, ids))
+                forEachIdBatch(tracks.filter(t => canAddToLibrary(t.id, t.in_library)), (kind, ids) => authBridge.add_to_library(kind, ids))
             }
         }
     }
@@ -5043,11 +5043,15 @@ ApplicationWindow {
         retry()
     }
 
+    // `inLibrary` can be stale. libraryState reports unknown non-numeric ids, such as catalog playlists, as in the library.
+    function canAddToLibrary(id, inLibrary) {
+        const sid = String(id || "")
+        if (!sid || inLibrary || /^[ilp]\./.test(sid)) return false
+        return !/^\d+$/.test(sid) || !libraryState(sid).in_library
+    }
+
     function maybeAddToLibrary(kind, id, inLibrary) {
-        if (!id || inLibrary) return
-        const sid = String(id)
-        if (sid.startsWith("i.") || sid.startsWith("l.") || sid.startsWith("p.")) return
-        authBridge.add_to_library(kind || "songs", sid)
+        if (canAddToLibrary(id, inLibrary)) authBridge.add_to_library(kind || "songs", String(id))
     }
 
     // Apple's per-request id limit is 50.
