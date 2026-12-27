@@ -313,8 +313,10 @@ fn set_lyrics(patches: &[SongPatch], daap_ids: &[u32]) -> (usize, Result<(), Str
         let Some(typed) = &patch.lyrics else {
             continue;
         };
-        match lyrics_of(&patch.id, daap_id).and_then(|loaded| save_lyrics(daap_id, &loaded, typed))
-        {
+        let changed = lyrics_of(&patch.id, daap_id).and_then(|loaded| {
+            save_lyrics(daap_id, &loaded, typed).map_err(|err| format!("song {}: {err}", patch.id))
+        });
+        match changed {
             Ok(changed) => saved += usize::from(changed.is_some()),
             Err(err) => return (saved, Err(err)),
         }
