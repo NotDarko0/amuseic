@@ -1184,77 +1184,12 @@ impl LibraryDb {
             return None;
         }
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-        let mut stmt = conn
-            .prepare(
-                "SELECT
-                    a.cloud_library_id,
-                    a.album,
-                    a.subtitle_text,
-                    a.liked_state,
-                    a.all_compilations,
-                    a.is_explicit,
-                    a.date_added,
-                    a.catalog_id_text,
-                    a.share_url,
-                    COALESCE(aw.relative_path, ''),
-                    COALESCE(CAST(aw.interest_data AS TEXT), '')
-                 FROM album a
-                 LEFT JOIN best_artwork_token bat
-                   ON bat.entity_pid = a.album_pid
-                  AND bat.entity_type = ?1
-                  AND bat.artwork_type = ?2
-                  AND bat.artwork_variant_type = ?3
-                 LEFT JOIN artwork aw
-                   ON aw.artwork_token = bat.available_artwork_token
-                  AND aw.artwork_source_type = ?4
-                  AND aw.artwork_variant_type = ?3
-                 ORDER BY LOWER(a.album) ASC, a.album_pid ASC",
-            )
-            .ok()?;
+        query_albums(&conn, None).ok()
+    }
 
-        let rows = stmt
-            .query_map(
-                params![
-                    ENTITY_TYPE_ALBUM,
-                    ARTWORK_TYPE_PRIMARY,
-                    ARTWORK_VARIANT_DEFAULT,
-                    ARTWORK_SOURCE_CLOUD
-                ],
-                |row| {
-                    let id: String = row.get(0)?;
-                    let title: String = row.get(1)?;
-                    let subtitle: String = row.get(2)?;
-                    let liked_state: i64 = row.get(3)?;
-                    let is_compilation: i64 = row.get(4)?;
-                    let is_explicit: i64 = row.get(5)?;
-                    let date_added: i64 = row.get(6)?;
-                    let catalog_id: String = row.get(7)?;
-                    let share_url: String = row.get(8)?;
-                    let artwork_url: String = row.get(9)?;
-                    let bg_color: String = row.get(10)?;
-                    Ok(LockupItem {
-                        id: id.clone(),
-                        kind: "library-albums".into(),
-                        title,
-                        subtitle,
-                        artwork_url,
-                        bg_color,
-                        route_path: format!("/library/albums/{id}"),
-                        is_explicit: is_explicit != 0,
-                        aspect_ratio: "square".into(),
-                        catalog_id,
-                        in_library: true,
-                        is_favorited: liked_state == 2,
-                        share_url,
-                        is_compilation: is_compilation != 0,
-                        date_added_unix: date_added.max(0) as u64,
-                        ..Default::default()
-                    })
-                },
-            )
-            .ok()?;
-
-        Some(rows.filter_map(Result::ok).collect())
+    pub fn albums_by_ids(&self, ids: &HashSet<String>) -> rusqlite::Result<Vec<LockupItem>> {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        query_albums(&conn, Some(ids))
     }
 
     pub fn save_artists(&self, artists: &[LockupItem]) -> rusqlite::Result<()> {
@@ -2513,6 +2448,7 @@ fn upsert_item_tx(
 pub enum SongFilter<'a> {
     All,
     Ids(&'a HashSet<String>),
+    CatalogId(i64),
     /// Songs with this library, catalog or album ID.
     Reference(&'a str),
     AlbumId(&'a str),
@@ -2529,6 +2465,10 @@ impl SongFilter<'_> {
             Self::Ids(ids) => (
                 "+i.media_type = ?5 AND s.cloud_library_universal_id IN (SELECT value FROM json_each(?6))",
                 serde_json::json!(ids).to_string(),
+            ),
+            Self::CatalogId(id) => (
+                "+i.media_type = ?5 AND s.subscription_store_item_id = CAST(?6 AS INTEGER)",
+                id.to_string(),
             ),
             Self::Reference(id) => (
                 "+i.media_type = ?5 AND ?6 IN (s.cloud_library_universal_id, s.catalog_id_text, s.cloud_album_id)",
@@ -2552,6 +2492,87 @@ impl SongFilter<'_> {
             ),
         }
     }
+}
+
+/// The albums with these library IDs, or all of them.
+fn query_albums(
+    conn: &Connection,
+    ids: Option<&HashSet<String>>,
+) -> rusqlite::Result<Vec<LockupItem>> {
+    let (condition, value) = match ids {
+        Some(ids) => (
+            "a.cloud_library_id IN (SELECT value FROM json_each(?5))",
+            serde_json::json!(ids).to_string(),
+        ),
+        None => ("?5 = ''", String::new()),
+    };
+    let mut stmt = conn.prepare(&format!(
+        "SELECT
+                    a.cloud_library_id,
+                    a.album,
+                    a.subtitle_text,
+                    a.liked_state,
+                    a.all_compilations,
+                    a.is_explicit,
+                    a.date_added,
+                    a.catalog_id_text,
+                    a.share_url,
+                    COALESCE(aw.relative_path, ''),
+                    COALESCE(CAST(aw.interest_data AS TEXT), '')
+                 FROM album a
+                 LEFT JOIN best_artwork_token bat
+                   ON bat.entity_pid = a.album_pid
+                  AND bat.entity_type = ?1
+                  AND bat.artwork_type = ?2
+                  AND bat.artwork_variant_type = ?3
+                 LEFT JOIN artwork aw
+                   ON aw.artwork_token = bat.available_artwork_token
+                  AND aw.artwork_source_type = ?4
+                  AND aw.artwork_variant_type = ?3
+                 WHERE {condition}
+                 ORDER BY LOWER(a.album) ASC, a.album_pid ASC",
+    ))?;
+    let rows = stmt.query_map(
+        params![
+            ENTITY_TYPE_ALBUM,
+            ARTWORK_TYPE_PRIMARY,
+            ARTWORK_VARIANT_DEFAULT,
+            ARTWORK_SOURCE_CLOUD,
+            value
+        ],
+        |row| {
+            let id: String = row.get(0)?;
+            let title: String = row.get(1)?;
+            let subtitle: String = row.get(2)?;
+            let liked_state: i64 = row.get(3)?;
+            let is_compilation: i64 = row.get(4)?;
+            let is_explicit: i64 = row.get(5)?;
+            let date_added: i64 = row.get(6)?;
+            let catalog_id: String = row.get(7)?;
+            let share_url: String = row.get(8)?;
+            let artwork_url: String = row.get(9)?;
+            let bg_color: String = row.get(10)?;
+            Ok(LockupItem {
+                id: id.clone(),
+                kind: "library-albums".into(),
+                title,
+                subtitle,
+                artwork_url,
+                bg_color,
+                route_path: format!("/library/albums/{id}"),
+                is_explicit: is_explicit != 0,
+                aspect_ratio: "square".into(),
+                catalog_id,
+                in_library: true,
+                is_favorited: liked_state == 2,
+                share_url,
+                is_compilation: is_compilation != 0,
+                date_added_unix: date_added.max(0) as u64,
+                ..Default::default()
+            })
+        },
+    )?;
+    Ok(rows.filter_map(Result::ok).collect())
 }
 
 fn query_items(

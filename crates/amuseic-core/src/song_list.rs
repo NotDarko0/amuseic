@@ -271,11 +271,6 @@ impl<'a> Song<'a> {
         self.list.text(self.row.artist_id)
     }
 
-    /// Whether `id` is this song in the library or in the catalog.
-    pub fn has_id(&self, id: &str) -> bool {
-        !id.is_empty() && (self.id() == id || self.catalog_id() == id)
-    }
-
     pub fn is_explicit(&self) -> bool {
         self.row.is_explicit
     }

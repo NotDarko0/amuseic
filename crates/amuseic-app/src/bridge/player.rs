@@ -605,13 +605,8 @@ fn push_snapshot_to_qt(
                     });
                 }
                 let local_fav = shared_library_store()
-                    .songs_all()
-                    .and_then(|songs| {
-                        songs
-                            .iter()
-                            .find(|song| song.has_id(&tid))
-                            .map(|song| song.is_favorited())
-                    })
+                    .song(&tid)
+                    .map(|song| song.is_favorited)
                     .or_else(|| {
                         shared_library_store().music_videos_page().and_then(|mv| {
                             mv.tracks
@@ -802,10 +797,8 @@ async fn resolve_tracks_from_payload_json(
                     return Ok((page.tracks, Some(id), context_title.or(Some(page.title))));
                 }
                 "library-songs" => {
-                    if let Some(songs) = shared_library_store().songs_all()
-                        && let Some(found) = songs.iter().find(|song| song.has_id(&id))
-                    {
-                        return Ok((vec![found.to_track()], Some(id), context_title));
+                    if let Some(found) = shared_library_store().song(&id) {
+                        return Ok((vec![found], Some(id), context_title));
                     }
                     return Err(format!("Library song '{id}' not found in local DAAP cache"));
                 }

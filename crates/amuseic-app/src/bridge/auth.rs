@@ -4188,9 +4188,8 @@ async fn resolve_numeric_adam_ids(
             continue;
         }
         let lib_store = super::state::shared_library_store();
-        if let Some(songs) = lib_store.songs_all()
-            && let Some(found) = songs.iter().find(|song| song.id() == trimmed)
-            && let Ok(n) = found.catalog_id().trim().parse::<i64>()
+        if let Some(found) = lib_store.song(trimmed)
+            && let Ok(n) = found.catalog_id.trim().parse::<i64>()
             && n > 0
         {
             out.push(n);
