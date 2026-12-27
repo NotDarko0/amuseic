@@ -553,10 +553,8 @@ fn transcode_to_m4a(input: &Path) -> Result<Vec<u8>, SongFileError> {
 
     static SEQ: AtomicU64 = AtomicU64::new(1);
     let id = SEQ.fetch_add(1, Ordering::Relaxed);
-    let out_path = std::env::temp_dir().join(format!(
-        "amuseic-upload-{}-{id}.m4a",
-        std::process::id()
-    ));
+    let out_path =
+        std::env::temp_dir().join(format!("amuseic-upload-{}-{id}.m4a", std::process::id()));
     let _guard = TempFileGuard(out_path.clone());
     let target_sr = target_aac_sample_rate(probe_source_sample_rate(input));
 
@@ -568,13 +566,12 @@ fn transcode_to_m4a(input: &Path) -> Result<Vec<u8>, SongFileError> {
             return Ok(bytes);
         }
         // Fallback: decode losslessly to 32-bit float WAV via Symphonia, then encode with CoreAudio.
-        let wav_path = std::env::temp_dir().join(format!(
-            "amuseic-upload-{}-{id}.wav",
-            std::process::id()
-        ));
+        let wav_path =
+            std::env::temp_dir().join(format!("amuseic-upload-{}-{id}.wav", std::process::id()));
         let _wav_guard = TempFileGuard(wav_path.clone());
         if let Some(sr) = decode_to_f32_wav(input, &wav_path)
-            && let Some(bytes) = run_afconvert(&wav_path, &out_path, target_aac_sample_rate(Some(sr)))
+            && let Some(bytes) =
+                run_afconvert(&wav_path, &out_path, target_aac_sample_rate(Some(sr)))
         {
             return Ok(bytes);
         }
@@ -819,7 +816,8 @@ mod tests {
 
     #[test]
     fn auto_converts_wav_to_m4a_when_transcoder_available() {
-        let has_transcoder = cfg!(target_os = "macos") || crate::cast::tv_ffmpeg::find_ffmpeg().is_some();
+        let has_transcoder =
+            cfg!(target_os = "macos") || crate::cast::tv_ffmpeg::find_ffmpeg().is_some();
         if !has_transcoder {
             return;
         }
@@ -840,10 +838,8 @@ mod tests {
         wav.extend_from_slice(&data_len.to_le_bytes());
         wav.resize(44 + data_len as usize, 0);
 
-        let wav_path = std::env::temp_dir().join(format!(
-            "amuseic-test-upload-{}.wav",
-            std::process::id()
-        ));
+        let wav_path =
+            std::env::temp_dir().join(format!("amuseic-test-upload-{}.wav", std::process::id()));
         let _guard = TempFileGuard(wav_path.clone());
         std::fs::write(&wav_path, wav).unwrap();
 
