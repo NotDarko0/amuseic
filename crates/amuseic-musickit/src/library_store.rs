@@ -2,6 +2,7 @@ use crate::library_db::{ContainerItemInput, LibraryDb, SongFilter, StoredPin};
 use amuseic_core::artwork::{is_custom_artwork, signed_artwork_expiry_unix};
 use amuseic_core::library_search::{LibraryQuery, SEARCH_RESULT_LIMIT};
 use amuseic_core::models::{LockupItem, PageData, PlaylistCollaborator, ShelfSection, TrackItem};
+use amuseic_core::router::Route;
 use amuseic_core::song_list::{Song, SongList, SongListBuilder};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::borrow::Cow;
@@ -3809,10 +3810,9 @@ impl LibraryStore {
         let songs = self.read_songs()?;
         let mut by_composer: HashMap<String, (usize, String)> = HashMap::new();
         for t in songs.iter() {
-            let name = t.composer_name().trim();
-            if name.is_empty() {
+            let Some(name) = song_composer(t) else {
                 continue;
-            }
+            };
             let entry = by_composer
                 .entry(name.to_owned())
                 .or_insert_with(|| (0, String::new()));
@@ -3824,8 +3824,7 @@ impl LibraryStore {
         let mut items: Vec<LockupItem> = by_composer
             .into_iter()
             .map(|(name, (count, artwork_url))| {
-                let encoded: String =
-                    url::form_urlencoded::byte_serialize(name.as_bytes()).collect();
+                let route_path = Route::LibraryComposer { name: name.clone() }.canonical_path();
                 LockupItem {
                     id: format!("composer:{name}"),
                     kind: "library-composers".into(),
@@ -3836,7 +3835,7 @@ impl LibraryStore {
                         format!("{count} songs")
                     },
                     artwork_url,
-                    route_path: format!("/search?term={encoded}"),
+                    route_path,
                     ..Default::default()
                 }
             })
@@ -3864,12 +3863,7 @@ impl LibraryStore {
         let songs = self.read_songs()?;
         let mut by_genre: HashMap<String, (usize, String)> = HashMap::new();
         for t in songs.iter() {
-            let Some(genre) = t
-                .genre_names()
-                .next()
-                .map(str::trim)
-                .filter(|g| !g.is_empty())
-            else {
+            let Some(genre) = song_genre(t) else {
                 continue;
             };
             let entry = by_genre
@@ -3883,8 +3877,7 @@ impl LibraryStore {
         let mut items: Vec<LockupItem> = by_genre
             .into_iter()
             .map(|(name, (count, artwork_url))| {
-                let encoded: String =
-                    url::form_urlencoded::byte_serialize(name.as_bytes()).collect();
+                let route_path = Route::LibraryGenre { name: name.clone() }.canonical_path();
                 LockupItem {
                     id: format!("genre:{name}"),
                     kind: "library-genres".into(),
@@ -3895,7 +3888,7 @@ impl LibraryStore {
                         format!("{count} songs")
                     },
                     artwork_url,
-                    route_path: format!("/search?term={encoded}"),
+                    route_path,
                     ..Default::default()
                 }
             })
@@ -3917,6 +3910,30 @@ impl LibraryStore {
             shelves,
             ..Default::default()
         })
+    }
+
+    /// The library songs that `composers_page` counts under the composer `name`.
+    pub fn composer_page(&self, name: &str) -> PageData {
+        self.songs_named_page(name, song_composer)
+    }
+
+    /// The library songs that `genres_page` counts under the genre `name`.
+    pub fn genre_page(&self, name: &str) -> PageData {
+        self.songs_named_page(name, song_genre)
+    }
+
+    fn songs_named_page(
+        &self,
+        name: &str,
+        name_of: for<'a> fn(Song<'a>) -> Option<&'a str>,
+    ) -> PageData {
+        let songs = self.read_songs().unwrap_or_default();
+        let named = songs.iter().filter(|song| name_of(*song) == Some(name));
+        PageData {
+            title: name.to_owned(),
+            tracks: self.without_hidden_songs(named.map(|song| song.to_track()).collect()),
+            ..Default::default()
+        }
     }
 
     pub fn compilations_page(&self) -> Option<PageData> {
@@ -4691,6 +4708,16 @@ fn remove_lockups(items: &mut Vec<LockupItem>, matches: &dyn Fn(&LockupItem) -> 
         removed |= remove_lockups(&mut item.children, matches);
     }
     removed
+}
+
+fn song_composer(song: Song<'_>) -> Option<&str> {
+    let composer = song.composer_name().trim();
+    (!composer.is_empty()).then_some(composer)
+}
+
+fn song_genre(song: Song<'_>) -> Option<&str> {
+    let genre = song.genre_names().next()?.trim();
+    (!genre.is_empty()).then_some(genre)
 }
 
 fn song_album_key<'a>(song: Song<'a>) -> Cow<'a, str> {
@@ -6298,6 +6325,67 @@ mod tests {
         let next = store.songs_containing("tune", 1).unwrap();
         assert_eq!(next.len(), 1);
         assert_ne!(next[0].id, first[0].id);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn genre_opens_the_library_songs_counted_under_it() {
+        let base = temp_base("genre-songs");
+        let store = LibraryStore::new(Some(base.clone()));
+        let song = |id: &str, genres: &[&str]| TrackItem {
+            in_library: true,
+            genre_names: genres.iter().map(|&g| g.into()).collect(),
+            ..daap_track(id, "Tune")
+        };
+        let songs = vec![
+            (1, song("i.1", &["Hip-Hop/Rap", "Music"])),
+            (2, song("i.2", &["Jazz", "Hip-Hop/Rap"])),
+            (3, song("i.3", &["Hip-Hop/Rap"])),
+        ];
+        let (_, id_map) = store.apply_daap_songs_sync(songs, &[], true);
+        store.record_daap_commit(1, Some(id_map), None, "en-GB", 1, true);
+
+        let genres = store.genres_page().unwrap();
+        let tile = &genres.shelves[0].items[0];
+        assert_eq!(tile.subtitle, "2 songs");
+        assert_eq!(tile.route_path, "/library/genres?name=Hip-Hop%2FRap");
+
+        let page = store.genre_page("Hip-Hop/Rap");
+        assert_eq!(page.title, "Hip-Hop/Rap");
+        let mut ids: Vec<&str> = page.tracks.iter().map(|t| t.id.as_str()).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, ["i.1", "i.3"]);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn composer_opens_the_library_songs_counted_under_them() {
+        let base = temp_base("composer-songs");
+        let store = LibraryStore::new(Some(base.clone()));
+        let song = |id: &str, composer: &str| TrackItem {
+            in_library: true,
+            composer_name: composer.into(),
+            ..daap_track(id, "Tune")
+        };
+        let songs = vec![
+            (1, song("i.1", "Lennon/McCartney")),
+            (2, song("i.2", "")),
+            (3, song("i.3", "Satie")),
+        ];
+        let (_, id_map) = store.apply_daap_songs_sync(songs, &[], true);
+        store.record_daap_commit(1, Some(id_map), None, "en-GB", 1, true);
+
+        let composers = store.composers_page().unwrap();
+        let tile = &composers.shelves[0].items[0];
+        assert_eq!(
+            tile.route_path,
+            "/library/composers?name=Lennon%2FMcCartney"
+        );
+
+        let page = store.composer_page("Lennon/McCartney");
+        assert_eq!(page.title, "Lennon/McCartney");
+        let ids: Vec<&str> = page.tracks.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, ["i.1"]);
         let _ = std::fs::remove_dir_all(base);
     }
 

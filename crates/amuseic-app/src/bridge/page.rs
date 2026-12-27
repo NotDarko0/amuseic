@@ -1381,6 +1381,13 @@ impl qobject::PageModel {
                         }))
                     }
                 }
+                Route::LibraryComposer { name } => {
+                    if is_mock || !has_user {
+                        Ok(unauthenticated_library_page(&name))
+                    } else {
+                        Ok(shared_library_store().composer_page(&name))
+                    }
+                }
                 Route::LibraryGenres => {
                     let title = i18n.t("Amuseic.Library.Genres", &[]);
                     if is_mock || !has_user {
@@ -1392,6 +1399,13 @@ impl qobject::PageModel {
                                 ..Default::default()
                             }
                         }))
+                    }
+                }
+                Route::LibraryGenre { name } => {
+                    if is_mock || !has_user {
+                        Ok(unauthenticated_library_page(&name))
+                    } else {
+                        Ok(shared_library_store().genre_page(&name))
                     }
                 }
                 Route::LibraryCompilations => {

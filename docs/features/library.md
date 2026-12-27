@@ -11,7 +11,8 @@ After sign-in, the sidebar exposes library destinations for:
 - Downloaded
 - Playlists and pinned items, when present
 
-Select an item to view its details. Track and collection context menus can
+Select an item to view its details. A composer or
+genre opens the list of your library songs under it. Track and collection context menus can
 offer actions such as play, favorite, download for offline playback, remove from
 library or add to a playlist. Sort preferences in library views are persisted
 automatically across sessions. Available actions depend on the item type and
