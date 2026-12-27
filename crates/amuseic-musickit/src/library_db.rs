@@ -934,6 +934,7 @@ impl LibraryDb {
     /// Whether the library has the song, the music video or every song of the album with this catalog ID.
     pub fn has_catalog_item(&self, catalog_id: i64) -> rusqlite::Result<bool> {
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        // CROSS JOIN makes SQLite start from the album. It otherwise scans every song.
         conn.query_row(
             "SELECT EXISTS (SELECT 1 FROM item_store WHERE subscription_store_item_id = ?1)
                  OR (SELECT COALESCE(MIN(total > 0 AND songs >= total) AND COUNT(*) >= MAX(discs), 0)
@@ -941,7 +942,7 @@ impl LibraryDb {
                                   MAX(tags_json ->> 'track_count') AS total,
                                   MAX(tags_json ->> 'disc_count') AS discs
                            FROM album a
-                           JOIN item i ON i.album_pid = a.album_pid
+                           CROSS JOIN item i ON i.album_pid = a.album_pid
                            JOIN item_store s ON s.item_pid = i.item_pid
                            JOIN amuseic_song_tags t ON t.daap_id = s.sync_id
                            WHERE a.store_id = ?1
