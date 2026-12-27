@@ -3589,7 +3589,7 @@ ApplicationWindow {
             Text {
                 id: libraryToastLabel
                 anchors.centerIn: parent
-                width: Math.min(implicitWidth, root.width - 64)
+                width: Math.min(implicitWidth, (root.isMobileLayout ? root.width : playerBar.width) - 64)
                 elide: Text.ElideLeft
                 textFormat: Text.PlainText
                 text: libraryToast.message
