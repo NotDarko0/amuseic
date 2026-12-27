@@ -3423,7 +3423,7 @@ ApplicationWindow {
                 downloadedIds: root.parsedOfflineStats.downloaded_ids || []
                 downloadingIds: root.parsedOfflineStats.downloading_ids || []
                 itemRatings: root.itemRatings
-                songLibraryState: root.songLibraryState
+                libraryState: root.libraryState
                 onRatingLookupRequested: (kind, id) => authBridge.load_item_rating(kind, id)
                 onVisibleChanged: {
                     root.syncMacMenuState()
@@ -3528,7 +3528,7 @@ ApplicationWindow {
                 downloadedIds: root.parsedOfflineStats.downloaded_ids || []
                 downloadingIds: root.parsedOfflineStats.downloading_ids || []
                 itemRatings: root.itemRatings
-                songLibraryState: root.songLibraryState
+                libraryState: root.libraryState
                 onRatingLookupRequested: (kind, id) => authBridge.load_item_rating(kind, id)
                 onActionTriggered: (actionId, item, extra) => handleContextAction(actionId, item, extra)
             }
@@ -4955,8 +4955,8 @@ ApplicationWindow {
         }
     }
 
-    function songLibraryState(id) {
-        return JSON.parse(authBridge.song_library_state_json(id))
+    function libraryState(id) {
+        return JSON.parse(authBridge.library_state_json(id))
     }
 
     function rememberItemRating(id, rating) {
