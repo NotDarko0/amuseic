@@ -293,7 +293,7 @@ Item {
         if ((kind === "library-playlists" || kind === "library-albums") && (it.catalog_id || "").length > 0) {
             list.push({ id: "show_in_apple_music", label: Strings.t("Amuseic.Detail.ShowInAppleMusic"), icon: "qrc:/icons/actions/external-arrow.svg" })
         }
-        if (root.canEditSongInfo && (kind === "library-albums" || (inLib && (kind === "songs" || kind === "library-songs")))) {
+        if (root.canEditSongInfo && (kind === "library-albums" || LibraryItem.canEditInfo(it))) {
             list.push({ id: "edit_song_info", label: Strings.t("Amuseic.EditInfo.Header"), icon: "qrc:/icons/actions/edit.svg" })
         }
         if (isTrack) {
@@ -349,10 +349,7 @@ Item {
                 icon: "qrc:/icons/actions/download.svg"
             })
         }
-        const allEditable = tracks.every(t => {
-            const k = ((t && t.kind) || "").toLowerCase()
-            return LibraryItem.isInLibrary(t) && (k === "songs" || k === "library-songs")
-        })
+        const allEditable = tracks.every(LibraryItem.canEditInfo)
         if (root.canEditSongInfo && allEditable) {
             list.push({ id: "edit_song_info", label: Strings.t("Amuseic.EditInfo.Header"), icon: "qrc:/icons/actions/edit.svg" })
         }
