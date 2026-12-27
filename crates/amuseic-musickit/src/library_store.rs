@@ -2972,17 +2972,24 @@ impl LibraryStore {
     /// True when the synced library holds no such album or artist, in its songs or saved pages.
     pub fn lacks_page(&self, kind: LibraryDetailKind, id: &str, lang: &str) -> bool {
         self.has_collection("songs")
-            && self.local_page(kind, id).is_none()
+            && !self.has_songs_of(kind, id)
             && self.get_detail(kind, id, lang).is_none()
     }
 
-    /// The album or artist page built from the library's songs.
-    pub fn local_page(&self, kind: LibraryDetailKind, id: &str) -> Option<PageData> {
-        match kind {
-            LibraryDetailKind::Album => self.local_album_detail(id),
-            LibraryDetailKind::Artist => self.local_artist_detail(id),
-            LibraryDetailKind::Playlist | LibraryDetailKind::PlaylistFolder => None,
-        }
+    fn has_songs_of(&self, kind: LibraryDetailKind, id: &str) -> bool {
+        let (songs, moved) = match kind {
+            LibraryDetailKind::Album => (
+                self.songs_of_album(id),
+                self.edited_page_now(id, song_album_key),
+            ),
+            LibraryDetailKind::Artist => (
+                self.songs_of_artist(id),
+                self.edited_page_now(id, song_artist_key),
+            ),
+            LibraryDetailKind::Playlist | LibraryDetailKind::PlaylistFolder => return false,
+        };
+        !self.without_hidden_songs(songs).is_empty()
+            || moved.is_some_and(|moved| self.has_songs_of(kind, &moved))
     }
 
     pub fn local_artist_detail(&self, id: &str) -> Option<PageData> {
