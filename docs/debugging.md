@@ -81,7 +81,8 @@ they return `409`. Requests that carry an `Origin` header are refused with
 
 Clicks on menus are unreliable, and `/key` does not trigger shortcuts such as
 `Escape`. Use `eval` for those: it reaches every `id`, function and bridge in
-`Main.qml`. To open Edit Info for a song, take its ID from `find`:
+`Main.qml`. The code runs on the GUI thread, so an endless loop freezes the app and
+you have to kill it. To open Edit Info for a song, take its ID from `find`:
 
 ```sh
 scripts/amuseic-debug eval 'handleContextAction("edit_song_info", { id: "i.abc123" })'
