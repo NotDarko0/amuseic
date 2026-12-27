@@ -18,26 +18,33 @@ A native Apple Music desktop client built with Rust and Qt 6, with synchronized 
 ## Features
 
 **Sing Mode & Lyrics**
-- Vocal reduction with selectable **HTDemucs** (Studio) and **UVR-MDX-NET** (Fast) models, using an ONNX compute backend (CPU/GPU) or Apple Neural Engine (CoreML) on macOS. Models are downloaded and cached on first setup.
-- Word-by-word synchronized lyrics with selectable **YouLyPlus** (Android style) and **yourLyrics** (Apple/iOS style) renderers and dynamic artwork background.
-- Optional external lyrics providers with local caching, plus offline romanization and external translation/romanization via Google Translate, Gemini AI, OpenRouter, or DeepL.
+- Real-time vocal reduction (**Sing Mode**) with selectable studio (**HTDemucs**) and fast (**UVR-MDX-NET**) models on macOS, Windows, and Linux.
+- Word-by-word synced lyrics with two visual styles (**YouLyPlus** and **yourLyrics**) and dynamic artwork backgrounds.
+- Offline pronunciation guides (romanization), lyrics translation via Google Translate, Gemini AI, OpenRouter, or DeepL, and optional external lyrics sources.
 
-**Browse and manage**
-- Home, New and Radio pages, charts, **Concerts**, and item details (including multi-disc separators and clickable related artists).
-- Catalog and library search, with suggestions and recent searches.
-- Library songs, albums, artists, music videos, Made for You, and **Downloaded** tracks for offline playback.
-- Playlists (create, folders, collaborative playlists, edit metadata/artwork, reorder, and drag-and-drop tracks onto sidebar playlists), pins, favorites, Suggest Less, radio stations, sharing links and social profiles.
+**Library, Uploads & Editing**
+- Full library browsing (Songs, Albums, Artists, Music Videos, Made for You, and **Downloaded** tracks for offline playback) with fast synced search across both your library and the Apple Music catalog.
+- **Upload your own songs** to iCloud Music Library by dropping files onto Songs or Recently Added (or choosing **Upload Songs…**). MP3 and AAC files upload directly, while lossless and other formats (FLAC, ALAC, WAV, AIFF, OGG, Opus) are automatically converted to high-quality AAC while keeping your tags and cover art.
+- **Edit Song Info** directly in your cloud library—change titles, artists, albums, cover art, and other tags for single tracks, multi-selections, or whole albums (plus a `tags` command for batch terminal edits)—and **Export Library** to an Apple Music-compatible XML file.
+- **Playlists & Collaboration**: create and organize playlist folders, upload custom playlist cover art, reorder songs, add from suggested tracks, drag songs onto sidebar playlists, and host or join **collaborative playlists** with invite links, member approval, and emoji reactions on songs.
+- **Music Pins**: pin favorite songs, albums, playlists, or artists to your library, move pins to the top, and choose whether clicking a pin plays or shuffles.
+
+**Discovery & Social**
+- Home, New, Radio, Charts, and **Concerts**—filter upcoming shows by location, date, or genre, check ticket links, and add concerts straight to your calendar.
+- Full **Apple Music Social Profiles**: edit your name, handle, avatar, privacy, and shared playlists; search for friends, manage follow requests, see what friends are listening to, and manage artist/friend notifications.
+- Playback updates your Apple Music listening history so **Replay**, Recently Played, and recommendations stay in sync.
+- Favorites, Suggest Less, personal radio stations, and shareable links.
 
 **Playback & Casting**
-- Standard transport controls, Up Next queue management, autoplay and history.
-- Native **Lossless** and **Hi-Res Lossless** playback via Apple Account sign-in (with built-in device authorization management in Settings → General), **Dolby Atmos** and **Dolby Passthrough (AC-3 / E-AC-3)**, plus ten-band equalizer, Sound Check, gapless playback and crossfade.
-- **Cast** to **Google Cast (Chromecast)**, **AirPlay**, and **DLNA / UPnP** speakers and TVs from the player bar.
-- Mini-player, fullscreen player, video player, encrypted song caching, and desktop media controls.
+- Native **Lossless** and **Hi-Res Lossless** playback via Apple Account sign-in (with built-in device management in Settings → General), plus **Dolby Atmos** and surround-sound passthrough to compatible receivers.
+- 10-band equalizer, Sound Check (consistent volume between tracks), gapless playback, crossfade, Up Next queue management, and autoplay.
+- **Cast** to **AirPlay**, **Google Cast (Chromecast)**, and **DLNA / UPnP** speakers and TVs (with optional TV lyrics/visuals), plus **Continue on iPhone** to hand off your current song, playback position, and queue straight to Apple Music on iPhone via Shortcuts.
+- Mini-player, fullscreen player, music video player with subtitles, encrypted song caching, and desktop media controls.
 
 **Customization & Integrations**
-- **Discord Rich Presence** with customizable status formatting and **Last.fm** scrobbling, plus optional **Apple Music Android Wrapper** integration in Settings → Integrations.
-- Light, dark or automatic appearance, accent colors, persistent UI scaling (75%–150%), custom CSS themes, ambient artwork tint, animated artwork caching, and contrast and motion settings.
-- 40 bundled interface locales, plus Apple Music storefront and language selection.
+- **Discord Rich Presence** with customizable status formatting, **Last.fm** and **ListenBrainz** scrobbling, and optional **Apple Music Android Wrapper** support in Settings → Integrations.
+- Light, dark, or automatic appearance, accent colors, UI scaling (75%–150%), custom CSS themes, ambient artwork tint, animated artwork, and accessibility options for contrast and reduced motion.
+- 40 interface languages, plus Apple Music storefront and language switching.
 
 See the [feature guides](docs/index.md) for details.
 
