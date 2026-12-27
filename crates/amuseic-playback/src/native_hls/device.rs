@@ -21,6 +21,12 @@ fn apple_music_fade_in_gain(u: f32) -> f32 {
     (1.0 + u).log2()
 }
 
+/// Maps a `[0.0, 1.0]` volume slider position to an amplitude gain on a cubic taper.
+#[inline]
+fn slider_to_volume_gain(slider: f32) -> f32 {
+    slider.clamp(0.0, 1.0).powi(3)
+}
+
 #[inline(always)]
 fn write_out_frame(out: &mut [f32], base: usize, channels: usize, l: f32, r: f32) {
     if channels == 1 {
@@ -177,24 +183,6 @@ fn build_output_stream_with_config(
         shared.rings[0].stream_start_flush_epoch(),
         shared.rings[1].stream_start_flush_epoch(),
     ];
-    /// Maps a linear `[0.0, 1.0]` UI slider position to a logarithmic (dB) amplitude gain.
-    #[inline]
-    fn slider_to_log_gain(slider: f32, db_range: f32) -> f32 {
-        let v = slider.clamp(0.0, 1.0);
-        if v <= 0.0 {
-            0.0
-        } else if v >= 1.0 {
-            1.0
-        } else {
-            10.0f32.powf((v - 1.0) * (db_range / 20.0))
-        }
-    }
-
-    #[inline]
-    fn slider_to_volume_gain(slider: f32) -> f32 {
-        slider_to_log_gain(slider, 60.0)
-    }
-
     #[inline]
     fn slider_to_vocal_gain(slider: f32) -> f32 {
         slider.clamp(0.0, 1.0)
@@ -1558,5 +1546,12 @@ mod tests {
         assert!((apple_music_fade_in_gain(1.0) - 1.0).abs() < 1e-6);
         let mid_in = apple_music_fade_in_gain(0.5);
         assert!(mid_in > 0.58 && mid_in < 0.59);
+    }
+
+    #[test]
+    fn volume_slider_spreads_loudness_across_its_travel() {
+        assert_eq!(slider_to_volume_gain(0.0), 0.0);
+        assert_eq!(slider_to_volume_gain(0.5), 0.125);
+        assert_eq!(slider_to_volume_gain(1.0), 1.0);
     }
 }
