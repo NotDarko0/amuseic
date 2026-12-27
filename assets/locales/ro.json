@@ -3197,7 +3197,7 @@
   },
   "Amuseic.SongUpload.Drop": {
     "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
-    "value": "Plasați piese MP3 sau AAC pentru a le încărca"
+    "value": "Plasați piese pentru a le încărca"
   },
   "Amuseic.SongUpload.Failed": {
     "description": "Reason shown after a file name when Apple Music did not take the song.",
@@ -3217,6 +3217,6 @@
   },
   "Amuseic.SongUpload.Unsupported": {
     "description": "Reason shown after a file name when its format can't be uploaded.",
-    "value": "Se pot încărca doar fișiere MP3 și AAC (M4A)."
+    "value": "Acest format audio nu este acceptat sau nu a putut fi convertit."
   }
 }

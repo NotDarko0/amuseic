@@ -3197,7 +3197,7 @@
   },
   "Amuseic.SongUpload.Drop": {
     "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
-    "value": "Ispustite MP3 ili AAC pjesme za prijenos"
+    "value": "Ispustite pjesme za prijenos"
   },
   "Amuseic.SongUpload.Failed": {
     "description": "Reason shown after a file name when Apple Music did not take the song.",
@@ -3217,6 +3217,6 @@
   },
   "Amuseic.SongUpload.Unsupported": {
     "description": "Reason shown after a file name when its format can't be uploaded.",
-    "value": "Mogu se prenijeti samo MP3 i AAC (M4A) datoteke."
+    "value": "Ovaj audioformat nije podržan ili se nije mogao pretvoriti."
   }
 }

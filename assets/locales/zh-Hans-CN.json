@@ -3197,7 +3197,7 @@
   },
   "Amuseic.SongUpload.Drop": {
     "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
-    "value": "拖放 MP3 或 AAC 歌曲以上传"
+    "value": "拖放歌曲以上传"
   },
   "Amuseic.SongUpload.Failed": {
     "description": "Reason shown after a file name when Apple Music did not take the song.",
@@ -3217,6 +3217,6 @@
   },
   "Amuseic.SongUpload.Unsupported": {
     "description": "Reason shown after a file name when its format can't be uploaded.",
-    "value": "只能上传 MP3 和 AAC (M4A) 文件。"
+    "value": "不支持此音频格式，或无法转换该文件。"
   }
 }

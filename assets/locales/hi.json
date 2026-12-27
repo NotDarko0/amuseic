@@ -3197,7 +3197,7 @@
   },
   "Amuseic.SongUpload.Drop": {
     "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
-    "value": "अपलोड करने के लिए MP3 या AAC गाने यहाँ छोड़ें"
+    "value": "अपलोड करने के लिए गाने यहाँ छोड़ें"
   },
   "Amuseic.SongUpload.Failed": {
     "description": "Reason shown after a file name when Apple Music did not take the song.",
@@ -3217,6 +3217,6 @@
   },
   "Amuseic.SongUpload.Unsupported": {
     "description": "Reason shown after a file name when its format can't be uploaded.",
-    "value": "केवल MP3 और AAC (M4A) फ़ाइलें अपलोड की जा सकती हैं।"
+    "value": "यह ऑडियो फ़ॉर्मैट समर्थित नहीं है या इसे बदला नहीं जा सका।"
   }
 }

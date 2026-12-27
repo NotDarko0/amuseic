@@ -3197,7 +3197,7 @@
   },
   "Amuseic.SongUpload.Drop": {
     "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
-    "value": "יש לשחרר כאן שירי MP3 או AAC כדי להעלות אותם"
+    "value": "יש לשחרר כאן שירים כדי להעלות אותם"
   },
   "Amuseic.SongUpload.Failed": {
     "description": "Reason shown after a file name when Apple Music did not take the song.",
@@ -3217,6 +3217,6 @@
   },
   "Amuseic.SongUpload.Unsupported": {
     "description": "Reason shown after a file name when its format can't be uploaded.",
-    "value": "ניתן להעלות רק קובצי MP3 ו-AAC (M4A)."
+    "value": "פורמט השמע הזה אינו נתמך או שלא ניתן היה להמיר אותו."
   }
 }

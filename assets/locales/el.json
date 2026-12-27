@@ -3197,7 +3197,7 @@
   },
   "Amuseic.SongUpload.Drop": {
     "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
-    "value": "Αφήστε τραγούδια MP3 ή AAC για μεταφόρτωση"
+    "value": "Αφήστε τραγούδια για μεταφόρτωση"
   },
   "Amuseic.SongUpload.Failed": {
     "description": "Reason shown after a file name when Apple Music did not take the song.",
@@ -3217,6 +3217,6 @@
   },
   "Amuseic.SongUpload.Unsupported": {
     "description": "Reason shown after a file name when its format can't be uploaded.",
-    "value": "Μόνο αρχεία MP3 και AAC (M4A) μπορούν να μεταφορτωθούν."
+    "value": "Αυτή η μορφή ήχου δεν υποστηρίζεται ή δεν ήταν δυνατή η μετατροπή της."
   }
 }

@@ -3197,7 +3197,7 @@
   },
   "Amuseic.SongUpload.Drop": {
     "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
-    "value": "Yüklemek için MP3 veya AAC şarkılarını bırakın"
+    "value": "Yüklemek için şarkıları bırakın"
   },
   "Amuseic.SongUpload.Failed": {
     "description": "Reason shown after a file name when Apple Music did not take the song.",
@@ -3217,6 +3217,6 @@
   },
   "Amuseic.SongUpload.Unsupported": {
     "description": "Reason shown after a file name when its format can't be uploaded.",
-    "value": "Yalnızca MP3 ve AAC (M4A) dosyaları yüklenebilir."
+    "value": "Bu ses biçimi desteklenmiyor veya dönüştürülemedi."
   }
 }

@@ -3197,7 +3197,7 @@
   },
   "Amuseic.SongUpload.Drop": {
     "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
-    "value": "Húzzon ide MP3- vagy AAC-dalokat a feltöltéshez"
+    "value": "Húzzon ide dalokat a feltöltéshez"
   },
   "Amuseic.SongUpload.Failed": {
     "description": "Reason shown after a file name when Apple Music did not take the song.",
@@ -3217,6 +3217,6 @@
   },
   "Amuseic.SongUpload.Unsupported": {
     "description": "Reason shown after a file name when its format can't be uploaded.",
-    "value": "Csak MP3- és AAC-fájlok (M4A) tölthetők fel."
+    "value": "Ez a hangformátum nem támogatott, vagy nem sikerült átalakítani."
   }
 }

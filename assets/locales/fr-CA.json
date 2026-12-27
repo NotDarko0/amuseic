@@ -3197,7 +3197,7 @@
   },
   "Amuseic.SongUpload.Drop": {
     "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
-    "value": "Déposez des chansons MP3 ou AAC pour les téléverser"
+    "value": "Déposez des chansons pour les téléverser"
   },
   "Amuseic.SongUpload.Failed": {
     "description": "Reason shown after a file name when Apple Music did not take the song.",
@@ -3217,6 +3217,6 @@
   },
   "Amuseic.SongUpload.Unsupported": {
     "description": "Reason shown after a file name when its format can't be uploaded.",
-    "value": "Seuls les fichiers MP3 et AAC (M4A) peuvent être téléversés."
+    "value": "Ce format audio n’est pas pris en charge ou n’a pas pu être converti."
   }
 }

@@ -3197,7 +3197,7 @@
   },
   "Amuseic.SongUpload.Drop": {
     "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
-    "value": "Zet MP3- of AAC-nummers neer om ze te uploaden"
+    "value": "Zet nummers neer om ze te uploaden"
   },
   "Amuseic.SongUpload.Failed": {
     "description": "Reason shown after a file name when Apple Music did not take the song.",
@@ -3217,6 +3217,6 @@
   },
   "Amuseic.SongUpload.Unsupported": {
     "description": "Reason shown after a file name when its format can't be uploaded.",
-    "value": "Alleen MP3- en AAC-bestanden (M4A) kunnen worden geüpload."
+    "value": "Dit audioformaat wordt niet ondersteund of kon niet worden geconverteerd."
   }
 }

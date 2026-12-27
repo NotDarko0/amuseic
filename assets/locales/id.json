@@ -3197,7 +3197,7 @@
   },
   "Amuseic.SongUpload.Drop": {
     "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
-    "value": "Letakkan lagu MP3 atau AAC untuk mengunggahnya"
+    "value": "Letakkan lagu untuk mengunggahnya"
   },
   "Amuseic.SongUpload.Failed": {
     "description": "Reason shown after a file name when Apple Music did not take the song.",
@@ -3217,6 +3217,6 @@
   },
   "Amuseic.SongUpload.Unsupported": {
     "description": "Reason shown after a file name when its format can't be uploaded.",
-    "value": "Hanya file MP3 dan AAC (M4A) yang dapat diunggah."
+    "value": "Format audio ini tidak didukung atau tidak dapat dikonversi."
   }
 }

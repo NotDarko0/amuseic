@@ -3197,7 +3197,7 @@
   },
   "Amuseic.SongUpload.Drop": {
     "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
-    "value": "Slip MP3- eller AAC-sange for at overføre dem"
+    "value": "Slip sange for at overføre dem"
   },
   "Amuseic.SongUpload.Failed": {
     "description": "Reason shown after a file name when Apple Music did not take the song.",
@@ -3217,6 +3217,6 @@
   },
   "Amuseic.SongUpload.Unsupported": {
     "description": "Reason shown after a file name when its format can't be uploaded.",
-    "value": "Kun MP3- og AAC-filer (M4A) kan overføres."
+    "value": "Dette lydformat understøttes ikke eller kunne ikke konverteres."
   }
 }

@@ -26,16 +26,21 @@ Library** instead of **Delete from Library**.
 ## Uploading songs
 
 When you are signed in with an Apple Account, choose **Upload Songs…** on the Songs page, or
-drop files on the Songs or Recently Added page, to add your own MP3 and AAC (M4A) files to
-your iCloud Music Library. On macOS, **Upload Songs…** is also in the File menu. The title, artist, album, other tags and cover come from the file. A song without a title is
-named after its file.
+drop files on the Songs or Recently Added page, to add your own audio files to your iCloud
+Music Library. On macOS, **Upload Songs…** is also in the File menu. The title, artist, album,
+other tags and cover come from the file. A song without a title is named after its file.
 
 Songs upload one at a time. The button on the Songs page shows which one is uploading, and
 other pages show it in a short message. Keep AMuseic open until it finishes. Files that could
 not be uploaded are listed with the reason on the Songs and Recently Added pages.
 
-Other formats, including lossless ones (ALAC, WAV, FLAC), are refused, and so are songs over
-Apple's limit of 200 MB or 2 hours.
+MP3 and AAC (M4A) files upload directly without re-encoding. Other audio formats, including
+lossless ones (ALAC, FLAC, WAV, AIFF) and OGG/Opus, are automatically converted to high-quality
+AAC (M4A) before uploading while preserving tags and cover art. On macOS, conversion uses
+Apple's built-in CoreAudio encoder (`afconvert`) with Symphonia decoding when needed, so no
+extra install is required. On Windows and Linux, `ffmpeg` on `PATH` is required to convert
+formats other than MP3 and AAC. Video files and songs over Apple's limit of 200 MB or 2 hours
+are refused.
 
 ## Editing song info
 

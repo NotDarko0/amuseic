@@ -3197,7 +3197,7 @@
   },
   "Amuseic.SongUpload.Drop": {
     "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
-    "value": "Перетягніть пісні MP3 або AAC, щоб вивантажити їх"
+    "value": "Перетягніть пісні, щоб вивантажити їх"
   },
   "Amuseic.SongUpload.Failed": {
     "description": "Reason shown after a file name when Apple Music did not take the song.",
@@ -3217,6 +3217,6 @@
   },
   "Amuseic.SongUpload.Unsupported": {
     "description": "Reason shown after a file name when its format can't be uploaded.",
-    "value": "Можна вивантажувати лише файли MP3 та AAC (M4A)."
+    "value": "Цей аудіоформат не підтримується або його не вдалося конвертувати."
   }
 }

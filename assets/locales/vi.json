@@ -3197,7 +3197,7 @@
   },
   "Amuseic.SongUpload.Drop": {
     "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
-    "value": "Thả bài hát MP3 hoặc AAC để tải lên"
+    "value": "Thả bài hát để tải lên"
   },
   "Amuseic.SongUpload.Failed": {
     "description": "Reason shown after a file name when Apple Music did not take the song.",
@@ -3217,6 +3217,6 @@
   },
   "Amuseic.SongUpload.Unsupported": {
     "description": "Reason shown after a file name when its format can't be uploaded.",
-    "value": "Chỉ có thể tải lên tệp MP3 và AAC (M4A)."
+    "value": "Định dạng âm thanh này không được hỗ trợ hoặc không thể chuyển đổi."
   }
 }

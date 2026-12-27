@@ -3197,7 +3197,7 @@
   },
   "Amuseic.SongUpload.Drop": {
     "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
-    "value": "Solte músicas MP3 ou AAC para enviá-las"
+    "value": "Solte músicas para enviá-las"
   },
   "Amuseic.SongUpload.Failed": {
     "description": "Reason shown after a file name when Apple Music did not take the song.",
@@ -3217,6 +3217,6 @@
   },
   "Amuseic.SongUpload.Unsupported": {
     "description": "Reason shown after a file name when its format can't be uploaded.",
-    "value": "Só é possível enviar arquivos MP3 e AAC (M4A)."
+    "value": "Este formato de áudio não é compatível ou não pôde ser convertido."
   }
 }

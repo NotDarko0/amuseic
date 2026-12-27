@@ -3197,7 +3197,7 @@
   },
   "Amuseic.SongUpload.Drop": {
     "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
-    "value": "Deixa anar cançons MP3 o AAC per pujar-les"
+    "value": "Deixa anar cançons per pujar-les"
   },
   "Amuseic.SongUpload.Failed": {
     "description": "Reason shown after a file name when Apple Music did not take the song.",
@@ -3217,6 +3217,6 @@
   },
   "Amuseic.SongUpload.Unsupported": {
     "description": "Reason shown after a file name when its format can't be uploaded.",
-    "value": "Només es poden pujar fitxers MP3 i AAC (M4A)."
+    "value": "Aquest format d’àudio no és compatible o no s’ha pogut convertir."
   }
 }

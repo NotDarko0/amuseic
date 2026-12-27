@@ -3197,7 +3197,7 @@
   },
   "Amuseic.SongUpload.Drop": {
     "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
-    "value": "Lähetä MP3- tai AAC-kappaleita pudottamalla ne tähän"
+    "value": "Lähetä kappaleita pudottamalla ne tähän"
   },
   "Amuseic.SongUpload.Failed": {
     "description": "Reason shown after a file name when Apple Music did not take the song.",
@@ -3217,6 +3217,6 @@
   },
   "Amuseic.SongUpload.Unsupported": {
     "description": "Reason shown after a file name when its format can't be uploaded.",
-    "value": "Vain MP3- ja AAC-tiedostoja (M4A) voi lähettää."
+    "value": "Tätä äänimuotoa ei tueta tai sitä ei voitu muuntaa."
   }
 }

@@ -3535,7 +3535,7 @@ ApplicationWindow {
             sourceComponent: FileDialog {
                 title: Strings.t("Amuseic.SongUpload.Button")
                 fileMode: FileDialog.OpenFiles
-                nameFilters: ["MP3, AAC (*.mp3 *.m4a)"]
+                nameFilters: ["Audio files (*.mp3 *.m4a *.flac *.wav *.aiff *.aif *.ogg *.opus *.wma *.aac *.alac *.caf)", "All files (*)"]
                 onAccepted: {
                     root.uploadSongs(selectedFiles)
                     uploadSongsDialog.active = false

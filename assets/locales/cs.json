@@ -3197,7 +3197,7 @@
   },
   "Amuseic.SongUpload.Drop": {
     "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
-    "value": "Přetáhněte sem skladby MP3 nebo AAC, které chcete nahrát"
+    "value": "Přetáhněte sem skladby, které chcete nahrát"
   },
   "Amuseic.SongUpload.Failed": {
     "description": "Reason shown after a file name when Apple Music did not take the song.",
@@ -3217,6 +3217,6 @@
   },
   "Amuseic.SongUpload.Unsupported": {
     "description": "Reason shown after a file name when its format can't be uploaded.",
-    "value": "Nahrát lze jen soubory MP3 a AAC (M4A)."
+    "value": "Tento zvukový formát není podporován nebo se jej nepodařilo převést."
   }
 }
