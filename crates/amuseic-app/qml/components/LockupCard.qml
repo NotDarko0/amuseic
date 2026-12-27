@@ -9,6 +9,8 @@ Item {
     property bool hasAmbientBg: false
     property bool isDarkAmbient: false
     property bool lazyArtwork: true
+    // Off while a reusing view pools the card, so it never shows the previous item's cover.
+    property bool showArtwork: true
     // @style-prop LockupCard color
     readonly property color fgPrimary: hasAmbientBg ? (isDarkAmbient ? "#ebffffff" : "#e0000000") : Theme.systemPrimary
     // @style-prop "LockupCard > .subtitle" color
@@ -111,7 +113,7 @@ Item {
             ArtworkImage {
                 id: cardArt
                 anchors.fill: parent
-                sourceUrl: root.isFolder ? "" : (root.itemData.artwork_url || root.itemData.hero_artwork_url || "")
+                sourceUrl: root.isFolder || !root.showArtwork ? "" : (root.itemData.artwork_url || root.itemData.hero_artwork_url || "")
                 bgColor: root.itemData.bg_color || ""
                 circular: root.isArtist
                 artistPictures: root.itemKind === "artists" || root.itemKind === "library-artists"

@@ -151,19 +151,24 @@ ColumnLayout {
             rightMargin: root.gutter + (Theme.sidebarBlurBleed ? Theme.dockedRightInset : 0)
             clip: true
             reuseItems: true
-            cacheBuffer: 280
+            cacheBuffer: Math.max(600, Math.round(width * 0.75))
             model: root.items
 
             delegate: Item {
                 required property var modelData
+                property bool pooled: false
                 width: root.computedCardW
                 height: lockupCard.height + 28
+                ListView.onPooled: pooled = true
+                ListView.onReused: pooled = false
 
                 LockupCard {
                     id: lockupCard
                     y: 12
                     itemData: parent.modelData
                     cardWidth: root.computedCardW
+                    lazyArtwork: false
+                    showArtwork: !parent.pooled
                     hasAmbientBg: root.hasAmbientBg
                     isDarkAmbient: root.isDarkAmbient
                     onActivated: (path) => root.itemActivated(path)
