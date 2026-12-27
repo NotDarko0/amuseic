@@ -42,24 +42,18 @@ pub fn read_song_file(path: &Path) -> Result<SongFile, SongFileError> {
         .ok_or_else(|| SongFileError::Unreadable("not a file".into()))?
         .to_string_lossy();
     let meta = std::fs::metadata(path).map_err(unreadable)?;
-    let raw = if meta.len() <= MAX_BYTES {
-        let bytes = std::fs::read(path).map_err(unreadable)?;
-        match parse(&file_name, bytes.clone()) {
-            Ok(song) => return Ok(song),
-            Err(SongFileError::Unsupported) => Some(bytes),
-            Err(err) => return Err(err),
+    if meta.len() <= MAX_BYTES {
+        match parse(&file_name, std::fs::read(path).map_err(unreadable)?) {
+            Err(SongFileError::Unsupported) => {}
+            result => return result,
         }
-    } else {
-        None
-    };
+    }
 
-    if let Some(ref bytes) = raw
-        && has_video_track(bytes)
-    {
+    if has_video(path) {
         return Err(SongFileError::Unsupported);
     }
 
-    let original_meta = raw.as_deref().and_then(extract_metadata_and_cover);
+    let original_meta = extract_metadata_and_cover(path);
     let converted = transcode_to_m4a(path)?;
     if converted.len() as u64 > MAX_BYTES {
         return Err(SongFileError::TooLarge);
@@ -84,20 +78,59 @@ pub fn read_song_file(path: &Path) -> Result<SongFile, SongFileError> {
     Ok(song)
 }
 
-fn has_video_track(bytes: &[u8]) -> bool {
-    let source = MediaSourceStream::new(Box::new(Cursor::new(bytes.to_vec())), Default::default());
-    let Ok(reader) = symphonia::default::get_probe().probe(
-        &Hint::new(),
-        source,
-        FormatOptions::default(),
-        MetadataOptions::default(),
-    ) else {
-        return false;
-    };
-    reader
-        .tracks()
-        .iter()
-        .any(|track| matches!(track.codec_params, Some(CodecParameters::Video(_))))
+/// Opens a song from disk. `None` when Symphonia cannot read its format.
+fn open_reader(path: &Path) -> Option<Box<dyn FormatReader>> {
+    let file = std::fs::File::open(path).ok()?;
+    let mut hint = Hint::new();
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        hint.with_extension(ext);
+    }
+    let source = MediaSourceStream::new(Box::new(file), Default::default());
+    symphonia::default::get_probe()
+        .probe(
+            &hint,
+            source,
+            FormatOptions::default(),
+            MetadataOptions::default(),
+        )
+        .ok()
+}
+
+fn is_video(track: &Track) -> bool {
+    matches!(track.codec_params, Some(CodecParameters::Video(_)))
+}
+
+/// Asks FFmpeg too, which reads containers that Symphonia does not.
+fn has_video(path: &Path) -> bool {
+    open_reader(path).is_some_and(|reader| reader.tracks().iter().any(is_video))
+        || crate::cast::tv_ffmpeg::find_ffmpeg()
+            .is_some_and(|ffmpeg| ffmpeg_finds_video(ffmpeg, path))
+}
+
+fn ffmpeg_command(ffmpeg: &Path) -> std::process::Command {
+    use std::process::{Command, Stdio};
+
+    let mut cmd = Command::new(ffmpeg);
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    cmd
+}
+
+fn ffmpeg_finds_video(ffmpeg: &Path, path: &Path) -> bool {
+    // `V` leaves out embedded covers, and FFmpeg fails when no stream matches.
+    ffmpeg_command(ffmpeg)
+        .args(["-v", "error", "-i"])
+        .arg(path)
+        .args(["-map", "0:V:0", "-c", "copy", "-frames:v", "1"])
+        .args(["-f", "null", "-"])
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
 #[derive(Default)]
@@ -117,16 +150,8 @@ struct ExtractedTags {
     compilation: bool,
 }
 
-fn extract_metadata_and_cover(bytes: &[u8]) -> Option<(ExtractedTags, Option<Vec<u8>>)> {
-    let source = MediaSourceStream::new(Box::new(Cursor::new(bytes.to_vec())), Default::default());
-    let mut reader = symphonia::default::get_probe()
-        .probe(
-            &Hint::new(),
-            source,
-            FormatOptions::default(),
-            MetadataOptions::default(),
-        )
-        .ok()?;
+fn extract_metadata_and_cover(path: &Path) -> Option<(ExtractedTags, Option<Vec<u8>>)> {
+    let mut reader = open_reader(path)?;
     let mut metadata_log = reader.metadata();
     let metadata = metadata_log.skip_to_latest()?;
     let mut dummy = SongUpload {
@@ -234,20 +259,7 @@ fn target_aac_sample_rate(src_sr: Option<u32>) -> Option<u32> {
 }
 
 fn probe_source_sample_rate(path: &Path) -> Option<u32> {
-    let file = std::fs::File::open(path).ok()?;
-    let mut hint = Hint::new();
-    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-        hint.with_extension(ext);
-    }
-    let source = MediaSourceStream::new(Box::new(file), Default::default());
-    let reader = symphonia::default::get_probe()
-        .probe(
-            &hint,
-            source,
-            FormatOptions::default(),
-            MetadataOptions::default(),
-        )
-        .ok()?;
+    let reader = open_reader(path)?;
     let track = reader.default_track(TrackType::Audio)?;
     let params = track.codec_params.as_ref()?.audio()?;
     params.sample_rate.filter(|r| *r > 0)
@@ -257,27 +269,7 @@ fn probe_source_sample_rate(path: &Path) -> Option<u32> {
 fn decode_to_f32_wav(input: &Path, wav_out: &Path) -> Option<u32> {
     use std::io::{BufWriter, Seek, SeekFrom, Write};
 
-    let file = std::fs::File::open(input).ok()?;
-    let mut hint = Hint::new();
-    if let Some(ext) = input.extension().and_then(|e| e.to_str()) {
-        hint.with_extension(ext);
-    }
-    let source = MediaSourceStream::new(Box::new(file), Default::default());
-    let mut reader = symphonia::default::get_probe()
-        .probe(
-            &hint,
-            source,
-            FormatOptions::default(),
-            MetadataOptions::default(),
-        )
-        .ok()?;
-    if reader
-        .tracks()
-        .iter()
-        .any(|t| matches!(t.codec_params, Some(CodecParameters::Video(_))))
-    {
-        return None;
-    }
+    let mut reader = open_reader(input)?;
     let track = reader.default_track(TrackType::Audio)?;
     let track_id = track.id;
     let params = track.codec_params.as_ref()?.audio()?.clone();
@@ -458,21 +450,14 @@ enum FfmpegAacEncoder {
 }
 
 fn detect_best_aac_encoder(ffmpeg: &Path) -> FfmpegAacEncoder {
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
     use std::sync::OnceLock;
 
     static ENCODER: OnceLock<FfmpegAacEncoder> = OnceLock::new();
     *ENCODER.get_or_init(|| {
-        let mut cmd = Command::new(ffmpeg);
-        cmd.args(["-hide_banner", "-encoders"])
-            .stdin(Stdio::null())
-            .stderr(Stdio::null());
-        #[cfg(target_os = "windows")]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x08000000);
-        }
-        let out = cmd
+        let out = ffmpeg_command(ffmpeg)
+            .args(["-hide_banner", "-encoders"])
+            .stdout(Stdio::piped())
             .output()
             .ok()
             .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
@@ -495,8 +480,6 @@ fn run_ffmpeg_transcode(
     out_path: &Path,
     target_sr: Option<u32>,
 ) -> Option<Vec<u8>> {
-    use std::process::{Command, Stdio};
-
     let encoder = detect_best_aac_encoder(ffmpeg);
     let profiles: Vec<Vec<&str>> = match encoder {
         #[cfg(target_os = "macos")]
@@ -518,7 +501,7 @@ fn run_ffmpeg_transcode(
 
     for profile in &profiles {
         let _ = std::fs::remove_file(out_path);
-        let mut cmd = Command::new(ffmpeg);
+        let mut cmd = ffmpeg_command(ffmpeg);
         cmd.args(["-v", "error", "-y", "-i"])
             .arg(input)
             .args(["-map", "0:a:0", "-vn", "-sn", "-dn"]);
@@ -527,15 +510,7 @@ fn run_ffmpeg_transcode(
         }
         cmd.args(profile)
             .args(["-movflags", "+faststart"])
-            .arg(out_path)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        #[cfg(target_os = "windows")]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x08000000);
-        }
+            .arg(out_path);
         if let Ok(status) = cmd.status()
             && status.success()
             && let Ok(bytes) = std::fs::read(out_path)
@@ -599,7 +574,6 @@ fn parse(file_name: &str, audio: Vec<u8>) -> Result<SongFile, SongFileError> {
             MetadataOptions::default(),
         )
         .map_err(|_| SongFileError::Unsupported)?;
-    let is_video = |track: &Track| matches!(track.codec_params, Some(CodecParameters::Video(_)));
     if reader.tracks().iter().any(is_video) {
         return Err(SongFileError::Unsupported);
     }
@@ -745,6 +719,7 @@ fn front_cover(metadata: &MetadataRevision) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
 
     /// Silent 128 kbps, 44.1 kHz stereo MP3 frames after an ID3v2.3 tag.
     fn mp3(tags: &[(&[u8; 4], &str)], frames: usize) -> Vec<u8> {
@@ -847,5 +822,136 @@ mod tests {
         assert_eq!(song.format, SongUploadFormat::M4a);
         assert!(song.file_name.ends_with(".m4a"));
         assert!((400..=700).contains(&song.duration_ms));
+    }
+
+    fn temp_file(name: &str) -> TempFileGuard {
+        let name = format!("amuseic-test-{}-{name}", std::process::id());
+        TempFileGuard(std::env::temp_dir().join(name))
+    }
+
+    /// Runs FFmpeg to make a test file. False when FFmpeg is not installed.
+    fn ffmpeg(args: &[&str], output: &Path) -> bool {
+        let Some(ffmpeg) = crate::cast::tv_ffmpeg::find_ffmpeg() else {
+            return false;
+        };
+        let status = std::process::Command::new(ffmpeg)
+            .args(["-v", "error", "-y"])
+            .args(args)
+            .arg(output)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        true
+    }
+
+    const VIDEO: [&str; 12] = [
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc=d=1:s=64x64",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=d=1",
+        "-c:v",
+        "mpeg4",
+        "-c:a",
+        "aac",
+    ];
+
+    #[test]
+    fn keeps_the_tags_of_a_lossless_file_over_the_upload_limit() {
+        if !cfg!(target_os = "macos") && crate::cast::tv_ffmpeg::find_ffmpeg().is_none() {
+            return;
+        }
+        let id3 = mp3(
+            &[(b"TIT2", "Title"), (b"TPE1", "Artist"), (b"TALB", "Album")],
+            0,
+        );
+        // Silent 192 kHz, 32-bit stereo.
+        let audio_len = MAX_BYTES as u32;
+        let mut aiff = b"FORM".to_vec();
+        aiff.extend_from_slice(&(54 + audio_len + id3.len() as u32).to_be_bytes());
+        aiff.extend_from_slice(b"AIFFCOMM\x00\x00\x00\x12\x00\x02");
+        aiff.extend_from_slice(&(audio_len / 8).to_be_bytes());
+        aiff.extend_from_slice(b"\x00\x20\x40\x10\xbb\x80\x00\x00\x00\x00\x00\x00");
+        aiff.extend_from_slice(b"SSND");
+        aiff.extend_from_slice(&(8 + audio_len).to_be_bytes());
+        aiff.extend_from_slice(&[0; 8]);
+        let path = temp_file("large.aiff");
+        std::fs::write(&path.0, &aiff).unwrap();
+        let mut file = std::fs::File::options().append(true).open(&path.0).unwrap();
+        file.set_len(aiff.len() as u64 + u64::from(audio_len))
+            .unwrap();
+        let mut tail = b"ID3 ".to_vec();
+        tail.extend_from_slice(&(id3.len() as u32).to_be_bytes());
+        tail.extend(id3);
+        file.write_all(&tail).unwrap();
+
+        let song = read_song_file(&path.0).unwrap().upload;
+        assert_eq!(
+            (&*song.title, &*song.artist, &*song.album),
+            ("Title", "Artist", "Album")
+        );
+    }
+
+    #[test]
+    fn refuses_a_video_over_the_upload_limit() {
+        let path = temp_file("large.mp4");
+        if !ffmpeg(&VIDEO, &path.0) {
+            return;
+        }
+        let mut file = std::fs::File::options().append(true).open(&path.0).unwrap();
+        let padding = MAX_BYTES as u32;
+        file.write_all(&padding.to_be_bytes()).unwrap();
+        file.write_all(b"free").unwrap();
+        let len = file.metadata().unwrap().len();
+        file.set_len(len + u64::from(padding) - 8).unwrap();
+
+        assert!(matches!(
+            read_song_file(&path.0),
+            Err(SongFileError::Unsupported)
+        ));
+    }
+
+    #[test]
+    fn refuses_a_video_that_only_ffmpeg_can_read() {
+        let path = temp_file("video.avi");
+        if !ffmpeg(&VIDEO, &path.0) {
+            return;
+        }
+        assert!(matches!(
+            read_song_file(&path.0),
+            Err(SongFileError::Unsupported)
+        ));
+    }
+
+    #[test]
+    fn does_not_take_an_embedded_cover_for_a_video() {
+        let path = temp_file("cover.flac");
+        let song = [
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=d=1",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=red:s=64x64",
+            "-map",
+            "0",
+            "-map",
+            "1",
+            "-frames:v",
+            "1",
+            "-c:v",
+            "mjpeg",
+            "-disposition:v",
+            "attached_pic",
+        ];
+        if !ffmpeg(&song, &path.0) {
+            return;
+        }
+        assert!(read_song_file(&path.0).unwrap().cover.is_some());
     }
 }
