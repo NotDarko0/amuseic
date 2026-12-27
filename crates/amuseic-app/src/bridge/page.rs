@@ -8,7 +8,7 @@ use amuseic_core::artwork::is_custom_artwork;
 use amuseic_core::i18n::I18nCatalog;
 use amuseic_core::models::{LockupItem, PageData, ShelfSection, TrackItem};
 use amuseic_core::router::Route;
-use amuseic_musickit::library_store::LibraryDetailKind;
+use amuseic_musickit::library_store::{LibraryDetailKind, SongSort};
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 use std::pin::Pin;
@@ -78,6 +78,7 @@ pub struct PageModelRust {
     pub(super) selected_artist_loading: bool,
     pub(super) library_more_available: bool,
     pub(super) loading_more: bool,
+    pub(super) songs_sort: SongSort,
     /// Path of the last `load_route`.
     pub(super) requested_path: String,
     pub(super) active_request_id: u64,
@@ -148,6 +149,7 @@ impl Default for PageModelRust {
             selected_artist_loading: false,
             library_more_available: false,
             loading_more: false,
+            songs_sort: SongSort::default(),
             requested_path: String::new(),
             active_request_id: 0,
             active_suggestion_id: 0,
@@ -503,6 +505,7 @@ impl qobject::PageModel {
         mirror_page(self.as_ref());
         let qt_thread = self.qt_thread();
         let client = Arc::clone(shared_client());
+        let songs_sort = self.songs_sort;
 
         shared_runtime().spawn(async move {
             wait_for_session_boot().await;
@@ -1032,7 +1035,11 @@ impl qobject::PageModel {
                         Ok(mock_library_songs_page())
                     } else if has_user {
                         if let Some((tracks, raw_count)) =
-                            shared_library_store().songs_window(0, LIBRARY_SONGS_WINDOW)
+                            shared_library_store().songs_window(
+                                0,
+                                LIBRARY_SONGS_WINDOW,
+                                songs_sort,
+                            )
                         {
                             library_songs_raw_count = Some(raw_count);
                             Ok(PageData {
@@ -1052,7 +1059,7 @@ impl qobject::PageModel {
                                 &client,
                                 &sf,
                                 &lang,
-                                None,
+                                songs_sort.api_param(),
                                 0,
                                 LIBRARY_SONGS_WINDOW,
                             )
@@ -1588,6 +1595,22 @@ impl qobject::PageModel {
         });
     }
 
+    pub fn sort_library_songs(mut self: Pin<&mut Self>, key: &QString, ascending: bool) {
+        let key = key.to_string();
+        let Some(sort) = SongSort::parse(&key, ascending) else {
+            log_error("page", &format!("unknown songs sort key: {key}"));
+            return;
+        };
+        if self.songs_sort == sort {
+            return;
+        }
+        self.as_mut().rust_mut().songs_sort = sort;
+        let path = self.requested_path.clone();
+        if matches!(Route::parse(&path), Route::LibrarySongs) {
+            self.load_route(&QString::from(&path));
+        }
+    }
+
     /// Appends the next Songs window; the Songs list calls this when scrolled near its end.
     pub fn load_more_library_songs(mut self: Pin<&mut Self>) {
         if *self.loading_more()
@@ -1599,6 +1622,7 @@ impl qobject::PageModel {
         let loaded_len = self.tracks_json().len();
         let loaded_json = self.tracks_json().to_string();
         let request_id = self.active_request_id;
+        let sort = self.songs_sort;
         self.as_mut().set_loading_more(true);
         let qt_thread = self.qt_thread();
         let client = Arc::clone(shared_client());
@@ -1606,7 +1630,7 @@ impl qobject::PageModel {
             let loaded = track_ids(&loaded_json);
             let offset = loaded.len();
             let result = if let Some(cached) =
-                shared_library_store().songs_window(offset, LIBRARY_SONGS_WINDOW)
+                shared_library_store().songs_window(offset, LIBRARY_SONGS_WINDOW, sort)
             {
                 Ok(cached)
             } else if shared_hls_backend().apple_store().is_signed_in() {
@@ -1617,7 +1641,7 @@ impl qobject::PageModel {
                     &client,
                     &sf,
                     &lang,
-                    None,
+                    sort.api_param(),
                     offset,
                     LIBRARY_SONGS_WINDOW,
                 )

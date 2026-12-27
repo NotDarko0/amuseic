@@ -5,6 +5,7 @@ use amuseic_core::models::{LockupItem, PageData, PlaylistCollaborator, ShelfSect
 use amuseic_core::song_list::{Song, SongList, SongListBuilder};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::borrow::Cow;
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -31,6 +32,77 @@ pub enum LibraryCollection {
     Artists,
     Songs,
     MusicVideos,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SongSortKey {
+    Title,
+    Artist,
+    Album,
+    Time,
+    DateAdded,
+}
+
+/// Order of the Songs page. `LibraryPage.qml` sorts the loaded songs by the same rules.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SongSort {
+    pub key: SongSortKey,
+    pub ascending: bool,
+}
+
+impl Default for SongSort {
+    fn default() -> Self {
+        Self {
+            key: SongSortKey::Title,
+            ascending: true,
+        }
+    }
+}
+
+impl SongSort {
+    /// `key` is a sort key of `LibraryPage.qml`. `None` when it is not a known one.
+    pub fn parse(key: &str, ascending: bool) -> Option<Self> {
+        let key = match key {
+            "title" => SongSortKey::Title,
+            "artist" => SongSortKey::Artist,
+            "album" => SongSortKey::Album,
+            "time" => SongSortKey::Time,
+            "dateAdded" => SongSortKey::DateAdded,
+            _ => return None,
+        };
+        Some(Self { key, ascending })
+    }
+
+    /// `sort` value for Apple's library songs request. Apple rejects any other value.
+    pub fn api_param(self) -> Option<&'static str> {
+        match (self.key, self.ascending) {
+            (SongSortKey::Title, true) => Some("name"),
+            (SongSortKey::Title, false) => Some("-name"),
+            (SongSortKey::DateAdded, true) => Some("dateAdded"),
+            (SongSortKey::DateAdded, false) => Some("-dateAdded"),
+            (SongSortKey::Artist | SongSortKey::Album | SongSortKey::Time, _) => None,
+        }
+    }
+
+    fn apply(self, songs: &mut [Song<'_>]) {
+        match self.key {
+            SongSortKey::Title => self.sort_by(songs, |song| song.title().to_lowercase()),
+            SongSortKey::Artist => self.sort_by(songs, |song| song.artist_name().to_lowercase()),
+            SongSortKey::Album => self.sort_by(songs, |song| song.album_name().to_lowercase()),
+            SongSortKey::Time => self.sort_by(songs, |song| song.duration_ms()),
+            SongSortKey::DateAdded => self.sort_by(songs, |song| {
+                (song.date_added_unix(), song.title().to_lowercase())
+            }),
+        }
+    }
+
+    fn sort_by<K: Ord>(self, songs: &mut [Song<'_>], key: impl Fn(&Song<'_>) -> K) {
+        if self.ascending {
+            songs.sort_by_cached_key(key);
+        } else {
+            songs.sort_by_cached_key(|song| Reverse(key(song)));
+        }
+    }
 }
 
 impl LibraryCollection {
@@ -3444,15 +3516,30 @@ impl LibraryStore {
         self.read_songs()
     }
 
-    pub fn songs_window(&self, offset: usize, limit: usize) -> Option<(Vec<TrackItem>, usize)> {
+    /// One window of the whole library in `sort` order, and how many songs it holds.
+    pub fn songs_window(
+        &self,
+        offset: usize,
+        limit: usize,
+        sort: SongSort,
+    ) -> Option<(Vec<TrackItem>, usize)> {
         let songs = self.read_songs()?;
-        let window: Vec<TrackItem> = (offset..songs.len())
+        let hidden = self.hidden.read().unwrap_or_else(|e| e.into_inner());
+        let mut visible: Vec<Song<'_>> = songs
+            .iter()
+            .filter(|song| {
+                !is_hidden_song(&hidden, [song.id(), song.catalog_id(), song.album_id()])
+            })
+            .collect();
+        sort.apply(&mut visible);
+        let window: Vec<TrackItem> = visible
+            .into_iter()
+            .skip(offset)
             .take(limit)
-            .filter_map(|index| songs.get(index))
             .map(|song| song.to_track())
             .collect();
         let count = window.len();
-        Some((self.without_hidden_songs(window), count))
+        Some((window, count))
     }
 
     /// Up to `limit` songs with `text`, given in lowercase, in their title, artist, album or
@@ -5407,7 +5494,9 @@ mod tests {
     }
 
     fn song_ids(store: &LibraryStore) -> Vec<String> {
-        let (tracks, _) = store.songs_window(0, 1000).expect("songs are saved");
+        let (tracks, _) = store
+            .songs_window(0, 1000, SongSort::default())
+            .expect("songs are saved");
         tracks.into_iter().map(|t| t.id).collect()
     }
 
@@ -5421,7 +5510,7 @@ mod tests {
     #[test]
     fn songs_window_returns_the_requested_range() {
         let store = LibraryStore::new(None);
-        assert!(store.songs_window(0, 2).is_none());
+        assert!(store.songs_window(0, 2, SongSort::default()).is_none());
         store.save_songs_shared(Arc::new(
             ["i.0", "i.1", "i.2"]
                 .map(sample_track)
@@ -5429,10 +5518,53 @@ mod tests {
                 .collect(),
         ));
         assert_eq!(
-            store.songs_window(1, 5).unwrap(),
+            store.songs_window(1, 5, SongSort::default()).unwrap(),
             (vec![sample_track("i.1"), sample_track("i.2")], 2)
         );
-        assert_eq!(store.songs_window(3, 5).unwrap(), (Vec::new(), 0));
+        assert_eq!(
+            store.songs_window(3, 5, SongSort::default()).unwrap(),
+            (Vec::new(), 0)
+        );
+    }
+
+    #[test]
+    fn songs_window_sorts_the_whole_library() {
+        let store = LibraryStore::new(None);
+        let song = |id: &str, title: &str, artist: &str, album: &str, ms, added| TrackItem {
+            title: title.into(),
+            artist_name: artist.into(),
+            album_name: album.into(),
+            duration_ms: ms,
+            date_added_unix: added,
+            ..sample_track(id)
+        };
+        store.save_songs_shared(Arc::new(
+            [
+                song("i.1", "b", "Z", "m", 30, 100),
+                song("i.2", "C", "y", "M", 10, 300),
+                song("i.3", "a", "x", "n", 20, 200),
+                song("i.4", "D", "x", "l", 40, 300),
+            ]
+            .into_iter()
+            .collect(),
+        ));
+        for (key, ascending, expected) in [
+            ("title", true, ["i.3", "i.1", "i.2", "i.4"]),
+            ("title", false, ["i.4", "i.2", "i.1", "i.3"]),
+            ("artist", true, ["i.3", "i.4", "i.2", "i.1"]),
+            ("album", false, ["i.3", "i.1", "i.2", "i.4"]),
+            ("time", true, ["i.2", "i.3", "i.1", "i.4"]),
+            ("dateAdded", false, ["i.4", "i.2", "i.3", "i.1"]),
+        ] {
+            let sort = SongSort::parse(key, ascending).unwrap();
+            let ids: Vec<String> = [0, 2]
+                .into_iter()
+                .flat_map(|offset| store.songs_window(offset, 2, sort).unwrap().0)
+                .map(|song| song.id)
+                .collect();
+            assert_eq!(ids, expected, "{key} ascending={ascending}");
+        }
+        assert!(SongSort::parse("default", true).is_none());
     }
 
     #[test]
@@ -5479,7 +5611,11 @@ mod tests {
             (
                 items(store.recently_added_page()),
                 items(store.albums_page()),
-                store.songs_window(0, 10).unwrap().0.len(),
+                store
+                    .songs_window(0, 10, SongSort::default())
+                    .unwrap()
+                    .0
+                    .len(),
                 store
                     .local_album_detail("l.1")
                     .map(|page| page.tracks.len()),
@@ -5537,7 +5673,7 @@ mod tests {
 
         store.apply_daap_songs_sync(vec![(9, daap_track("i.1", "new"))], &[], false);
 
-        let (tracks, _) = store.songs_window(0, 10).unwrap();
+        let (tracks, _) = store.songs_window(0, 10, SongSort::default()).unwrap();
         let titles: Vec<_> = tracks.iter().map(|t| t.title.as_str()).collect();
         assert_eq!(titles, ["new", "old"]);
         assert_eq!(store.find_daap_ids_for_ref("i.1"), [9]);
@@ -5559,11 +5695,8 @@ mod tests {
         ];
         let (_, id_map) = store.apply_daap_songs_sync(delta, &[1], false);
 
-        let (tracks, _) = store.songs_window(0, 10).unwrap();
-        let got: Vec<(&str, &str)> = tracks
-            .iter()
-            .map(|t| (t.id.as_str(), t.title.as_str()))
-            .collect();
+        let songs = store.songs_all().unwrap();
+        let got: Vec<(&str, &str)> = songs.iter().map(|s| (s.id(), s.title())).collect();
         assert_eq!(
             got,
             [
@@ -5961,7 +6094,10 @@ mod tests {
         let playlist_only = reopened.playlist_only_songs();
         assert!(!playlist_only.contains_key("i.1"));
         assert_eq!(playlist_only["i.2"].title, "Playlist only");
-        assert_eq!(reopened.songs_window(0, 9).unwrap().1, 1);
+        assert_eq!(
+            reopened.songs_window(0, 9, SongSort::default()).unwrap().1,
+            1
+        );
         assert_eq!(reopened.songs_containing("owne", 9).unwrap().len(), 1);
         assert!(reopened.songs_containing("playlist", 9).unwrap().is_empty());
 

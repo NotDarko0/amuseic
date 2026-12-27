@@ -292,6 +292,10 @@ impl<'a> Song<'a> {
         self.row.is_unavailable
     }
 
+    pub fn duration_ms(&self) -> u64 {
+        self.row.duration_ms
+    }
+
     pub fn date_added_unix(&self) -> u64 {
         self.row.date_added_unix
     }
