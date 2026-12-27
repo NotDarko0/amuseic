@@ -1871,6 +1871,11 @@ impl qobject::PageModel {
             } else {
                 String::new()
             };
+            let route = if missing_from_library(&route) && !fallback.is_empty() {
+                search_path(&fallback)
+            } else {
+                route
+            };
             if !route.is_empty() {
                 let _ = qt_thread.queue(move |mut qobj| {
                     qobj.as_mut().resolved_route(QString::from(&route));
@@ -1902,15 +1907,19 @@ impl qobject::PageModel {
     }
 
     pub fn is_missing_from_library(&self, route: &QString) -> bool {
-        let (kind, id) = match Route::parse(&route.to_string()) {
-            Route::LibraryAlbum { id } => (LibraryDetailKind::Album, id),
-            Route::LibraryArtist { id } => (LibraryDetailKind::Artist, id),
-            _ => return false,
-        };
-        let (_, lang) = current_locale();
-        shared_hls_backend().apple_store().is_signed_in()
-            && shared_library_store().lacks_page(kind, &id, &lang)
+        missing_from_library(&route.to_string())
     }
+}
+
+fn missing_from_library(route: &str) -> bool {
+    let (kind, id) = match Route::parse(route) {
+        Route::LibraryAlbum { id } => (LibraryDetailKind::Album, id),
+        Route::LibraryArtist { id } => (LibraryDetailKind::Artist, id),
+        _ => return false,
+    };
+    let (_, lang) = current_locale();
+    shared_hls_backend().apple_store().is_signed_in()
+        && shared_library_store().lacks_page(kind, &id, &lang)
 }
 
 fn search_path(term: &str) -> String {
