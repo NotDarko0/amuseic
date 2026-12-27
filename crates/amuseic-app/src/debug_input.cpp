@@ -1,4 +1,4 @@
-// Synthetic input and screen capture for the opt-in debug channel.
+// Synthetic input, screen capture and script evaluation for the opt-in debug channel.
 // Every function here runs on the GUI thread: the Rust debug server queues the
 // call onto the Qt event loop, so it is safe to touch windows and items.
 
@@ -19,7 +19,6 @@
 #include <QPointF>
 #include <QPointer>
 #include <QQmlContext>
-#include <QQmlEngine>
 #include <QQmlExpression>
 #include <QQuickItem>
 #include <QVector>
@@ -137,8 +136,7 @@ static QString describe(QQuickItem *item) {
         .arg(classLabel(item->metaObject()), item->property("text").toString(), item->objectName());
 }
 
-static char *dupUtf8(const QString &text) {
-    const QByteArray bytes = text.toUtf8();
+static char *dupUtf8(const QByteArray &bytes) {
     char *buf = static_cast<char *>(std::malloc(static_cast<size_t>(bytes.size()) + 1));
     if (!buf) {
         return nullptr;
@@ -225,7 +223,7 @@ extern "C" int amuseic_debug_find(const char *needle_utf8, double *out_x, double
     const QPointF center = item->mapToScene(QPointF(item->width() / 2.0, item->height() / 2.0));
     *out_x = center.x();
     *out_y = center.y();
-    *out_desc = dupUtf8(describe(item));
+    *out_desc = dupUtf8(describe(item).toUtf8());
     if (!*out_desc) {
         return 0;
     }
@@ -430,6 +428,6 @@ extern "C" int amuseic_debug_eval(const char *code_utf8, char **out) {
         result.insert(QStringLiteral("value"),
             object ? QJsonValue(classLabel(object->metaObject())) : QJsonValue::fromVariant(value));
     }
-    *out = dupUtf8(QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)));
+    *out = dupUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact));
     return *out ? 1 : 0;
 }

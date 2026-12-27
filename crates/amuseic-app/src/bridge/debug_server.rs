@@ -616,9 +616,15 @@ fn eval_payload(body: &[u8]) -> (u16, Value) {
     });
     match result {
         None => (503, json!({ "error": "gui thread not ready" })),
-        Some(None) => (500, json!({ "error": "eval failed" })),
-        Some(Some(reply)) if reply.get("error").is_some() => (400, reply),
-        Some(Some(reply)) => (200, reply),
+        Some(reply) => eval_reply(reply),
+    }
+}
+
+fn eval_reply(reply: Option<Value>) -> (u16, Value) {
+    match reply {
+        None => (500, json!({ "error": "eval failed" })),
+        Some(reply) if reply.get("error").is_some() => (400, reply),
+        Some(reply) => (200, reply),
     }
 }
 
@@ -727,6 +733,13 @@ mod tests {
     fn eval_without_code_is_rejected() {
         assert_eq!(eval_payload(b"{}").0, 400);
         assert_eq!(eval_payload(b"{\"code\": \" \"}").0, 400);
+    }
+
+    #[test]
+    fn eval_errors_are_told_apart_from_values() {
+        assert_eq!(eval_reply(Some(json!({ "value": null }))).0, 200);
+        assert_eq!(eval_reply(Some(json!({ "error": "boom" }))).0, 400);
+        assert_eq!(eval_reply(None).0, 500);
     }
 
     #[test]
