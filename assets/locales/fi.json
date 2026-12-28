@@ -747,6 +747,14 @@
     "description": "Text above the Add Shortcut button in the cast picker on macOS.",
     "value": "Pikakomento lisätään tähän Maciin, ja iCloud synkronoi sen iPhoneen."
   },
+  "Amuseic.Handoff.AddToAmuseic": {
+    "description": "Button in the cast picker on macOS that adds the shortcut for moving playback from an iPhone to AMuseic. The quoted text is the shortcut's name.",
+    "value": "Lisää ”Jatka AMuseicissa”"
+  },
+  "Amuseic.Handoff.AddToAmuseicHint": {
+    "description": "Text above the button that adds the Continue on AMuseic shortcut.",
+    "value": "Lisää toisen pikakomennon, joka siirtää enintään 25 kappaletta iPhonesta AMuseiciin. Se lukee iPhonen jonon hyppäämällä kappaleiden yli, joten iPhone kadottaa paikkansa jonossa."
+  },
   "Amuseic.Handoff.AddressHint": {
     "description": "Text above the computer address in the cast picker, shown while Continue on iPhone is on.",
     "value": "Pikakomento kysyy tätä osoitetta, kun lisäät sen. Kopioi klikkaamalla."

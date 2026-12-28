@@ -2,6 +2,9 @@
 //! Shortcut. The shortcut requests `http://<computer>.local:<PORT>/<key>`, gets the position
 //! and the songs as JSON, and playback here pauses.
 //!
+//! A second shortcut goes the other way and POSTs songs to the same address, see
+//! `ios_handoff_receive`.
+//!
 //! Off until the user turns it on. The random key in the path is the only access control.
 
 use super::state::{
@@ -140,11 +143,22 @@ fn start(key: &str) -> Result<String, String> {
     Ok(address)
 }
 
-/// Builds the shortcut with this Mac's address inside, signs it and opens it in Shortcuts,
+/// Builds a shortcut with this Mac's address inside, signs it and opens it in Shortcuts,
 /// where the user confirms. Blocks for several seconds, because Apple signs it online.
 #[cfg(target_os = "macos")]
-pub(super) fn add_to_shortcuts(address: &str) -> Result<(), String> {
-    const TEMPLATE: &str = include_str!("../../../../assets/shortcuts/ios-handoff.plist");
+pub(super) fn add_to_shortcuts(address: &str, to_amuseic: bool) -> Result<(), String> {
+    // Shortcuts names the shortcut after the file.
+    let (name, template) = if to_amuseic {
+        (
+            "Continue on AMuseic.shortcut",
+            include_str!("../../../../assets/shortcuts/ios-handoff-to-amuseic.plist"),
+        )
+    } else {
+        (
+            "Continue from AMuseic.shortcut",
+            include_str!("../../../../assets/shortcuts/ios-handoff.plist"),
+        )
+    };
     let run = |program: &str, args: &[&std::ffi::OsStr]| {
         let out = std::process::Command::new(program)
             .args(args)
@@ -159,10 +173,9 @@ pub(super) fn add_to_shortcuts(address: &str) -> Result<(), String> {
     };
     let dir = std::env::temp_dir().join("amuseic-shortcut");
     let unsigned = dir.join("unsigned.shortcut");
-    // Shortcuts names the shortcut after the file.
-    let signed = dir.join("Continue from AMuseic.shortcut");
+    let signed = dir.join(name);
     std::fs::create_dir_all(&dir)
-        .and_then(|()| std::fs::write(&unsigned, TEMPLATE.replace("@@address@@", address)))
+        .and_then(|()| std::fs::write(&unsigned, template.replace("@@address@@", address)))
         .map_err(|e| format!("{}: {e}", dir.display()))?;
     run(
         "/usr/bin/shortcuts",
@@ -180,7 +193,7 @@ pub(super) fn add_to_shortcuts(address: &str) -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "macos"))]
-pub(super) fn add_to_shortcuts(_address: &str) -> Result<(), String> {
+pub(super) fn add_to_shortcuts(_address: &str, _to_amuseic: bool) -> Result<(), String> {
     Err("shortcuts can only be signed on macOS".to_owned())
 }
 
@@ -205,8 +218,11 @@ fn local_host_name() -> Result<String, String> {
 }
 
 async fn answer(mut stream: TcpStream, path: &str) -> std::io::Result<()> {
-    let head = tokio::time::timeout(REQUEST_TIMEOUT, read_head(&mut stream)).await??;
-    let (status, body) = if is_request_for(&head, path) {
+    let request = tokio::time::timeout(REQUEST_TIMEOUT, read_request(&mut stream)).await??;
+    let (status, body) = if is_song_for(&request, path) {
+        let reply = super::ios_handoff_receive::receive(body_of(&request)).await;
+        ("200 OK", reply.to_string())
+    } else if is_request_for(&request, path) {
         let controller = shared_controller();
         let snapshot = controller.snapshot().await;
         if snapshot.is_playing
@@ -234,23 +250,54 @@ async fn answer(mut stream: TcpStream, path: &str) -> std::io::Result<()> {
     stream.shutdown().await
 }
 
-async fn read_head(stream: &mut TcpStream) -> std::io::Result<Vec<u8>> {
-    let mut head = Vec::new();
+async fn read_request(stream: &mut TcpStream) -> std::io::Result<Vec<u8>> {
+    let mut request = Vec::new();
     let mut chunk = [0u8; 1024];
-    while !head.windows(4).any(|w| w == b"\r\n\r\n") && head.len() < MAX_REQUEST_BYTES {
+    while !is_complete(&request) && request.len() < MAX_REQUEST_BYTES {
         let read = stream.read(&mut chunk).await?;
         if read == 0 {
             break;
         }
-        head.extend_from_slice(&chunk[..read]);
+        request.extend_from_slice(&chunk[..read]);
     }
-    Ok(head)
+    Ok(request)
 }
 
-fn is_request_for(head: &[u8], path: &str) -> bool {
-    let line = head.split(|&b| b == b'\r').next().unwrap_or_default();
+fn head_len(request: &[u8]) -> Option<usize> {
+    let end = request.windows(4).position(|w| w == b"\r\n\r\n")?;
+    Some(end + 4)
+}
+
+fn body_of(request: &[u8]) -> &[u8] {
+    head_len(request).map_or(&[], |start| &request[start..])
+}
+
+fn is_complete(request: &[u8]) -> bool {
+    let Some(start) = head_len(request) else {
+        return false;
+    };
+    let head = String::from_utf8_lossy(&request[..start]);
+    let body_len = head
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, value)| value.trim().parse::<usize>().ok())
+        .unwrap_or(0);
+    request.len() - start >= body_len
+}
+
+fn has_request_line(request: &[u8], method: &[u8], path: &str) -> bool {
+    let line = request.split(|&b| b == b'\r').next().unwrap_or_default();
     let mut parts = line.split(|&b| b == b' ');
-    parts.next() == Some(b"GET") && parts.next() == Some(path.as_bytes())
+    parts.next() == Some(method) && parts.next() == Some(path.as_bytes())
+}
+
+fn is_request_for(request: &[u8], path: &str) -> bool {
+    has_request_line(request, b"GET", path)
+}
+
+fn is_song_for(request: &[u8], path: &str) -> bool {
+    has_request_line(request, b"POST", path)
 }
 
 fn catalog_id(item: &MediaItem) -> Option<&str> {
@@ -456,5 +503,19 @@ mod tests {
         for line in ["GET /", "GET /k2", "GET /k?x=1", "POST /k", ""] {
             assert!(!ask(line), "{line}");
         }
+    }
+
+    #[test]
+    fn a_song_is_read_once_its_whole_body_arrived_and_only_with_the_key() {
+        let head = b"POST /k HTTP/1.1\r\ncontent-length: 4\r\n\r\n";
+        let part = [head.as_slice(), b"{\"a"].concat();
+        assert!(!is_complete(b"POST /k HTTP/1.1\r\n"));
+        assert!(!is_complete(&part));
+        let whole = [part.as_slice(), b"}"].concat();
+        assert!(is_complete(&whole));
+        assert_eq!(body_of(&whole), b"{\"a}");
+        assert!(is_song_for(&whole, "/k"));
+        assert!(!is_song_for(&whole, "/other"));
+        assert!(!is_song_for(b"GET /k HTTP/1.1\r\n\r\n", "/k"));
     }
 }

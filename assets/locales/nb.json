@@ -747,6 +747,14 @@
     "description": "Text above the Add Shortcut button in the cast picker on macOS.",
     "value": "Snarveien legges til på denne Macen, og iCloud synkroniserer den til iPhone."
   },
+  "Amuseic.Handoff.AddToAmuseic": {
+    "description": "Button in the cast picker on macOS that adds the shortcut for moving playback from an iPhone to AMuseic. The quoted text is the shortcut's name.",
+    "value": "Legg til «Fortsett på AMuseic»"
+  },
+  "Amuseic.Handoff.AddToAmuseicHint": {
+    "description": "Text above the button that adds the Continue on AMuseic shortcut.",
+    "value": "Legger til en ny snarvei som flytter opptil 25 sanger fra iPhone til AMuseic. Den leser køen på iPhone ved å hoppe gjennom sangene, så iPhone mister plassen sin i køen."
+  },
   "Amuseic.Handoff.AddressHint": {
     "description": "Text above the computer address in the cast picker, shown while Continue on iPhone is on.",
     "value": "Snarveien ber om denne adressen når du legger den til. Klikk for å kopiere."

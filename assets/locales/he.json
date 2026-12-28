@@ -747,6 +747,14 @@
     "description": "Text above the Add Shortcut button in the cast picker on macOS.",
     "value": "הקיצור נוסף ב-Mac הזה, ו-iCloud מסנכרן אותו ל-iPhone."
   },
+  "Amuseic.Handoff.AddToAmuseic": {
+    "description": "Button in the cast picker on macOS that adds the shortcut for moving playback from an iPhone to AMuseic. The quoted text is the shortcut's name.",
+    "value": "הוספת ״המשך ב-AMuseic״"
+  },
+  "Amuseic.Handoff.AddToAmuseicHint": {
+    "description": "Text above the button that adds the Continue on AMuseic shortcut.",
+    "value": "מוסיף קיצור שני שמעביר עד 25 שירים מה-iPhone אל AMuseic. הוא קורא את התור ב-iPhone על ידי דילוג בין השירים, ולכן ה-iPhone מאבד את מקומו בתור."
+  },
   "Amuseic.Handoff.AddressHint": {
     "description": "Text above the computer address in the cast picker, shown while Continue on iPhone is on.",
     "value": "הקיצור מבקש את הכתובת הזו כשמוסיפים אותו. יש ללחוץ כדי להעתיק."

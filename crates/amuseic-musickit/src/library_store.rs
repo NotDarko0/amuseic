@@ -2258,6 +2258,11 @@ impl LibraryStore {
             .next()
     }
 
+    /// The library songs with exactly this title.
+    pub fn songs_titled(&self, title: &str) -> Vec<TrackItem> {
+        self.find_songs(SongFilter::Title(title))
+    }
+
     /// The library songs with these IDs, in library order.
     pub fn songs_by_ids(&self, ids: &HashSet<String>) -> Vec<TrackItem> {
         self.find_songs(SongFilter::Ids(ids))
@@ -6125,6 +6130,15 @@ mod tests {
         for unknown in ["i.none", "999", "0", "", "l.moon"] {
             assert_eq!(title(unknown), None, "{unknown}");
         }
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn songs_are_found_by_their_exact_title() {
+        let (store, base) = daap_library();
+        let ids = |title| titles(&store.songs_titled(title), |t| &t.id);
+        assert_eq!(ids("Second"), ["i.1"]);
+        assert!(ids("Sec").is_empty());
         let _ = std::fs::remove_dir_all(base);
     }
 

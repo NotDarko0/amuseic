@@ -483,6 +483,12 @@ async fn controller_plays_emits_activity_and_manages_playback() {
         PlaybackStates::Paused as i32
     );
 
+    let resumed = sample_track("1", &wav1.to_string_lossy());
+    ctrl.play_track_from(&resumed, 200).await.unwrap();
+    let snap = ctrl.snapshot().await;
+    assert_eq!((snap.track_id.as_str(), snap.queue.len()), ("1", 1));
+    assert!(snap.is_playing && snap.position_ms >= 200);
+
     for _ in 0..20 {
         if hit_count.load(Ordering::SeqCst) >= 2 {
             break;

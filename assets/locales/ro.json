@@ -747,6 +747,14 @@
     "description": "Text above the Add Shortcut button in the cast picker on macOS.",
     "value": "Se adaugă pe acest Mac, iar iCloud o sincronizează cu iPhone-ul."
   },
+  "Amuseic.Handoff.AddToAmuseic": {
+    "description": "Button in the cast picker on macOS that adds the shortcut for moving playback from an iPhone to AMuseic. The quoted text is the shortcut's name.",
+    "value": "Adaugă „Continuă pe AMuseic”"
+  },
+  "Amuseic.Handoff.AddToAmuseicHint": {
+    "description": "Text above the button that adds the Continue on AMuseic shortcut.",
+    "value": "Adaugă o a doua scurtătură, care mută până la 25 de piese de pe iPhone în AMuseic. Citește coada de pe iPhone sărind peste piese, așa că iPhone-ul își pierde locul în coadă."
+  },
   "Amuseic.Handoff.AddressHint": {
     "description": "Text above the computer address in the cast picker, shown while Continue on iPhone is on.",
     "value": "Scurtătura cere această adresă când o adaugi. Fă clic pentru a o copia."

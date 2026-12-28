@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Build the "Continue on iPhone" shortcut, which reads the JSON served by
-crates/amuseic-app/src/bridge/ios_handoff.rs.
+"""Build the handoff shortcuts, which talk to the server in
+crates/amuseic-app/src/bridge/ios_handoff.rs. "from-amuseic" plays AMuseic's queue on the
+iPhone, "to-amuseic" sends the iPhone's queue to AMuseic.
 
 Usage:
   scripts/build-handoff-shortcut.py
-      Update the template that AMuseic on macOS fills with its own address and signs.
-  scripts/build-handoff-shortcut.py OUTPUT.shortcut
+      Update the templates that AMuseic on macOS fills with its own address and signs.
+  scripts/build-handoff-shortcut.py from-amuseic|to-amuseic OUTPUT.shortcut
       Sign one that asks for the address when added, for Windows and Linux users.
       macOS only.
 """
@@ -18,10 +19,13 @@ import tempfile
 import uuid
 from pathlib import Path
 
-GREATER, LESS = 2, 0
+GREATER, LESS, CONTAINS, HAS_VALUE, NO_VALUE = 2, 0, 99, 100, 101
 VALUE = "Dictionary Value"
 SLOT = "\ufffc"
-TEMPLATE = Path(__file__).resolve().parent.parent / "assets/shortcuts/ios-handoff.plist"
+TEMPLATES = Path(__file__).resolve().parent.parent / "assets/shortcuts"
+# Shortcuts can't read the queue, so each song costs a skip and a wait.
+MAX_SONGS_TO_AMUSEIC = 25
+SKIP_SECONDS = 2.0
 ADDRESS_PLACEHOLDER = "@@address@@"
 ids = itertools.count(1)
 
@@ -71,14 +75,18 @@ def append(name, value):
 
 
 def when(value, condition, number, then, otherwise=()):
+    return when_matching(value, condition, {"WFNumberValue": number}, then, otherwise)
+
+
+def when_matching(value, condition, operand, then, otherwise=()):
     group = new_id()
     start = action(
         "conditional",
         GroupingIdentifier=group,
         WFControlFlowMode=0,
         WFCondition=condition,
-        WFNumberValue=number,
         WFInput={"Type": "Variable", "Variable": token(value)},
+        **operand,
     )
     middle = [action("conditional", GroupingIdentifier=group, WFControlFlowMode=1), *otherwise] if otherwise else []
     return [start, *then, *middle, action("conditional", GroupingIdentifier=group, WFControlFlowMode=2)]
@@ -151,7 +159,7 @@ def library_songs(queue):
     return [songs, *repeat(output(songs, VALUE), [*parts, *exact])]
 
 
-def build(address_text, questions):
+def from_amuseic(address_text):
     address = action("gettext", WFTextActionText=address_text)
     fetch = action("downloadurl", WFURL=text(f"http://{SLOT}", output(address, "Text")), WFHTTPMethod="GET")
     queue = output(fetch, "Contents of URL")
@@ -185,7 +193,7 @@ def build(address_text, questions):
             variable("Missing"),
         ),
     )
-    actions = [
+    return [
         address,
         fetch,
         position,
@@ -197,6 +205,121 @@ def build(address_text, questions):
         *when(output(found, "Count"), GREATER, "0", play, nothing),
         *when(output(found, "Count"), LESS, token(output(total, VALUE)), [report]),
     ]
+
+
+def music_detail(song, name, key):
+    detail = {"Type": "WFPropertyVariableAggrandizement", "PropertyName": name, "PropertyUserInfo": key}
+    return {**output(song, "Current Song"), "Aggrandizements": [detail]}
+
+
+def dictionary(**values):
+    """A dictionary parameter with a text value for each key."""
+    items = [{"WFItemType": 0, "WFKey": text(key), "WFValue": text(SLOT, value)} for key, value in values.items()]
+    return {"Value": {"WFDictionaryFieldValueItems": items}, "WFSerializationType": "WFDictionaryFieldValue"}
+
+
+def finish():
+    """Report the result and end the shortcut, because Shortcuts can't leave a loop."""
+    missing = count(variable("Missing"))
+    moved = f"Moved {SLOT} songs to AMuseic."
+    return [
+        action("pausemusic", WFPlayPauseBehavior="Pause"),
+        missing,
+        *when(
+            output(missing, "Count"),
+            GREATER,
+            "0",
+            [action("showresult", Text=text(f"{moved} Not found:\n{SLOT}", variable("Moved"), variable("Missing")))],
+            [action("notification", WFNotificationActionBody=text(moved, variable("Moved")))],
+        ),
+        action("exit"),
+    ]
+
+
+def send(address, song, **extra):
+    """POST the song. Every good reply has "moved"; anything else ends the shortcut."""
+    post = action(
+        "downloadurl",
+        WFURL=text(f"http://{SLOT}", output(address, "Text")),
+        WFHTTPMethod="POST",
+        WFHTTPBodyType="JSON",
+        WFJSONValues=dictionary(
+            title=music_detail(song, "Title", "title"),
+            artist=music_detail(song, "Artist", "artist"),
+            album=music_detail(song, "Album", "albumTitle"),
+            duration=music_detail(song, "Duration", "playbackDuration"),
+            **extra,
+        ),
+    )
+    reply = output(post, "Contents of URL")
+    moved, missing, error = (get(reply, key) for key in ("moved", "missing", "error"))
+    failed = [
+        error,
+        action("pausemusic", WFPlayPauseBehavior="Pause"),
+        action("showresult", Text=text(f"AMuseic stopped the transfer. {SLOT}", output(error, VALUE))),
+        action("exit"),
+    ]
+    return [
+        post,
+        moved,
+        *when_matching(output(moved, VALUE), NO_VALUE, {}, failed),
+        action("setvariable", WFVariableName="Moved", WFInput=token(output(moved, VALUE))),
+        missing,
+        *when_matching(output(missing, VALUE), HAS_VALUE, {}, [append("Missing", output(missing, VALUE))]),
+    ]
+
+
+def to_amuseic(address_text):
+    address = action("gettext", WFTextActionText=address_text)
+    position = action("getcurrentsong", Subject="Current Playback Time")
+    first = action("getcurrentsong")
+    nothing = [action("showresult", Text="Nothing is playing in Music on this iPhone."), action("exit")]
+
+    def label(song):
+        names = (music_detail(song, *detail) for detail in (("Title", "title"), ("Artist", "artist"), ("Album", "albumTitle")))
+        return action("gettext", WFTextActionText=text(f"[{SLOT}|{SLOT}|{SLOT}]", *names))
+
+    first_label = label(first)
+    song = action("getcurrentsong")
+    song_label = label(song)
+    group = new_id()
+    seen = {"WFConditionalActionString": text(SLOT, output(song_label, "Text"))}
+    return [
+        address,
+        action("pausemusic", WFPlayPauseBehavior="Pause"),
+        position,
+        first,
+        *when_matching(output(first, "Current Song"), NO_VALUE, {}, nothing),
+        *send(address, first, position=output(position, "Current Playback Time")),
+        first_label,
+        append("Seen", output(first_label, "Text")),
+        action("repeat.count", GroupingIdentifier=group, WFControlFlowMode=0, WFRepeatCount=MAX_SONGS_TO_AMUSEIC - 1.0),
+        action("skipforward"),
+        action("delay", WFDelayTime=SKIP_SECONDS),
+        song,
+        *when_matching(output(song, "Current Song"), NO_VALUE, {}, finish()),
+        song_label,
+        # A song that was already sent means the queue started over.
+        *when_matching(as_text(variable("Seen")), CONTAINS, seen, finish()),
+        append("Seen", output(song_label, "Text")),
+        *send(address, song),
+        action("repeat.count", GroupingIdentifier=group, WFControlFlowMode=2),
+        *finish(),
+    ]
+
+
+def as_text(value):
+    coercion = {"Type": "WFCoercionVariableAggrandizement", "CoercionItemClass": "WFStringContentItem"}
+    return {**value, "Aggrandizements": [coercion]}
+
+
+SHORTCUTS = {
+    "from-amuseic": ("ios-handoff.plist", from_amuseic),
+    "to-amuseic": ("ios-handoff-to-amuseic.plist", to_amuseic),
+}
+
+
+def build(actions, questions):
     return {
         "WFWorkflowMinimumClientVersion": 900,
         "WFWorkflowMinimumClientVersionString": "900",
@@ -213,11 +336,13 @@ def build(address_text, questions):
 
 def main():
     if len(sys.argv) == 1:
-        TEMPLATE.parent.mkdir(exist_ok=True)
-        TEMPLATE.write_bytes(plistlib.dumps(build(ADDRESS_PLACEHOLDER, [])))
+        TEMPLATES.mkdir(exist_ok=True)
+        for file_name, actions in SHORTCUTS.values():
+            (TEMPLATES / file_name).write_bytes(plistlib.dumps(build(actions(ADDRESS_PLACEHOLDER), [])))
         return
-    if len(sys.argv) != 2:
+    if len(sys.argv) != 3 or sys.argv[1] not in SHORTCUTS:
         sys.exit(__doc__)
+    _, actions = SHORTCUTS[sys.argv[1]]
     question = {
         "ActionIndex": 0,
         "Category": "Parameter",
@@ -227,8 +352,8 @@ def main():
     }
     with tempfile.TemporaryDirectory() as folder:
         unsigned = Path(folder) / "unsigned.shortcut"
-        unsigned.write_bytes(plistlib.dumps(build("", [question])))
-        subprocess.run(["shortcuts", "sign", "-m", "anyone", "-i", str(unsigned), "-o", sys.argv[1]], check=True)
+        unsigned.write_bytes(plistlib.dumps(build(actions(""), [question])))
+        subprocess.run(["shortcuts", "sign", "-m", "anyone", "-i", str(unsigned), "-o", sys.argv[2]], check=True)
 
 
 if __name__ == "__main__":

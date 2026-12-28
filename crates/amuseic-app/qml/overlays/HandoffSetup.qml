@@ -4,7 +4,7 @@ import "../singletons"
 import "../components"
 import "settings"
 
-// The "Continue on iPhone" switch and, once it is on, the way to add the shortcut.
+// The "Continue on iPhone" switch and, once it is on, the way to add the shortcuts.
 ColumnLayout {
     id: root
     Layout.fillWidth: true
@@ -48,45 +48,57 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 6
 
-        Text {
-            Layout.fillWidth: true
-            visible: root.canAddShortcut
-            text: Strings.t("Amuseic.Handoff.AddShortcutHint")
-            wrapMode: Text.WordWrap
-            font.pixelSize: 11
-            color: Theme.systemSecondary
-        }
+        Repeater {
+            model: root.canAddShortcut ? [
+                { hint: Strings.t("Amuseic.Handoff.AddShortcutHint"), label: Strings.t("Amuseic.Handoff.AddShortcut"), toAmuseic: false },
+                { hint: Strings.t("Amuseic.Handoff.AddToAmuseicHint"), label: Strings.t("Amuseic.Handoff.AddToAmuseic"), toAmuseic: true }
+            ] : []
 
-        // @style Button hover=addMouse.containsMouse pressed=addMouse.pressed morph
-        Rectangle {
-            visible: root.canAddShortcut
-            Layout.fillWidth: true
-            Layout.preferredHeight: 36
-            radius: Theme.radiusMd
-            opacity: root.handoffAdding ? 0.5 : 1.0
-            color: addMouse.containsMouse
-                ? (Theme.isDark ? "#24ffffff" : "#18000000")
-                : (Theme.isDark ? "#18ffffff" : "#0e000000")
+            ColumnLayout {
+                id: addRow
+                required property var modelData
+                Layout.fillWidth: true
+                spacing: 6
 
-            Accessible.role: Accessible.Button
-            Accessible.name: addText.text
+                Text {
+                    Layout.fillWidth: true
+                    text: addRow.modelData.hint
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 11
+                    color: Theme.systemSecondary
+                }
 
-            // @style Button kind=text hover=addMouse.containsMouse pressed=addMouse.pressed
-            Text {
-                id: addText
-                anchors.centerIn: parent
-                text: Strings.t("Amuseic.Handoff.AddShortcut")
-                font.pixelSize: 13
-                font.weight: Font.DemiBold
-                color: Theme.systemPrimary
-            }
+                // @style Button hover=addMouse.containsMouse pressed=addMouse.pressed morph
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 36
+                    radius: Theme.radiusMd
+                    opacity: root.handoffAdding ? 0.5 : 1.0
+                    color: addMouse.containsMouse
+                        ? (Theme.isDark ? "#24ffffff" : "#18000000")
+                        : (Theme.isDark ? "#18ffffff" : "#0e000000")
 
-            MouseArea {
-                id: addMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                enabled: !root.handoffAdding
-                onClicked: if (root.playerBridge) root.playerBridge.add_ios_handoff_shortcut()
+                    Accessible.role: Accessible.Button
+                    Accessible.name: addText.text
+
+                    // @style Button kind=text hover=addMouse.containsMouse pressed=addMouse.pressed
+                    Text {
+                        id: addText
+                        anchors.centerIn: parent
+                        text: addRow.modelData.label
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                        color: Theme.systemPrimary
+                    }
+
+                    MouseArea {
+                        id: addMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        enabled: !root.handoffAdding
+                        onClicked: if (root.playerBridge) root.playerBridge.add_ios_handoff_shortcut(addRow.modelData.toAmuseic)
+                    }
+                }
             }
         }
 
