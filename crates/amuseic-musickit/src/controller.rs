@@ -1165,7 +1165,7 @@ impl MusicKitController {
             let Some(slot) = g.queue.insert_after(generation, last_id, item) else {
                 return Ok(false);
             };
-            let ran_out = matches!(g.state, PlaybackStates::Ended | PlaybackStates::Completed);
+            let ran_out = g.state == PlaybackStates::Completed;
             if ran_out {
                 g.queue.current_index = Some(slot);
             }
