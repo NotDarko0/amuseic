@@ -2362,9 +2362,26 @@ impl LibraryStore {
         self.invalidate_details_of_kind(LibraryDetailKind::Artist);
     }
 
+    fn stored_album_artist(&self, song_id: &str) -> Option<String> {
+        #[derive(serde::Deserialize)]
+        struct Tags {
+            #[serde(default)]
+            album_artist: String,
+        }
+        let daap_id = self.daap_id_for_song(song_id)?;
+        let tags = self.song_tags::<Tags>(&[daap_id]).remove(&daap_id)?;
+        Some(tags.album_artist)
+    }
+
     /// Moves songs whose album or artist name was edited to the album or artist of that
-    /// name, until Apple assigns the real IDs. One renamed as a whole keeps its ID.
-    pub fn regroup_edited_songs(&self, tracks: &mut [TrackItem]) {
+    /// name, until Apple assigns the real IDs. One renamed as a whole to a new name keeps its ID.
+    /// `album_artists` has the edited album artists by song ID. As on Apple's side, albums with
+    /// the same name and album artist are one.
+    pub fn regroup_edited_songs(
+        &self,
+        tracks: &mut [TrackItem],
+        album_artists: &HashMap<String, String>,
+    ) {
         let edited: HashMap<String, TrackItem> =
             tracks.iter().map(|t| (t.id.clone(), t.clone())).collect();
         let old = self.songs_by_ids(&edited.keys().cloned().collect());
@@ -2374,6 +2391,13 @@ impl LibraryStore {
             songs.retain(|song| !edited.contains_key(&song.id));
             songs
         };
+        let album_artist = |track: &TrackItem| {
+            let edited = album_artists.get(&track.id).cloned();
+            edited
+                .or_else(|| self.stored_album_artist(&track.id))
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| track.artist_name.clone())
+        };
         // Songs edited together often share the old and the new name.
         let mut album_ids: HashMap<[String; 3], String> = HashMap::new();
         let mut artist_ids: HashMap<[String; 2], String> = HashMap::new();
@@ -2381,10 +2405,24 @@ impl LibraryStore {
             let Some(old) = old.get(track.id.as_str()) else {
                 continue;
             };
-            if track.album_name != old.album_name {
-                let names =
-                    [&old.album_id, &track.album_name, &track.artist_name].map(String::clone);
+            let renamed_album = track.album_name != old.album_name;
+            let new_album_artist = album_artists.get(&track.id).is_some_and(|name| {
+                self.stored_album_artist(&track.id)
+                    .is_some_and(|old| old != *name)
+            });
+            if renamed_album || new_album_artist {
+                let artist = album_artist(track);
+                let names = [&old.album_id, &track.album_name, &artist].map(String::clone);
                 let id = album_ids.entry(names).or_insert_with(|| {
+                    let existing = others(SongFilter::AlbumName(&track.album_name))
+                        .into_iter()
+                        .find(|song| album_artist(song) == artist);
+                    if let Some(song) = existing {
+                        return song.album_id;
+                    }
+                    if !renamed_album {
+                        return old.album_id.clone();
+                    }
                     let renamed = !old.album_id.is_empty()
                         && self
                             .find_songs(SongFilter::AlbumId(&old.album_id))
@@ -2397,11 +2435,7 @@ impl LibraryStore {
                     if renamed {
                         return old.album_id.clone();
                     }
-                    others(SongFilter::AlbumName(&track.album_name))
-                        .into_iter()
-                        .find(|song| song.artist_name == track.artist_name)
-                        .map(|song| song.album_id)
-                        .unwrap_or_default()
+                    String::new()
                 });
                 if *id != old.album_id {
                     track.album_catalog_id.clear();
@@ -2412,6 +2446,12 @@ impl LibraryStore {
                 track.artists.clear();
                 let names = [&old.artist_id, &track.artist_name].map(String::clone);
                 let id = artist_ids.entry(names).or_insert_with(|| {
+                    let existing = others(SongFilter::ArtistName(&track.artist_name))
+                        .into_iter()
+                        .next();
+                    if let Some(song) = existing {
+                        return song.artist_id;
+                    }
                     let renamed = !old.artist_id.is_empty()
                         && self
                             .find_songs(SongFilter::ArtistId(&old.artist_id))
@@ -2424,11 +2464,7 @@ impl LibraryStore {
                     if renamed {
                         return old.artist_id.clone();
                     }
-                    others(SongFilter::ArtistName(&track.artist_name))
-                        .into_iter()
-                        .next()
-                        .map(|song| song.artist_id)
-                        .unwrap_or_default()
+                    String::new()
                 });
                 if *id != old.artist_id {
                     track.artist_catalog_id.clear();
@@ -6957,7 +6993,7 @@ mod tests {
             let ids = ids.iter().map(|id| format!("i.{id}")).collect();
             let mut tracks = store.songs_by_ids(&ids);
             tracks.iter_mut().for_each(change);
-            store.regroup_edited_songs(&mut tracks);
+            store.regroup_edited_songs(&mut tracks, &HashMap::new());
             tracks
         };
         let to_album =
@@ -6970,6 +7006,24 @@ mod tests {
         let whole = edit(&["a1", "a2"], &to_album("New"));
         assert!(whole.iter().all(|track| track.album_id == "l.A"));
         assert!(whole.iter().all(|track| track.album_catalog_id == "1"));
+        let joined = edit(&["a1", "a2"], &to_album("B"));
+        assert!(joined.iter().all(|track| track.album_id == "l.B"));
+        assert!(joined.iter().all(|t| t.album_catalog_id.is_empty()));
+        let same_name = edit(&["c1"], &to_album("B"));
+        assert_eq!(same_name[0].album_id, "l.C");
+        let joined = edit(&["c1"], &|track| {
+            track.album_name = "B".into();
+            track.artist_name = "X".into();
+        });
+        assert_eq!(joined[0].album_id, "l.B");
+        assert_eq!(joined[0].artist_id, "r.X");
+        store.put_songs(&joined);
+        let found = store.search_local("B").unwrap();
+        let albums = found.shelves.iter().find(|s| s.title == "Albums").unwrap();
+        let ids: Vec<_> = albums.items.iter().map(|a| a.id.as_str()).collect();
+        assert_eq!(ids, ["l.B"]);
+        assert_eq!(store.local_album_detail("l.C").unwrap().resource_id, "l.B");
+        store.put_songs(&songs[3..]);
         let artist = edit(&["a1"], &|track| track.artist_name = "Y".into());
         assert_eq!(artist[0].artist_id, "r.Y");
         assert_eq!(artist[0].artist_catalog_id, "");
@@ -6998,6 +7052,82 @@ mod tests {
 
         store.put_songs(&songs[..2]);
         assert_eq!(store.local_album_detail("l.A").unwrap().title, "A");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn songs_are_read_again_only_after_a_write() {
+        let base = temp_base("song-list-cache");
+        let store = LibraryStore::new(Some(base.clone()));
+        let track = TrackItem {
+            id: "i.1".into(),
+            title: "Old".into(),
+            kind: "library-songs".into(),
+            in_library: true,
+            ..Default::default()
+        };
+        store.apply_daap_songs_sync([(1, track.clone())].into(), &[], true);
+        let first = store.songs_all().unwrap();
+        assert!(Arc::ptr_eq(&first, &store.songs_all().unwrap()));
+
+        let title = || {
+            store
+                .songs_all()
+                .unwrap()
+                .iter()
+                .next()
+                .unwrap()
+                .title()
+                .to_owned()
+        };
+        for (writer, name) in [
+            (&store, "New"),
+            (&LibraryStore::new(Some(base.clone())), "Newer"),
+        ] {
+            writer.put_songs(&[TrackItem {
+                title: name.into(),
+                ..track.clone()
+            }]);
+            assert_eq!(title(), name);
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn edited_songs_join_the_album_with_the_same_album_artist() {
+        let base = temp_base("edited-album-artist");
+        let store = LibraryStore::new(Some(base.clone()));
+        let song = |id: &str, album: &str, artist: &str| TrackItem {
+            id: format!("i.{id}"),
+            title: id.into(),
+            album_id: format!("l.{id}"),
+            album_name: album.into(),
+            artist_name: artist.into(),
+            kind: "library-songs".into(),
+            in_library: true,
+            ..Default::default()
+        };
+        let songs = [
+            song("divide", "Divide", "Ed"),
+            song("other", "Divide", "Ed & Khalid"),
+            song("upload", "Upload", "Ed & Khalid"),
+        ];
+        store.apply_daap_songs_sync((1..).zip(songs).collect(), &[], true);
+        store.rebuild_daap_derived_collections();
+        let tags = ["Ed", "Someone", "Khalid"].map(|name| HashMap::from([("album_artist", name)]));
+        store.save_song_tags((1..).zip(&tags), &[], true);
+
+        let album_id = |id: &str, album: &str, album_artist: &str| {
+            let mut tracks = store.songs_by_ids(&[id.to_owned()].into());
+            tracks[0].album_name = album.into();
+            let album_artists = HashMap::from([(id.to_owned(), album_artist.to_owned())]);
+            store.regroup_edited_songs(&mut tracks, &album_artists);
+            tracks[0].album_id.clone()
+        };
+        assert_eq!(album_id("i.upload", "Divide", "Ed"), "l.divide");
+        assert_eq!(album_id("i.upload", "Divide", "Khalid"), "l.upload");
+        assert_eq!(album_id("i.other", "Divide", "Ed"), "l.divide");
+        assert_eq!(album_id("i.other", "Divide", "Nobody"), "l.other");
         let _ = std::fs::remove_dir_all(&base);
     }
 

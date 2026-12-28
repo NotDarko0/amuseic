@@ -610,6 +610,16 @@ pub struct ContainerItemInput {
 pub struct LibraryDb {
     path: Option<PathBuf>,
     conn: Mutex<Connection>,
+    /// The last loaded songs, and [`change_stamp`] at that time.
+    songs: Mutex<Option<(ChangeStamp, Arc<SongList>)>>,
+}
+
+/// Differs after every write to the library, by this connection or by another one.
+type ChangeStamp = (u64, i64);
+
+fn change_stamp(conn: &Connection) -> rusqlite::Result<ChangeStamp> {
+    let by_others = conn.query_row("PRAGMA data_version", [], |row| row.get(0))?;
+    Ok((conn.total_changes(), by_others))
 }
 
 impl std::fmt::Debug for LibraryDb {
@@ -635,6 +645,7 @@ impl LibraryDb {
         Ok(Self {
             path,
             conn: Mutex::new(conn),
+            songs: Mutex::default(),
         })
     }
 
@@ -918,12 +929,19 @@ impl LibraryDb {
             return None;
         }
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let stamp = change_stamp(&conn).ok()?;
+        let mut saved = self.songs.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, songs)) = saved.as_ref().filter(|(at, _)| *at == stamp) {
+            return Some(songs.clone());
+        }
         let tracks = query_items(&conn, 8, SongFilter::All).ok()?;
         let mut builder = SongListBuilder::default();
         for t in &tracks {
             builder.push(t);
         }
-        Some(Arc::new(builder.finish()))
+        let songs = Arc::new(builder.finish());
+        *saved = Some((stamp, songs.clone()));
+        Some(songs)
     }
 
     pub fn find_songs(&self, filter: SongFilter<'_>) -> rusqlite::Result<Vec<TrackItem>> {
