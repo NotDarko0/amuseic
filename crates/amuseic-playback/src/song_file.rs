@@ -77,7 +77,7 @@ fn collect_song_files(folder: &Path, found: &mut FolderSongs) {
         match entry.file_type() {
             // False for a link to a folder, which could lead back here.
             Ok(kind) if kind.is_dir() => collect_song_files(&path, found),
-            Ok(_) if has_song_extension(&path) && !path.is_dir() => found.songs.push(path),
+            Ok(_) if has_song_extension(&path) && path.is_file() => found.songs.push(path),
             Ok(_) => {}
             Err(err) => found.unreadable.push((path, err)),
         }
