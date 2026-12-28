@@ -1465,7 +1465,24 @@ impl LibraryStore {
             }
             Some(Ok(false)) | None => return false,
         }
+        // The rebuild drops what only a sync knows. Empty names make the match go by ID alone.
+        let albums: Vec<_> = self
+            .read_albums()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|a| {
+                let name = String::new();
+                (a.id, name, a.is_favorited, a.date_added_unix, a.bg_color)
+            })
+            .collect();
+        let artists: Vec<_> = self
+            .read_artists()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|a| (a.id, String::new(), a.is_favorited))
+            .collect();
         self.rebuild_daap_derived_collections();
+        self.apply_daap_groups_metadata(&albums, &HashMap::new(), &artists);
         self.invalidate_details_of_kind(LibraryDetailKind::Album);
         self.invalidate_details_of_kind(LibraryDetailKind::Artist);
         true
@@ -6108,6 +6125,39 @@ mod tests {
 
     fn titles<T>(items: &[T], title: impl Fn(&T) -> &str) -> Vec<String> {
         items.iter().map(|item| title(item).to_owned()).collect()
+    }
+
+    #[test]
+    fn restoring_artist_names_corrects_albums_and_keeps_favorites() {
+        let (store, base) = daap_library();
+        let (mut albums, mut artists) =
+            (store.read_albums().unwrap(), store.read_artists().unwrap());
+        let moon = albums.iter_mut().find(|a| a.id == "l.moon").unwrap();
+        moon.subtitle = "Xiu Xiu".into();
+        moon.is_favorited = true;
+        let air = artists.iter_mut().find(|a| a.id == "r.air").unwrap();
+        air.title = "Xiu Xiu".into();
+        air.is_favorited = true;
+        store.save_albums(albums);
+        store.save_artists(artists);
+        let tags = serde_json::json!({ "artist": "Air" });
+        store.save_song_tags([(1, &tags), (2, &tags)], &[], true);
+        drop(store);
+        rusqlite::Connection::open(base.join("library-cache/library.db"))
+            .unwrap()
+            .execute_batch("ALTER TABLE item_extra DROP COLUMN artist_name")
+            .unwrap();
+
+        let store = LibraryStore::new(Some(base.clone()));
+        assert!(store.rebuild_after_artist_names_restored());
+        let (albums, artists) = (store.read_albums().unwrap(), store.read_artists().unwrap());
+        let moon = albums.iter().find(|a| a.id == "l.moon").unwrap();
+        assert_eq!((moon.subtitle.as_str(), moon.is_favorited), ("Air", true));
+        let air = artists.iter().find(|a| a.id == "r.air").unwrap();
+        assert_eq!((air.title.as_str(), air.is_favorited), ("Air", true));
+        assert_eq!(albums.iter().filter(|a| a.is_favorited).count(), 1);
+        assert!(!store.rebuild_after_artist_names_restored());
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
