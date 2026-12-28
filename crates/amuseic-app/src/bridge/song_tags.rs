@@ -127,6 +127,12 @@ impl LoadedSongTags {
         }
     }
 
+    /// Sort key by disc and track. No disc counts as the first, and no track goes last.
+    fn album_position(&self) -> (u16, bool, u16) {
+        let track = self.tags.track_number;
+        (self.tags.disc_number.max(1), track == 0, track)
+    }
+
     fn wanted_cover<'a>(&'a self, cover: Option<&'a NewCover>) -> Option<&'a str> {
         match cover? {
             NewCover::Image(url) => Some(url),
@@ -246,12 +252,13 @@ impl qobject::AuthBridge {
             let changed_covers = changed_catalog_covers(&tracks);
             let daap_ids: Vec<u32> = tracks.iter().map(|(_, daap_id)| *daap_id).collect();
             let mut synced = shared_library_store().song_tags(&daap_ids);
-            let songs: Vec<_> = tracks
+            let mut songs: Vec<_> = tracks
                 .into_iter()
                 .map(|(track, daap_id)| {
                     LoadedSongTags::from_library(track, daap_id, synced.remove(&daap_id))
                 })
                 .collect();
+            songs.sort_by_key(LoadedSongTags::album_position);
             let missing: Vec<u32> = songs
                 .iter()
                 .filter(|song| !song.complete)
@@ -917,6 +924,23 @@ mod tests {
         // Unedited, so nothing counts as changed.
         let saved: Vec<DaapSongTags> = serde_json::from_value(form).unwrap();
         assert_eq!(saved, [song.tags]);
+    }
+
+    #[test]
+    fn songs_sort_by_disc_then_track() {
+        let positions = [(2, 1), (1, 0), (1, 10), (0, 2), (1, 1)];
+        let mut songs: Vec<_> = (1..)
+            .zip(positions)
+            .map(|(daap_id, (disc_number, track_number))| {
+                let mut song = library_song(daap_id);
+                song.tags.disc_number = disc_number;
+                song.tags.track_number = track_number;
+                song
+            })
+            .collect();
+        songs.sort_by_key(LoadedSongTags::album_position);
+        let order: Vec<_> = songs.iter().map(|song| song.daap_id).collect();
+        assert_eq!(order, [5, 4, 3, 2, 1]);
     }
 
     #[test]
