@@ -13,6 +13,7 @@ receive keystrokes instead of playback shortcuts.
 | Toggle Up Next | `Q` | |
 | Open fullscreen player | `F` | Requires a current track. |
 | Focus search | System Find shortcut | Uses Qt's `StandardKey.Find`. |
+| Select all songs | `Ctrl+A` (`⌘A` on macOS) | Selects the list you last clicked, or the main list of the page. For Up Next, click a song in it first. A long queue and the Songs page load as you scroll, and only the loaded songs are selected. |
 | Edit info of the selected songs | `Ctrl+I` (`⌘I` on macOS) | Library songs, signed in with an Apple Account. |
 | Navigate back / forward | `Alt+Left` / `Alt+Right` | |
 | Navigate back / forward | `Ctrl+[` / `Ctrl+]` | Alternative bindings. |

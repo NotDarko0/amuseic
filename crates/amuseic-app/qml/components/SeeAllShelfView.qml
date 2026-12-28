@@ -25,6 +25,7 @@ ColumnLayout {
 
     TrackSelection {
         id: shelfSelection
+        isPageList: true
         tracks: seeAllCol.shelfTracks
     }
 

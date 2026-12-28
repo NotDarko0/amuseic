@@ -3612,6 +3612,7 @@ ColumnLayout {
 
         TrackSelection {
             id: detailTrackSelection
+            isPageList: true
             tracks: root.sortedTracks
             dragEnabled: !detailTrackList.canReorderPlaylist
         }

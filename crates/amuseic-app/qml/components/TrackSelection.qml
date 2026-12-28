@@ -12,13 +12,20 @@ Item {
 
     property var tracks: []
     property bool dragEnabled: true
+    // Select All uses this list when no list has a selection.
+    property bool isPageList: false
+    readonly property bool onScreen: parent !== null && parent.visible && tracks.length > 0
     property bool dragging: false
     property var indices: []
     property int anchor: -1
 
     onTracksChanged: clear()
     onIndicesChanged: publish()
-    Component.onDestruction: if (Router.selectionOwner === root) Router.bridge.publish_selection("[]")
+    Component.onCompleted: if (isPageList) Router.pageSelections = Router.pageSelections.concat([root])
+    Component.onDestruction: {
+        if (isPageList) Router.pageSelections = Router.pageSelections.filter(s => s !== root)
+        if (Router.selectionOwner === root) Router.bridge.publish_selection("[]")
+    }
 
     // Pages stay loaded after navigation, so a selection could outlive its view.
     Connections {
@@ -61,6 +68,11 @@ Item {
         }
         root.anchor = i
         root.indices = [i]
+    }
+
+    function selectAll() {
+        root.indices = Array.from(root.tracks, (_, i) => i)
+        if (root.anchor < 0) root.anchor = 0
     }
 
     function selectedTracks() {

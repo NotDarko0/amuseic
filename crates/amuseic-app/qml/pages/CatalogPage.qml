@@ -46,6 +46,7 @@ ColumnLayout {
 
     TrackSelection {
         id: tracksSelection
+        isPageList: true
         tracks: root.tracks
     }
 
