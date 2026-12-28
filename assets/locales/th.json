@@ -3212,12 +3212,20 @@
     "value": "อัปโหลดแล้วโดยไม่มีหน้าปก"
   },
   "Amuseic.SongUpload.Drop": {
-    "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
-    "value": "วางเพลงเพื่ออัปโหลด"
+    "description": "Shown over the Songs or Recently Added page while files or folders are dragged onto it.",
+    "value": "วางเพลงหรือโฟลเดอร์เพื่ออัปโหลด"
+  },
+  "Amuseic.SongUpload.EmptyFolder": {
+    "description": "Reason shown after a folder name when it holds no songs to upload.",
+    "value": "ไม่มีเพลงในโฟลเดอร์นี้"
   },
   "Amuseic.SongUpload.Failed": {
     "description": "Reason shown after a file name when Apple Music did not take the song.",
     "value": "ไม่สามารถอัปโหลดเพลงนี้ได้"
+  },
+  "Amuseic.SongUpload.Folder": {
+    "description": "Button on the Songs page, and title of the folder picker, for uploading every song in a folder to the user's library.",
+    "value": "อัปโหลดโฟลเดอร์…"
   },
   "Amuseic.SongUpload.Progress": {
     "description": "Label of the upload button, and a short message on other pages, while songs are uploading.",
@@ -3230,6 +3238,10 @@
   "Amuseic.SongUpload.Unreadable": {
     "description": "Reason shown after a file name when the file is damaged or can't be opened.",
     "value": "ไม่สามารถอ่านไฟล์นี้ได้"
+  },
+  "Amuseic.SongUpload.UnreadableFolder": {
+    "description": "Reason shown after a folder name when the folder can't be opened.",
+    "value": "ไม่สามารถอ่านโฟลเดอร์นี้ได้"
   },
   "Amuseic.SongUpload.Unsupported": {
     "description": "Reason shown after a file name when its format can't be uploaded.",

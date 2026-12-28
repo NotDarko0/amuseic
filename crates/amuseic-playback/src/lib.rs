@@ -34,7 +34,7 @@ pub use fairplay::{
 pub use media_controls::{OsMediaCommand, OsMediaControls};
 pub use native_hls::{NativeHlsBackend, decode_audio_bytes};
 pub use sing::{SharedSingEngine, SingBackendMode, SingModeEngine, SingModelKind};
-pub use song_file::{SongFile, SongFileError, read_song_file};
+pub use song_file::{SongFile, SongFileError, find_song_files, read_song_file};
 pub use sound_check::{SOUND_CHECK_TARGET_LUFS, SoundCheckMeter, loudness_db_to_gain};
 pub use traits::{
     AudioFormat, AudioQuality, BackendState, BoxFuture, CrossfadeConfig, CrossfadeCurve,

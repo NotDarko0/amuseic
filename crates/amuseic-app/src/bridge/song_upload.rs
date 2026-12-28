@@ -1,24 +1,26 @@
 use super::library_sync::spawn_library_sync_after_change;
 use super::qobject;
 use super::state::{log_error, log_info, shared_hls_backend, shared_runtime};
-use amuseic_playback::{SongFileError, read_song_file};
+use amuseic_playback::{SongFileError, find_song_files, read_song_file};
 use cxx_qt::Threading;
 use cxx_qt_lib::QString;
 use serde_json::json;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 
 const UNSUPPORTED: &str = "Amuseic.SongUpload.Unsupported";
 const TOO_LARGE: &str = "Amuseic.SongUpload.TooLarge";
 const UNREADABLE: &str = "Amuseic.SongUpload.Unreadable";
+const EMPTY_FOLDER: &str = "Amuseic.SongUpload.EmptyFolder";
+const UNREADABLE_FOLDER: &str = "Amuseic.SongUpload.UnreadableFolder";
 const FAILED: &str = "Amuseic.SongUpload.Failed";
 const COVER_FAILED: &str = "Amuseic.SongUpload.CoverFailed";
 
 impl qobject::AuthBridge {
     /// Uploads local songs to the cloud library, one at a time. `urls_json` is an array of
-    /// file addresses. `song_upload_total` is 0 again once all are finished, and
-    /// `song_upload_errors` then lists the files that went wrong, as `{file, key}` with the
-    /// string key of the reason.
+    /// file and folder addresses; a folder stands for all songs in it. `song_upload_total` is
+    /// 0 again once all are finished, and `song_upload_errors` then lists the files that went
+    /// wrong, as `{file, key}` with the string key of the reason.
     pub fn upload_songs(mut self: Pin<&mut Self>, urls_json: &QString) {
         if self.song_upload_total > 0 {
             return;
@@ -45,20 +47,22 @@ impl qobject::AuthBridge {
         let qt_thread = self.qt_thread();
         let account = signed_in_account();
         shared_runtime().spawn_blocking(move || {
-            let mut errors = Vec::new();
+            let (songs, mut errors) = songs_to_upload(&urls);
+            let total = i32::try_from(songs.len()).unwrap_or(i32::MAX);
+            if total > 0 {
+                let _ = qt_thread.queue(move |qobj| qobj.set_song_upload_total(total));
+            }
             let mut uploaded = false;
-            for (current, url) in (1..).zip(&urls) {
+            for (current, path) in (1..).zip(&songs) {
                 // The rest must not end up in the library of the next account.
                 if signed_in_account() != account {
                     break;
                 }
                 let _ = qt_thread.queue(move |qobj| qobj.set_song_upload_current(current));
-                let path = super::auth::resolve_local_file_path(url);
-                let result = upload(&path, account.as_deref());
+                let result = upload(path, account.as_deref());
                 uploaded |= matches!(result, Ok(()) | Err(COVER_FAILED));
                 if let Err(key) = result {
-                    let file = path.file_name().unwrap_or(path.as_os_str());
-                    errors.push(json!({ "file": file.to_string_lossy(), "key": key }));
+                    errors.push(upload_error(path, key));
                 }
             }
             let same_account = signed_in_account() == account;
@@ -74,6 +78,34 @@ impl qobject::AuthBridge {
             });
         });
     }
+}
+
+/// Replaces each folder with the songs in it, and lists the folders that gave none.
+fn songs_to_upload(urls: &[String]) -> (Vec<PathBuf>, Vec<serde_json::Value>) {
+    let mut songs = Vec::new();
+    let mut errors = Vec::new();
+    for url in urls {
+        let path = super::auth::resolve_local_file_path(url);
+        if !path.is_dir() {
+            songs.push(path);
+            continue;
+        }
+        let found = find_song_files(&path);
+        if found.songs.is_empty() && found.unreadable.is_empty() {
+            errors.push(upload_error(&path, EMPTY_FOLDER));
+        }
+        for (folder, err) in &found.unreadable {
+            log_error("library", &format!("Upload of {}: {err}", folder.display()));
+            errors.push(upload_error(folder, UNREADABLE_FOLDER));
+        }
+        songs.extend(found.songs);
+    }
+    (songs, errors)
+}
+
+fn upload_error(path: &Path, key: &str) -> serde_json::Value {
+    let file = path.file_name().unwrap_or(path.as_os_str());
+    json!({ "file": file.to_string_lossy(), "key": key })
 }
 
 fn signed_in_account() -> Option<String> {

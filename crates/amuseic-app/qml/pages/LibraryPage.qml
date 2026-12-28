@@ -36,6 +36,7 @@ ColumnLayout {
     signal sortSongsRequested(string key, bool asc)
     signal shuffleSongsRequested()
     signal uploadSongsRequested()
+    signal uploadFolderRequested()
     signal uploadErrorsDismissed()
     property bool canUploadSongs: false
     property int uploadCurrent: 0
@@ -459,6 +460,38 @@ ColumnLayout {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.uploadSongsRequested()
+                }
+            }
+
+            // @style Button.icon hover=uploadFolderMouse.containsMouse pressed=uploadFolderMouse.pressed morph
+            Rectangle {
+                visible: root.isSongsView && root.canUploadSongs && root.uploadTotal === 0
+                Layout.preferredWidth: 38
+                Layout.preferredHeight: 38
+                radius: height / 2
+                color: uploadFolderMouse.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary
+
+                Accessible.role: Accessible.Button
+                Accessible.name: Strings.t("Amuseic.SongUpload.Folder")
+                Accessible.onPressAction: root.uploadFolderRequested()
+
+                // @style Button.icon kind=icon hover=uploadFolderMouse.containsMouse pressed=uploadFolderMouse.pressed
+                SvgIcon {
+                    anchors.centerIn: parent
+                    width: 16
+                    height: 16
+                    iconWidth: 16
+                    iconHeight: 16
+                    source: "qrc:/icons/library/folder.svg"
+                    iconColor: Theme.systemPrimary
+                }
+
+                MouseArea {
+                    id: uploadFolderMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.uploadFolderRequested()
                 }
             }
         }

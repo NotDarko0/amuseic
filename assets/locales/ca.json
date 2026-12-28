@@ -3212,12 +3212,20 @@
     "value": "S’ha pujat sense la portada."
   },
   "Amuseic.SongUpload.Drop": {
-    "description": "Shown over the Songs or Recently Added page while files are dragged onto it.",
-    "value": "Deixa anar cançons per pujar-les"
+    "description": "Shown over the Songs or Recently Added page while files or folders are dragged onto it.",
+    "value": "Deixa anar cançons o carpetes per pujar-les"
+  },
+  "Amuseic.SongUpload.EmptyFolder": {
+    "description": "Reason shown after a folder name when it holds no songs to upload.",
+    "value": "No hi ha cap cançó en aquesta carpeta."
   },
   "Amuseic.SongUpload.Failed": {
     "description": "Reason shown after a file name when Apple Music did not take the song.",
     "value": "No s’ha pogut pujar aquesta cançó."
+  },
+  "Amuseic.SongUpload.Folder": {
+    "description": "Button on the Songs page, and title of the folder picker, for uploading every song in a folder to the user's library.",
+    "value": "Puja una carpeta…"
   },
   "Amuseic.SongUpload.Progress": {
     "description": "Label of the upload button, and a short message on other pages, while songs are uploading.",
@@ -3230,6 +3238,10 @@
   "Amuseic.SongUpload.Unreadable": {
     "description": "Reason shown after a file name when the file is damaged or can't be opened.",
     "value": "No s’ha pogut llegir aquest fitxer."
+  },
+  "Amuseic.SongUpload.UnreadableFolder": {
+    "description": "Reason shown after a folder name when the folder can't be opened.",
+    "value": "No s’ha pogut llegir aquesta carpeta."
   },
   "Amuseic.SongUpload.Unsupported": {
     "description": "Reason shown after a file name when its format can't be uploaded.",
