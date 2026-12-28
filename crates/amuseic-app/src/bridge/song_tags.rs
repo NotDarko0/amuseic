@@ -321,31 +321,38 @@ impl qobject::AuthBridge {
 
     /// Downloads `cover` to a file that can be dragged out of the app, and sets
     /// `song_tags_cover_file` to `{cover, file}` with its file URL.
-    pub fn prepare_cover_file(self: Pin<&mut Self>, cover: &QString) {
+    pub fn prepare_cover_file(mut self: Pin<&mut Self>, cover: &QString) {
         let Some(song) = self.song_tags_loaded.first() else {
             return;
         };
         let tags = song.tags.clone();
         let cover = cover.to_string();
         let request = self.song_tags_request.load(Ordering::Acquire);
+        let wanted = Some((request, cover.clone()));
+        if self.song_tags_cover_wanted == wanted {
+            return;
+        }
+        self.as_mut().rust_mut().get_mut().song_tags_cover_wanted = wanted.clone();
         let qt_thread = self.qt_thread();
         shared_runtime().spawn_blocking(move || {
-            let (dir, file) = match write_cover_file(&cover, &tags) {
-                Ok(written) => written,
-                Err(err) => {
-                    log_error(
-                        "library",
-                        &format!("Could not prepare the cover file: {err}"),
-                    );
-                    return;
-                }
-            };
-            let reply = json!({ "cover": cover, "file": file }).to_string();
+            let written = write_cover_file(&cover, &tags);
+            if let Err(err) = &written {
+                log_error(
+                    "library",
+                    &format!("Could not prepare the cover file: {err}"),
+                );
+            }
             let _ = qt_thread.queue(move |mut qobj| {
-                if qobj.song_tags_request.load(Ordering::Acquire) != request {
+                if qobj.song_tags_cover_wanted != wanted {
                     return;
                 }
-                qobj.as_mut().rust_mut().get_mut().song_tags_cover_dir = Some(dir);
+                let state = qobj.as_mut().rust_mut().get_mut();
+                let Ok((dir, file)) = written else {
+                    state.song_tags_cover_wanted = None;
+                    return;
+                };
+                state.song_tags_cover_dir = Some(dir);
+                let reply = json!({ "cover": cover, "file": file }).to_string();
                 qobj.set_song_tags_cover_file(QString::from(&reply));
             });
         });
@@ -825,7 +832,13 @@ fn cover_file_name(tags: &DaapSongTags, image: &[u8]) -> String {
     } else {
         &tags.album
     };
-    let name: String = format!("{} - {release}", tags.artist)
+    // Never the release alone, because Windows refuses names such as `CON`.
+    let artist = if tags.artist.is_empty() {
+        "Cover"
+    } else {
+        &tags.artist
+    };
+    let name: String = format!("{artist} - {release}")
         .chars()
         .map(|c| match c {
             '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
@@ -1007,6 +1020,8 @@ mod tests {
         assert_eq!(cover_file_name(&tags, b"\xff\xd8"), "AC_DC - Who_ Me_.jpg");
         tags.album.clear();
         assert_eq!(cover_file_name(&tags, b"\x89PNG"), "AC_DC - Azizam.png");
+        tags.artist.clear();
+        assert_eq!(cover_file_name(&tags, b"\x89PNG"), "Cover - Azizam.png");
     }
 
     #[test]

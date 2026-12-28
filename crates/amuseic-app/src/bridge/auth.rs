@@ -114,6 +114,8 @@ pub struct AuthBridgeRust {
     pub(super) song_tags_catalog_cover: QString,
     pub(super) song_tags_cover_file: QString,
     pub(super) song_tags_cover_dir: Option<tempfile::TempDir>,
+    /// The form request and cover that `song_tags_cover_file` is, or will be, for.
+    pub(super) song_tags_cover_wanted: Option<(u32, String)>,
     pub(super) song_tags_lyrics: QString,
     pub(super) song_tags_error: QString,
     pub(super) song_tags_revision: i32,
@@ -176,6 +178,7 @@ impl Default for AuthBridgeRust {
             song_tags_catalog_cover: QString::default(),
             song_tags_cover_file: QString::default(),
             song_tags_cover_dir: None,
+            song_tags_cover_wanted: None,
             song_tags_lyrics: QString::default(),
             song_tags_error: QString::default(),
             song_tags_revision: 0,
