@@ -20,6 +20,8 @@ Item {
     property string catalogCover: ""
     // {text, from_apple_music} of the one open song, once lyricsRequested was answered.
     property string lyricsJson: ""
+    // {cover, file} once coverFileRequested was answered.
+    property string coverFileJson: ""
     property string errorKey: ""
     // Songs loaded so far, or saved before an error, out of progressTotal.
     property int progressDone: 0
@@ -42,6 +44,14 @@ Item {
     property string pickedCover: ""
     property string pasteErrorKey: ""
     onPickedCoverChanged: pasteErrorKey = ""
+    readonly property string shownCover: pickedCover.length > 0 ? pickedCover : currentCover
+    // File URL of the shown cover, or empty until it has been downloaded.
+    readonly property string coverDragUrl: {
+        if (shownCover.startsWith("file:")) return shownCover
+        const ready = coverFileJson.length > 0 ? JSON.parse(coverFileJson) : {}
+        return ready.cover === shownCover ? ready.file : ""
+    }
+    property bool draggingCover: false
     readonly property bool restoresCover: pickedCover.length > 0 && pickedCover === catalogCover
 
     readonly property var lyrics: lyricsJson.length > 0 ? JSON.parse(lyricsJson) : null
@@ -84,6 +94,7 @@ Item {
 
     signal saveRequested(string editedJson, string cover, string lyrics)
     signal lyricsRequested()
+    signal coverFileRequested(string cover)
     signal closed()
 
     onLyricsOpenChanged: {
@@ -166,6 +177,7 @@ Item {
     ListModel { id: rows }
 
     readonly property int fieldHeight: 28
+    readonly property int numberWidth: Math.round(50 * Typography.fontScale)
     readonly property int songRowSpacing: 5
     readonly property int discHeaderHeight: 24
     // Disc number for each song that starts a disc, else 0. Empty when all are on one disc.
@@ -468,9 +480,31 @@ Item {
 
     component NumberField: LineField {
         Layout.fillWidth: false
-        Layout.preferredWidth: 50
+        Layout.preferredWidth: modal.numberWidth
         horizontalAlignment: TextInput.AlignHCenter
         validator: RegularExpressionValidator { regularExpression: /[0-9]{0,4}/ }
+    }
+
+    // Lets the cover be dragged out of the app as a file.
+    component CoverMouse: MouseArea {
+        id: coverMouse
+        required property Item cover
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        drag.target: modal.coverDragUrl.length > 0 ? draggedCover : null
+        onEntered: if (modal.shownCover.length > 0 && modal.coverDragUrl.length === 0) modal.coverFileRequested(modal.shownCover)
+        onPressed: cover.grabToImage(result => draggedCover.Drag.imageSource = result.url, Qt.size(96, 96))
+
+        Item {
+            id: draggedCover
+            Drag.active: coverMouse.drag.active
+            Drag.dragType: Drag.Automatic
+            Drag.supportedActions: Qt.CopyAction
+            Drag.mimeData: ({ "text/uri-list": modal.coverDragUrl })
+            Drag.hotSpot: Qt.point(48, 48)
+            Drag.onActiveChanged: modal.draggingCover = Drag.active
+        }
     }
 
     component PushButton: Rectangle {
@@ -536,7 +570,7 @@ Item {
     DropArea {
         id: coverDrop
         anchors.fill: dialogCard
-        enabled: modal.loaded && !modal.busy && !modal.lyricsOpen
+        enabled: modal.loaded && !modal.busy && !modal.lyricsOpen && !modal.draggingCover
         onEntered: drag => { drag.accepted = modal.isCoverFile(drag.urls) }
         onDropped: drop => {
             if (!modal.isCoverFile(drop.urls)) return
@@ -620,18 +654,11 @@ Item {
                     Layout.preferredHeight: 72
 
                     ArtworkImage {
+                        id: headerCover
                         anchors.fill: parent
                         cornerRadius: 6
-                        sourceUrl: modal.restoresCover ? modal.catalogCover : modal.currentCover
+                        sourceUrl: modal.shownCover
 
-                        Image {
-                            anchors.fill: parent
-                            visible: modal.pickedCover.length > 0 && !modal.restoresCover
-                            source: visible ? modal.pickedCover : ""
-                            sourceSize: Qt.size(288, 288)
-                            fillMode: Image.PreserveAspectCrop
-                            asynchronous: true
-                        }
                         Rectangle {
                             anchors.fill: parent
                             visible: coverDrop.containsDrag
@@ -652,11 +679,9 @@ Item {
                             : (Theme.isDark ? "#22ffffff" : "#18000000")
                     }
 
-                    MouseArea {
+                    CoverMouse {
                         id: headerCoverMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
+                        cover: headerCover
                         onClicked: modal.selectTab("artwork")
                     }
                 }
@@ -991,18 +1016,10 @@ Item {
                         }
 
                         ArtworkImage {
+                            id: artworkCover
                             anchors.fill: parent
                             cornerRadius: 8
-                            sourceUrl: modal.restoresCover ? modal.catalogCover : modal.currentCover
-
-                            Image {
-                                anchors.fill: parent
-                                visible: modal.pickedCover.length > 0 && !modal.restoresCover
-                                source: visible ? modal.pickedCover : ""
-                                sourceSize: Qt.size(448, 448)
-                                fillMode: Image.PreserveAspectCrop
-                                asynchronous: true
-                            }
+                            sourceUrl: modal.shownCover
                         }
 
                         Rectangle {
@@ -1013,10 +1030,9 @@ Item {
                             border.color: Theme.isDark ? "#24ffffff" : "#18000000"
                         }
 
-                        MouseArea {
-                            anchors.fill: parent
+                        CoverMouse {
+                            cover: artworkCover
                             enabled: !modal.busy
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: modal.pickCover()
                         }
                     }
@@ -1374,7 +1390,6 @@ Item {
                                     spacing: 6
 
                                     NumberField {
-                                        Layout.preferredWidth: 42
                                         label: Strings.t("Amuseic.EditInfo.Track")
                                         value: songRow.number
                                         onTextChanged: if (text !== songRow.number) rows.setProperty(songRow.index, "number", text)
@@ -1392,7 +1407,7 @@ Item {
 
                                 Text {
                                     Layout.fillWidth: true
-                                    Layout.leftMargin: 48
+                                    Layout.leftMargin: modal.numberWidth + 6
                                     visible: text.length > 0
                                     text: songRow.oldText
                                     textFormat: Text.PlainText

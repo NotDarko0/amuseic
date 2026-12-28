@@ -217,6 +217,17 @@ Item {
             compare(saveSpy.signalArguments[0][1], "file:///tmp/cover.png")
         }
 
+        function test_onlyTheShownCoverCanBeDraggedOut() {
+            form.currentCover = "https://example.com/{w}x{h}.jpg"
+            compare(form.coverDragUrl, "")
+            form.coverFileJson = JSON.stringify({ cover: "https://example.com/other.jpg", file: "file:///tmp/other.jpg" })
+            compare(form.coverDragUrl, "")
+            form.coverFileJson = JSON.stringify({ cover: form.currentCover, file: "file:///tmp/a.jpg" })
+            compare(form.coverDragUrl, "file:///tmp/a.jpg")
+            form.pickedCover = "file:///tmp/picked.png"
+            compare(form.coverDragUrl, "file:///tmp/picked.png")
+        }
+
         function test_onlyOneImageFileCanBeDropped_data() {
             return [
                 { tag: "png", urls: ["file:///a/cover.png"], taken: true },

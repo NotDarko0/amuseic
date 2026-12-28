@@ -19,6 +19,7 @@ use std::pin::Pin;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
+use tempfile::TempDir;
 
 const LOAD_FAILED: &str = "Amuseic.EditInfo.LoadFailed";
 const SAVE_FAILED: &str = "Amuseic.EditInfo.SaveFailed";
@@ -29,6 +30,8 @@ const LYRICS_LOAD_FAILED: &str = "Amuseic.EditInfo.LyricsLoadFailed";
 const LYRICS_FAILED: &str = "Amuseic.EditInfo.LyricsFailed";
 /// Edge in pixels of an Apple Music cover that is put back.
 const CATALOG_COVER_SIZE: u32 = 1500;
+/// Characters of a cover file name, so that it stays under 255 bytes in any script.
+const MAX_COVER_NAME: usize = 60;
 const COVER_ATTEMPTS: u32 = 5;
 const COVER_RETRY_DELAY: Duration = Duration::from_secs(2);
 
@@ -313,6 +316,38 @@ impl qobject::AuthBridge {
                 }
                 Err(err) => fail(err),
             }
+        });
+    }
+
+    /// Downloads `cover` to a file that can be dragged out of the app, and sets
+    /// `song_tags_cover_file` to `{cover, file}` with its file URL.
+    pub fn prepare_cover_file(self: Pin<&mut Self>, cover: &QString) {
+        let Some(song) = self.song_tags_loaded.first() else {
+            return;
+        };
+        let tags = song.tags.clone();
+        let cover = cover.to_string();
+        let request = self.song_tags_request.load(Ordering::Acquire);
+        let qt_thread = self.qt_thread();
+        shared_runtime().spawn_blocking(move || {
+            let (dir, file) = match write_cover_file(&cover, &tags) {
+                Ok(written) => written,
+                Err(err) => {
+                    log_error(
+                        "library",
+                        &format!("Could not prepare the cover file: {err}"),
+                    );
+                    return;
+                }
+            };
+            let reply = json!({ "cover": cover, "file": file }).to_string();
+            let _ = qt_thread.queue(move |mut qobj| {
+                if qobj.song_tags_request.load(Ordering::Acquire) != request {
+                    return;
+                }
+                qobj.as_mut().rust_mut().get_mut().song_tags_cover_dir = Some(dir);
+                qobj.set_song_tags_cover_file(QString::from(&reply));
+            });
         });
     }
 
@@ -772,6 +807,41 @@ fn read_cover(url: &str) -> Result<Vec<u8>, String> {
         .map_err(|err| err.to_string())
 }
 
+/// Writes `cover` to a folder of its own, which is deleted with the returned handle.
+fn write_cover_file(cover: &str, tags: &DaapSongTags) -> Result<(TempDir, String), String> {
+    let image = read_cover(cover)?;
+    let dir = tempfile::tempdir().map_err(|err| err.to_string())?;
+    let path = dir.path().join(cover_file_name(tags, &image));
+    std::fs::write(&path, image).map_err(|err| format!("{}: {err}", path.display()))?;
+    let url = reqwest::Url::from_file_path(&path)
+        .map_err(|()| format!("no file URL for {}", path.display()))?;
+    Ok((dir, url.into()))
+}
+
+/// `Artist - Album.jpg`, without the characters that Windows or macOS refuse.
+fn cover_file_name(tags: &DaapSongTags, image: &[u8]) -> String {
+    let release = if tags.album.is_empty() {
+        &tags.title
+    } else {
+        &tags.album
+    };
+    let name: String = format!("{} - {release}", tags.artist)
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+            c if c.is_control() => '_',
+            c => c,
+        })
+        .take(MAX_COVER_NAME)
+        .collect();
+    let extension = if image.starts_with(b"\x89PNG") {
+        "png"
+    } else {
+        "jpg"
+    };
+    format!("{}.{extension}", name.trim_matches([' ', '.', '-']))
+}
+
 /// DAAP and catalog IDs of the Apple Music songs whose cover is not the catalog's.
 fn changed_catalog_covers(songs: &[(TrackItem, u32)]) -> Vec<(u32, String)> {
     songs
@@ -924,6 +994,32 @@ mod tests {
         // Unedited, so nothing counts as changed.
         let saved: Vec<DaapSongTags> = serde_json::from_value(form).unwrap();
         assert_eq!(saved, [song.tags]);
+    }
+
+    #[test]
+    fn a_cover_file_is_named_after_its_album() {
+        let mut tags = DaapSongTags {
+            title: "Azizam".into(),
+            artist: "AC/DC".into(),
+            album: "Who: Me?".into(),
+            ..Default::default()
+        };
+        assert_eq!(cover_file_name(&tags, b"\xff\xd8"), "AC_DC - Who_ Me_.jpg");
+        tags.album.clear();
+        assert_eq!(cover_file_name(&tags, b"\x89PNG"), "AC_DC - Azizam.png");
+    }
+
+    #[test]
+    fn a_cover_file_holds_the_image_until_its_folder_is_dropped() {
+        let source = tempfile::tempdir().unwrap();
+        let image = source.path().join("a.jpg");
+        std::fs::write(&image, b"image").unwrap();
+        let cover = reqwest::Url::from_file_path(&image).unwrap();
+        let (dir, file) = write_cover_file(cover.as_str(), &library_song(1).tags).unwrap();
+        let path = reqwest::Url::parse(&file).unwrap().to_file_path().unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"image");
+        drop(dir);
+        assert!(!path.exists());
     }
 
     #[test]
