@@ -3091,7 +3091,7 @@ impl qobject::AuthBridge {
                 Err(e) => {
                     log_error("library", &format!("Move playlist to folder failed: {e}"));
                     if let Some(old_folder_id) = old_folder_id {
-                        store.move_playlist_locally(&pid, &old_folder_id);
+                        store.undo_playlist_move(&pid, &fid, &old_folder_id);
                         let _ = qt_thread.queue(|mut qobj| {
                             qobj.as_mut().show_saved_playlists();
                             let next = qobj.as_ref().library_revision.wrapping_add(1);
