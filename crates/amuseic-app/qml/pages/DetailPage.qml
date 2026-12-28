@@ -3347,6 +3347,7 @@ ColumnLayout {
 
             TrackSelection {
                 id: topSongsSelection
+                isPageList: true
                 tracks: root.topSongsShelf ? (root.topSongsShelf.tracks || []).slice(0, 6) : []
             }
 
