@@ -12,7 +12,7 @@ Item {
 
     property var tracks: []
     property bool dragEnabled: true
-    // Select All uses this list when no list has a selection.
+    // Select All uses this list when the last clicked one is not on screen.
     property bool isPageList: false
     readonly property bool onScreen: parent !== null && parent.visible && tracks.length > 0
     property bool dragging: false

@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import "../../qml/components" as Components
 import "../../qml/pages" as Pages
 import "../../qml/singletons"
 
@@ -15,6 +16,11 @@ Item {
     }
 
     TextInput { id: otherField }
+
+    Components.TrackSelection {
+        id: otherList
+        tracks: [{ id: "a" }, { id: "b" }]
+    }
 
     Pages.DetailPage {
         id: page
@@ -72,6 +78,17 @@ Item {
             Router.selectAllTracks()
             page.visible = true
             compare(bridge.published, [])
+        }
+
+        function test_select_all_stays_in_the_clicked_list_after_a_deselect() {
+            show("album", tracks(5, 1))
+            otherList.select(0, 0)
+            otherList.select(0, Qt.ControlModifier)
+            compare(otherList.indices, [])
+            Router.selectAllTracks()
+            compare(bridge.published, ["a", "b"])
+            otherList.clear()
+            Router.selectionOwner = null
         }
 
         function test_clicking_a_track_takes_focus_from_a_text_field() {
