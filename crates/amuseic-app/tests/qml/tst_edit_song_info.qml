@@ -59,6 +59,45 @@ Item {
             tryCompare(form, "opacity", 1)
         }
 
+        function test_contentFitsWithoutScrolling_data() {
+            return [
+                { tag: "one song", count: 1, tab: "details" },
+                { tag: "album details", count: 15, tab: "details" },
+                { tag: "album songs", count: 15, tab: "songs" },
+                { tag: "two discs", count: 15, tab: "songs", secondDiscFrom: 9 }
+            ]
+        }
+
+        function test_contentFitsWithoutScrolling(data) {
+            const songs = []
+            for (let i = 1; i <= data.count; i++)
+                songs.push({ title: "Song " + i, artist: "Artist", album: "Album", composer: "", genre: "Pop", track_number: i, disc_number: i >= data.secondDiscFrom ? 2 : 1, compilation: false })
+            form.tagsJson = JSON.stringify(songs)
+            tryCompare(form, "opacity", 1)
+            form.selectTab(data.tab)
+            wait(50)
+            const lists = descendants(form, item => item.visible && item.contentHeight !== undefined && item.boundsBehavior !== undefined)
+            compare(lists.length, 1)
+            verify(lists[0].contentHeight > 0)
+            verify(lists[0].contentHeight <= lists[0].height, lists[0].contentHeight + " in " + lists[0].height)
+        }
+
+        function discHeaders() {
+            return descendants(form, item => item.visible && item.text === "FUSE.Disc").length
+        }
+
+        function test_songsAreGroupedOnlyWhenThereAreSeveralDiscs() {
+            const songs = JSON.parse(fromLibrary)
+            form.tagsJson = JSON.stringify(songs)
+            tryCompare(form, "opacity", 1)
+            form.selectTab("songs")
+            compare(discHeaders(), 0)
+            songs[1].disc_number = 2
+            form.tagsJson = JSON.stringify(songs)
+            compare(form.discStarts, [1, 2])
+            compare(discHeaders(), 2)
+        }
+
         function test_aFailedLoadShowsItsError() {
             form.errorKey = "Amuseic.EditInfo.LoadFailed"
             tryCompare(form, "opacity", 1)

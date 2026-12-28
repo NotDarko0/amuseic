@@ -165,6 +165,19 @@ Item {
 
     ListModel { id: rows }
 
+    readonly property int fieldHeight: 28
+    readonly property int songRowSpacing: 5
+    readonly property int discHeaderHeight: 24
+    // Disc number for each song that starts a disc, else 0. Empty when all are on one disc.
+    readonly property var discStarts: {
+        const discs = songs.map(song => song.disc_number || 1)
+        if (discs.every(disc => disc === discs[0])) return []
+        return discs.map((disc, i) => disc === discs[i - 1] ? 0 : disc)
+    }
+    // Follows the song count, so the song list scrolls only when the window is too short.
+    readonly property int severalHeight: Math.max(620, 246 + rows.count * (fieldHeight + songRowSpacing)
+        + discStarts.filter(disc => disc > 0).length * (discHeaderHeight + 2))
+
     function numberText(value) {
         return value > 0 ? String(value) : ""
     }
@@ -357,11 +370,11 @@ Item {
 
     component FieldLabel: Text {
         Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-        Layout.preferredWidth: 108
+        Layout.preferredWidth: 126
         horizontalAlignment: Text.AlignRight
         elide: Text.ElideRight
         font.family: Typography.fontFamily
-        font.pixelSize: 12
+        font.pixelSize: Typography.bodySize
         color: Theme.systemSecondary
     }
 
@@ -396,7 +409,7 @@ Item {
             loadedText = ""
         }
 
-        implicitHeight: 25
+        implicitHeight: modal.fieldHeight
         radius: 3
         color: Theme.isDark ? "#1a000000" : "#ffffff"
         border.width: (input && input.activeFocus) ? 1.5 : 1
@@ -413,7 +426,7 @@ Item {
             visible: (fieldBox.mixed || !fieldBox.known) && !fieldBox.edited
             text: fieldBox.known ? Strings.t("Amuseic.EditInfo.Mixed") : "…"
             font.family: Typography.fontFamily
-            font.pixelSize: 12
+            font.pixelSize: Typography.bodySize
             color: Theme.systemTertiary
         }
     }
@@ -439,7 +452,7 @@ Item {
             selectByMouse: true
             enabled: !modal.busy
             font.family: Typography.fontFamily
-            font.pixelSize: 12
+            font.pixelSize: Typography.bodySize
             color: Theme.systemPrimary
             selectionColor: Theme.accentColor
             selectedTextColor: "#ffffff"
@@ -455,7 +468,7 @@ Item {
 
     component NumberField: LineField {
         Layout.fillWidth: false
-        Layout.preferredWidth: 44
+        Layout.preferredWidth: 50
         horizontalAlignment: TextInput.AlignHCenter
         validator: RegularExpressionValidator { regularExpression: /[0-9]{0,4}/ }
     }
@@ -467,7 +480,7 @@ Item {
         property bool compact: false
         signal clicked()
         implicitWidth: Math.max(compact ? 0 : 74, pushLabel.implicitWidth + (compact ? 18 : 24))
-        implicitHeight: compact ? 24 : 26
+        implicitHeight: compact ? 26 : 28
         radius: 6
         opacity: enabled ? 1.0 : 0.45
         color: primary
@@ -488,7 +501,7 @@ Item {
             anchors.centerIn: parent
             text: pushBtn.label
             font.family: Typography.fontFamily
-            font.pixelSize: pushBtn.compact ? 11 : 12
+            font.pixelSize: pushBtn.compact ? Typography.subheadSize : Typography.bodySize
             font.weight: pushBtn.primary ? Font.DemiBold : Font.Medium
             color: pushBtn.primary ? "#ffffff" : Theme.systemPrimary
         }
@@ -535,8 +548,8 @@ Item {
     Item {
         id: dialogCard
         anchors.centerIn: parent
-        width: Math.min(modal.several ? 540 : 480, parent.width - 48)
-        height: Math.min(modal.several ? 560 : 518, parent.height - 48)
+        width: Math.min(modal.several ? 600 : 540, parent.width - 48)
+        height: Math.min(modal.several ? modal.severalHeight : 620, parent.height - 48)
         scale: modal.showsForm ? 1.0 : 0.97
 
         Behavior on scale {
@@ -589,16 +602,9 @@ Item {
 
             Rectangle {
                 anchors.fill: parent
-                radius: 12
+                topLeftRadius: 12
+                topRightRadius: 12
                 color: Theme.isDark ? "#0affffff" : "#08000000"
-
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    height: 12
-                    color: parent.color
-                }
             }
 
             RowLayout {
@@ -665,7 +671,7 @@ Item {
                         text: modal.headerTitle
                         textFormat: Text.PlainText
                         font.family: Typography.fontFamily
-                        font.pixelSize: 18
+                        font.pixelSize: Typography.title2Size
                         font.weight: Font.Medium
                         color: Theme.systemPrimary
                         elide: Text.ElideRight
@@ -677,7 +683,7 @@ Item {
                         text: modal.headerArtist
                         textFormat: Text.PlainText
                         font.family: Typography.fontFamily
-                        font.pixelSize: 13
+                        font.pixelSize: Typography.bodySize
                         color: Theme.systemSecondary
                         elide: Text.ElideRight
                     }
@@ -688,7 +694,7 @@ Item {
                         text: modal.headerAlbum
                         textFormat: Text.PlainText
                         font.family: Typography.fontFamily
-                        font.pixelSize: 13
+                        font.pixelSize: Typography.bodySize
                         color: Theme.systemSecondary
                         elide: Text.ElideRight
                     }
@@ -721,7 +727,7 @@ Item {
             anchors.leftMargin: 16
             anchors.rightMargin: 16
             anchors.topMargin: 10
-            height: 26
+            height: 30
             radius: 6
             color: Theme.isDark ? "#18ffffff" : "#10000000"
             border.width: 1
@@ -765,7 +771,7 @@ Item {
                                 anchors.centerIn: parent
                                 text: segItem.modelData.label
                                 font.family: Typography.fontFamily
-                                font.pixelSize: 12
+                                font.pixelSize: Typography.bodySize
                                 font.weight: segItem.selected ? Font.DemiBold : Font.Medium
                                 color: segItem.selected ? "#ffffff" : Theme.systemPrimary
                             }
@@ -847,7 +853,7 @@ Item {
                             visible: !modal.several
                             text: "/"
                             font.family: Typography.fontFamily
-                            font.pixelSize: 12
+                            font.pixelSize: Typography.bodySize
                             color: Theme.systemSecondary
                         }
                         NumberField { id: trackCountField; tag: "track_count"; label: Strings.t("Amuseic.EditInfo.TrackCount") }
@@ -860,13 +866,13 @@ Item {
                         Text {
                             text: "/"
                             font.family: Typography.fontFamily
-                            font.pixelSize: 12
+                            font.pixelSize: Typography.bodySize
                             color: Theme.systemSecondary
                         }
                         NumberField { id: discCountField; tag: "disc_count"; label: Strings.t("Amuseic.EditInfo.DiscCount") }
                     }
 
-                    Item { Layout.preferredWidth: 108; Layout.preferredHeight: 22 }
+                    Item { Layout.preferredWidth: 126; Layout.preferredHeight: 22 }
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 7
@@ -907,7 +913,7 @@ Item {
                             Layout.fillWidth: true
                             text: Strings.t("Amuseic.EditInfo.Compilation")
                             font.family: Typography.fontFamily
-                            font.pixelSize: 12
+                            font.pixelSize: Typography.bodySize
                             color: Theme.systemPrimary
                             elide: Text.ElideRight
 
@@ -950,7 +956,7 @@ Item {
                             textFormat: TextEdit.PlainText
                             wrapMode: TextEdit.Wrap
                             font.family: Typography.fontFamily
-                            font.pixelSize: 12
+                            font.pixelSize: Typography.bodySize
                             color: Theme.systemPrimary
                             selectionColor: Theme.accentColor
                             selectedTextColor: "#ffffff"
@@ -1044,7 +1050,7 @@ Item {
                         visible: modal.pasteErrorKey.length > 0
                         text: visible ? Strings.t(modal.pasteErrorKey) : ""
                         font.family: Typography.fontFamily
-                        font.pixelSize: 11
+                        font.pixelSize: Typography.subheadSize
                         color: Theme.systemRed
                     }
                 }
@@ -1087,7 +1093,7 @@ Item {
                             textFormat: TextEdit.PlainText
                             wrapMode: TextEdit.Wrap
                             font.family: Typography.fontFamily
-                            font.pixelSize: 12
+                            font.pixelSize: Typography.bodySize
                             color: Theme.systemPrimary
                             selectionColor: Theme.accentColor
                             selectedTextColor: "#ffffff"
@@ -1108,7 +1114,7 @@ Item {
                         visible: modal.lyrics !== null && lyricsInput.text.length === 0
                         text: Strings.t("Amuseic.EditInfo.NoLyrics")
                         font.family: Typography.fontFamily
-                        font.pixelSize: 12
+                        font.pixelSize: Typography.bodySize
                         color: Theme.systemTertiary
                     }
 
@@ -1127,7 +1133,7 @@ Item {
                     text: Strings.t("Amuseic.EditInfo.AppleMusicLyrics")
                     wrapMode: Text.WordWrap
                     font.family: Typography.fontFamily
-                    font.pixelSize: 11
+                    font.pixelSize: Typography.subheadSize
                     color: Theme.systemSecondary
                 }
             }
@@ -1243,7 +1249,7 @@ Item {
                         visible: replaceText.visible
                         text: "→"
                         font.family: Typography.fontFamily
-                        font.pixelSize: 12
+                        font.pixelSize: Typography.bodySize
                         color: Theme.systemSecondary
                     }
                     LineField {
@@ -1270,7 +1276,7 @@ Item {
                         Layout.fillWidth: true
                         text: Strings.t("Amuseic.EditInfo.Tool.TracklistHint")
                         font.family: Typography.fontFamily
-                        font.pixelSize: 11
+                        font.pixelSize: Typography.subheadSize
                         color: Theme.systemSecondary
                         wrapMode: Text.WordWrap
                     }
@@ -1294,7 +1300,7 @@ Item {
                             enabled: !modal.busy
                             textFormat: TextEdit.PlainText
                             font.family: Typography.fontFamily
-                            font.pixelSize: 12
+                            font.pixelSize: Typography.bodySize
                             color: Theme.systemPrimary
                             selectionColor: Theme.accentColor
                             selectedTextColor: "#ffffff"
@@ -1320,7 +1326,7 @@ Item {
                     textFormat: Text.PlainText
                     wrapMode: Text.WordWrap
                     font.family: Typography.fontFamily
-                    font.pixelSize: 11
+                    font.pixelSize: Typography.subheadSize
                     color: Theme.destructiveColor
                 }
 
@@ -1334,7 +1340,7 @@ Item {
                     ColumnLayout {
                         id: songRowsCol
                         width: parent.width
-                        spacing: 5
+                        spacing: modal.songRowSpacing
 
                         Repeater {
                             model: rows
@@ -1347,8 +1353,21 @@ Item {
                                 required property string oldNumber
                                 readonly property string oldText: (oldNumber !== number ? (oldNumber || "–") + "  " : "")
                                     + (oldTitle !== title || oldNumber !== number ? oldTitle : "")
+                                readonly property int startsDisc: modal.discStarts[index] || 0
                                 Layout.fillWidth: true
                                 spacing: 2
+
+                                Text {
+                                    // A disc typed in Details goes to every song, so the groups no longer hold.
+                                    visible: songRow.startsDisc > 0 && !discNumberField.edited
+                                    Layout.preferredHeight: modal.discHeaderHeight
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: Strings.t("FUSE.Disc", { discNumber: songRow.startsDisc })
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: Typography.bodySize
+                                    font.weight: Font.DemiBold
+                                    color: Theme.systemSecondary
+                                }
 
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -1379,7 +1398,7 @@ Item {
                                     textFormat: Text.PlainText
                                     elide: Text.ElideRight
                                     font.family: Typography.fontFamily
-                                    font.pixelSize: 11
+                                    font.pixelSize: Typography.subheadSize
                                     font.strikeout: true
                                     color: Theme.systemTertiary
                                 }
@@ -1432,7 +1451,7 @@ Item {
                         required property int index
                         required property string modelData
                         width: suggestionColumn.width
-                        height: 24
+                        height: 28
                         radius: 4
                         color: index === modal.suggestionIndex ? Theme.accentColor : "transparent"
                         Accessible.role: Accessible.ListItem
@@ -1447,7 +1466,7 @@ Item {
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
                             font.family: Typography.fontFamily
-                            font.pixelSize: 12
+                            font.pixelSize: Typography.bodySize
                             color: suggestion.index === modal.suggestionIndex ? "#ffffff" : Theme.systemPrimary
                         }
                         MouseArea {
@@ -1487,7 +1506,7 @@ Item {
                     visible: modal.loading && modal.several && modal.errorKey.length === 0
                     text: modal.progressDone + " / " + modal.progressTotal
                     font.family: Typography.fontFamily
-                    font.pixelSize: 11
+                    font.pixelSize: Typography.subheadSize
                     color: Theme.systemSecondary
                 }
 
@@ -1498,7 +1517,7 @@ Item {
                     maximumLineCount: 2
                     elide: Text.ElideRight
                     font.family: Typography.fontFamily
-                    font.pixelSize: 11
+                    font.pixelSize: Typography.subheadSize
                     color: Theme.destructiveColor
                 }
 
