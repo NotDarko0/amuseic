@@ -19,7 +19,7 @@ import tempfile
 import uuid
 from pathlib import Path
 
-GREATER, LESS, CONTAINS, HAS_VALUE, NO_VALUE = 2, 0, 99, 100, 101
+GREATER, LESS, BEGINS_WITH, CONTAINS, HAS_VALUE, NO_VALUE = 2, 0, 8, 99, 100, 101
 VALUE = "Dictionary Value"
 SLOT = "\ufffc"
 TEMPLATES = Path(__file__).resolve().parent.parent / "assets/shortcuts"
@@ -218,12 +218,19 @@ def dictionary(**values):
     return {"Value": {"WFDictionaryFieldValueItems": items}, "WFSerializationType": "WFDictionaryFieldValue"}
 
 
-def finish():
+def stop_music(volume):
+    return [
+        action("pausemusic", WFPlayPauseBehavior="Pause"),
+        action("setvolume", WFVolume=token(output(volume, "Device Details"))),
+    ]
+
+
+def finish(volume):
     """Report the result and end the shortcut, because Shortcuts can't leave a loop."""
     missing = count(variable("Missing"))
     moved = f"Moved {SLOT} songs to AMuseic."
     return [
-        action("pausemusic", WFPlayPauseBehavior="Pause"),
+        *stop_music(volume),
         missing,
         *when(
             output(missing, "Count"),
@@ -236,7 +243,20 @@ def finish():
     ]
 
 
-def send(address, song, **extra):
+def finish_if_queue_ended(volume):
+    """Past the last song, Music pauses at 0:00 on the queue's first one. A song that is still
+    loading is at 0:00 too, so look twice."""
+
+    def when_at_start(then):
+        time = action("getcurrentsong", Subject="Current Playback Time")
+        seconds = action("gettext", WFTextActionText=text(SLOT, output(time, "Current Playback Time")))
+        zero = {"WFConditionalActionString": "0"}
+        return [time, seconds, *when_matching(output(seconds, "Text"), BEGINS_WITH, zero, then)]
+
+    return when_at_start([action("delay", WFDelayTime=SKIP_SECONDS), *when_at_start(finish(volume))])
+
+
+def send(address, volume, song, **extra):
     """POST the song. Every good reply has "moved"; anything else ends the shortcut."""
     post = action(
         "downloadurl",
@@ -255,7 +275,7 @@ def send(address, song, **extra):
     moved, missing, error = (get(reply, key) for key in ("moved", "missing", "error"))
     failed = [
         error,
-        action("pausemusic", WFPlayPauseBehavior="Pause"),
+        *stop_music(volume),
         action("showresult", Text=text(f"AMuseic stopped the transfer. {SLOT}", output(error, VALUE))),
         action("exit"),
     ]
@@ -271,6 +291,7 @@ def send(address, song, **extra):
 
 def to_amuseic(address_text):
     address = action("gettext", WFTextActionText=address_text)
+    volume = action("getdevicedetails", WFDeviceDetail="Current Volume")
     position = action("getcurrentsong", Subject="Current Playback Time")
     first = action("getcurrentsong")
     nothing = [action("showresult", Text="Nothing is playing in Music on this iPhone."), action("exit")]
@@ -286,25 +307,30 @@ def to_amuseic(address_text):
     seen = {"WFConditionalActionString": text(SLOT, output(song_label, "Text"))}
     return [
         address,
+        volume,
         action("pausemusic", WFPlayPauseBehavior="Pause"),
         position,
         first,
         *when_matching(output(first, "Current Song"), NO_VALUE, {}, nothing),
-        *send(address, first, position=output(position, "Current Playback Time")),
+        *send(address, volume, first, position=output(position, "Current Playback Time")),
         first_label,
         append("Seen", output(first_label, "Text")),
+        # The songs have to play, muted, for finish_if_queue_ended to work.
+        action("setvolume", WFVolume=0.0),
+        action("pausemusic", WFPlayPauseBehavior="Play"),
         action("repeat.count", GroupingIdentifier=group, WFControlFlowMode=0, WFRepeatCount=MAX_SONGS_TO_AMUSEIC - 1.0),
         action("skipforward"),
         action("delay", WFDelayTime=SKIP_SECONDS),
         song,
-        *when_matching(output(song, "Current Song"), NO_VALUE, {}, finish()),
+        *when_matching(output(song, "Current Song"), NO_VALUE, {}, finish(volume)),
+        *finish_if_queue_ended(volume),
         song_label,
-        # A song that was already sent means the queue started over.
-        *when_matching(as_text(variable("Seen")), CONTAINS, seen, finish()),
+        # With repeat on, the queue starts over without a pause.
+        *when_matching(as_text(variable("Seen")), CONTAINS, seen, finish(volume)),
         append("Seen", output(song_label, "Text")),
-        *send(address, song),
+        *send(address, volume, song),
         action("repeat.count", GroupingIdentifier=group, WFControlFlowMode=2),
-        *finish(),
+        *finish(volume),
     ]
 
 
