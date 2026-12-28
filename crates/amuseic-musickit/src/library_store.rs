@@ -1408,12 +1408,19 @@ impl LibraryStore {
                     out.push(item);
                 }
             }
-            // A second pass, since an item can arrive before the new folder it is in.
-            for (id, parent_id) in parents {
-                if parent_id == 0 {
-                    move_to_folder(&mut out, &id, PLAYLISTS_ROOT_ID);
-                } else if let Some(folder_id) = container_id_map.get(&parent_id) {
-                    move_to_folder(&mut out, &id, folder_id);
+            // Repeated until nothing moves: a folder can only go into one that was inside it
+            // after that one has moved out.
+            loop {
+                let before = parents.len();
+                parents.retain(|(id, parent_id)| {
+                    let folder_id = match parent_id {
+                        0 => Some(PLAYLISTS_ROOT_ID),
+                        _ => container_id_map.get(parent_id).map(String::as_str),
+                    };
+                    folder_id.is_none_or(|to| move_to_folder(&mut out, id, to).is_none())
+                });
+                if parents.len() == before {
+                    break;
                 }
             }
             out
@@ -6638,6 +6645,31 @@ mod tests {
         assert_eq!(moved[0].id, "p.b");
         assert_eq!(moved[0].children[0].id, "p.a");
         assert_eq!(moved[0].children[0].children[0].id, "p.1");
+    }
+
+    #[test]
+    fn a_delta_sync_can_swap_a_folder_with_the_one_inside_it() {
+        let store = LibraryStore::new(None);
+        let folder = |id: &str| LockupItem {
+            is_folder: true,
+            ..sample_lockup(id, "library-playlist-folders")
+        };
+        let (_, cmap) = store.apply_daap_containers_sync(
+            vec![(10, 0, folder("p.a")), (12, 10, folder("p.b"))],
+            &[],
+            true,
+        );
+        store.record_daap_commit(1, None, Some(cmap), "en-GB", 1, true);
+
+        let (swapped, _) = store.apply_daap_containers_sync(
+            vec![(10, 12, folder("p.a")), (12, 0, folder("p.b"))],
+            &[],
+            false,
+        );
+        assert_eq!(swapped.len(), 1);
+        assert_eq!(swapped[0].id, "p.b");
+        assert_eq!(swapped[0].children[0].id, "p.a");
+        assert!(swapped[0].children[0].children.is_empty());
     }
 
     #[test]
