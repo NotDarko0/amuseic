@@ -15,6 +15,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const LIBRARY_STORE_VERSION: u32 = 2;
 pub const DAAP_CONTAINER_SCHEMA_VERSION: u32 = 14;
+/// Apple's ID for the top level of the playlist list, outside any folder.
+const PLAYLISTS_ROOT_ID: &str = "p.playlistsroot";
 /// Raise it when a sync starts to store more about each song or album. The next sync is then a full one.
 const DAAP_ITEM_SCHEMA_VERSION: u32 = 4;
 pub const DETAIL_STORE_VERSION: u32 = 12;
@@ -1391,35 +1393,10 @@ impl LibraryStore {
                 }
                 false
             }
-            fn insert_into_folder(
-                items: &mut [LockupItem],
-                folder_id: &str,
-                child: LockupItem,
-            ) -> Result<(), Box<LockupItem>> {
-                let mut pending = child;
-                for item in items.iter_mut() {
-                    if item.id == folder_id {
-                        if !item.is_folder {
-                            item.is_folder = true;
-                            item.kind = "library-playlist-folders".into();
-                            item.route_path = format!("/library/playlist-folder/{}", item.id);
-                            item.subtitle = "Folder".into();
-                            item.can_edit = false;
-                        }
-                        item.children.push(pending);
-                        return Ok(());
-                    }
-                    if !item.children.is_empty() {
-                        match insert_into_folder(&mut item.children, folder_id, pending) {
-                            Ok(()) => return Ok(()),
-                            Err(returned) => pending = *returned,
-                        }
-                    }
-                }
-                Err(Box::new(pending))
-            }
-
             let mut out = prune_deleted(&existing_playlists, &deleted_ids);
+            // A playlist can arrive before the new folder it was moved to.
+            let mut incoming = incoming;
+            incoming.sort_by_key(|(_, _, item)| !item.is_folder);
             for (daap_id, parent_id, item) in incoming {
                 let item = enrich(item, true);
                 if item.title.trim().is_empty() {
@@ -1428,17 +1405,20 @@ impl LibraryStore {
                 if daap_id > 0 && !item.id.is_empty() {
                     container_id_map.insert(daap_id, item.id.clone());
                 }
+                let folder_id = if parent_id == 0 {
+                    Some(PLAYLISTS_ROOT_ID.to_owned())
+                } else {
+                    container_id_map.get(&parent_id).cloned()
+                };
                 if update_in_place(&mut out, &item) {
+                    if let Some(folder_id) = folder_id {
+                        move_to_folder(&mut out, &item.id, &folder_id);
+                    }
                     continue;
                 }
-                if parent_id > 0
-                    && let Some(parent_item_id) = container_id_map.get(&parent_id).cloned()
-                {
-                    if let Err(unmatched) = insert_into_folder(&mut out, &parent_item_id, item) {
-                        out.push(*unmatched);
-                    }
-                } else {
-                    out.push(item);
+                let folder_id = folder_id.as_deref().unwrap_or(PLAYLISTS_ROOT_ID);
+                if let Err(unmatched) = insert_into_folder(&mut out, folder_id, item) {
+                    out.push(*unmatched);
                 }
             }
             out
@@ -3616,6 +3596,15 @@ impl LibraryStore {
         });
     }
 
+    /// Moves a playlist in the saved list and returns the ID of the folder it left, or
+    /// `None` when nothing moved.
+    pub fn move_playlist_locally(&self, id: &str, folder_id: &str) -> Option<String> {
+        let mut playlists = self.read_playlists()?;
+        let old_folder_id = move_to_folder(&mut playlists, id, folder_id)?;
+        self.save_playlists(playlists);
+        Some(old_folder_id)
+    }
+
     fn save_playlists_with_map(
         &self,
         items: Vec<LockupItem>,
@@ -4780,6 +4769,68 @@ fn remove_lockups(items: &mut Vec<LockupItem>, matches: &dyn Fn(&LockupItem) -> 
         removed |= remove_lockups(&mut item.children, matches);
     }
     removed
+}
+
+fn insert_into_folder(
+    items: &mut Vec<LockupItem>,
+    folder_id: &str,
+    child: LockupItem,
+) -> Result<(), Box<LockupItem>> {
+    if folder_id == PLAYLISTS_ROOT_ID {
+        items.push(child);
+        return Ok(());
+    }
+    let mut pending = child;
+    for item in items.iter_mut() {
+        if item.id == folder_id {
+            if !item.is_folder {
+                item.is_folder = true;
+                item.kind = "library-playlist-folders".into();
+                item.route_path = format!("/library/playlist-folder/{}", item.id);
+                item.subtitle = "Folder".into();
+                item.can_edit = false;
+            }
+            item.children.push(pending);
+            return Ok(());
+        }
+        match insert_into_folder(&mut item.children, folder_id, pending) {
+            Ok(()) => return Ok(()),
+            Err(returned) => pending = *returned,
+        }
+    }
+    Err(Box::new(pending))
+}
+
+/// The item with this ID and the ID of the folder it is in, starting from `folder_id`.
+fn find_with_folder<'a>(
+    items: &'a [LockupItem],
+    id: &str,
+    folder_id: &'a str,
+) -> Option<(&'a LockupItem, &'a str)> {
+    items.iter().find_map(|item| {
+        if item.id == id {
+            Some((item, folder_id))
+        } else {
+            find_with_folder(&item.children, id, &item.id)
+        }
+    })
+}
+
+/// Moves an item to another folder and returns the ID of the one it left. Returns `None`
+/// and changes nothing when it is already there, or when either of them is missing.
+fn move_to_folder(items: &mut Vec<LockupItem>, id: &str, folder_id: &str) -> Option<String> {
+    let (item, old_folder_id) = find_with_folder(items, id, PLAYLISTS_ROOT_ID)?;
+    let (item, old_folder_id) = (item.clone(), old_folder_id.to_owned());
+    let inside_itself =
+        item.id == folder_id || find_with_folder(&item.children, folder_id, id).is_some();
+    let folder_exists = folder_id == PLAYLISTS_ROOT_ID
+        || find_with_folder(items, folder_id, PLAYLISTS_ROOT_ID).is_some();
+    if old_folder_id == folder_id || inside_itself || !folder_exists {
+        return None;
+    }
+    remove_lockups(items, &|other| other.id == id);
+    insert_into_folder(items, folder_id, item).ok()?;
+    Some(old_folder_id)
 }
 
 fn song_composer(song: Song<'_>) -> Option<&str> {
@@ -6528,6 +6579,60 @@ mod tests {
         store.save_playlists(vec![broken]);
         assert!(store.playlists_need_heal());
         assert!(store.playlists_items().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_delta_sync_moves_a_playlist_whose_folder_changed() {
+        let store = LibraryStore::new(None);
+        let playlist = || sample_lockup("p.1", "library-playlists");
+        let folder = |id: &str| LockupItem {
+            is_folder: true,
+            ..sample_lockup(id, "library-playlist-folders")
+        };
+        let (_, cmap) = store.apply_daap_containers_sync(
+            vec![(10, 0, folder("p.a")), (11, 0, playlist())],
+            &[],
+            true,
+        );
+        store.record_daap_commit(1, None, Some(cmap), "en-GB", 1, true);
+
+        let (moved, _) = store.apply_daap_containers_sync(
+            vec![(11, 12, playlist()), (12, 0, folder("p.b"))],
+            &[],
+            false,
+        );
+        assert_eq!(moved.len(), 2);
+        assert_eq!(moved[1].id, "p.b");
+        assert_eq!(moved[1].children[0].id, "p.1");
+
+        let (back, _) = store.apply_daap_containers_sync(vec![(11, 0, playlist())], &[], false);
+        assert_eq!(back.len(), 3);
+        assert!(back.iter().all(|item| item.children.is_empty()));
+    }
+
+    #[test]
+    fn moving_a_playlist_locally_can_be_undone() {
+        let base = temp_base("move-playlist");
+        let store = LibraryStore::new(Some(base.clone()));
+        store.save_playlists(vec![
+            LockupItem {
+                is_folder: true,
+                ..sample_lockup("p.a", "library-playlist-folders")
+            },
+            sample_lockup("p.1", "library-playlists"),
+        ]);
+
+        assert_eq!(store.move_playlist_locally("p.1", "p.missing"), None);
+        let old_folder = store.move_playlist_locally("p.1", "p.a").unwrap();
+        let items = store.playlists_items().unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].children[0].id, "p.1");
+
+        store.move_playlist_locally("p.1", &old_folder);
+        let items = store.playlists_items().unwrap();
+        assert_eq!(items.len(), 2);
+        assert!(items[0].children.is_empty());
+        let _ = std::fs::remove_dir_all(base);
     }
 
     #[test]

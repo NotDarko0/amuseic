@@ -857,6 +857,17 @@ impl qobject::AuthBridge {
         QString::from(&state.to_string())
     }
 
+    /// Refreshes the sidebar from the saved playlists, without the ones being deleted.
+    fn show_saved_playlists(self: Pin<&mut Self>) {
+        let Some(items) = super::state::shared_library_store().playlists_items() else {
+            return;
+        };
+        match serde_json::to_string(&items) {
+            Ok(json) => self.set_playlists_json(QString::from(&json)),
+            Err(e) => log_error("library", &format!("Could not list playlists: {e}")),
+        }
+    }
+
     pub fn delete_from_library(mut self: Pin<&mut Self>, kind: &QString, id: &QString) {
         let kind_s = kind.to_string();
         let store = super::state::shared_library_store();
@@ -877,6 +888,10 @@ impl qobject::AuthBridge {
             .collect();
         if ids.is_empty() {
             return;
+        }
+        let is_playlist = kind_s.contains("playlist");
+        if is_playlist {
+            self.as_mut().show_saved_playlists();
         }
         let next = self.as_ref().library_revision.wrapping_add(1);
         self.as_mut().set_library_revision(next);
@@ -930,6 +945,9 @@ impl qobject::AuthBridge {
             for id_s in &ids {
                 lib_store.show_item(id_s);
             }
+            if is_playlist {
+                let _ = qt_thread.queue(|qobj| qobj.show_saved_playlists());
+            }
             if failed > 0 {
                 queue_library_toast(&qt_thread, "Amuseic.Library.RemoveFailed");
                 super::song_tags::publish(&qt_thread).await;
@@ -938,7 +956,7 @@ impl qobject::AuthBridge {
                 return;
             }
             // A track's album_id may be the catalog id, so drop cached pages that could list it.
-            if !kind_s.contains("playlist") {
+            if !is_playlist {
                 lib_store.invalidate_details_of_kind(LibraryDetailKind::Album);
                 lib_store.invalidate_details_of_kind(LibraryDetailKind::Artist);
             }
@@ -3040,7 +3058,7 @@ impl qobject::AuthBridge {
     }
 
     pub fn move_playlist_to_folder(
-        self: Pin<&mut Self>,
+        mut self: Pin<&mut Self>,
         playlist_id: &QString,
         folder_id: &QString,
     ) {
@@ -3048,6 +3066,13 @@ impl qobject::AuthBridge {
         let fid = folder_id.to_string().trim().to_owned();
         if pid.is_empty() || fid.is_empty() {
             return;
+        }
+        let store = super::state::shared_library_store();
+        let old_folder_id = store.move_playlist_locally(&pid, &fid);
+        if old_folder_id.is_some() {
+            self.as_mut().show_saved_playlists();
+            let next = self.as_ref().library_revision.wrapping_add(1);
+            self.as_mut().set_library_revision(next);
         }
         let qt_thread = self.qt_thread();
         let client = Arc::clone(shared_client());
@@ -3059,24 +3084,21 @@ impl qobject::AuthBridge {
             .await
             {
                 Ok(_) => {
-                    super::state::shared_library_store()
-                        .invalidate_details_of_kind(LibraryDetailKind::PlaylistFolder);
-                    if shared_hls_backend().apple_store().is_signed_in() {
-                        super::library_sync::spawn_library_sync(false);
-                    } else if let Ok(pl_page) =
-                        endpoints::fetch_library_all_playlists(&client, &lang).await
-                    {
-                        let items: Vec<amuseic_core::models::LockupItem> =
-                            pl_page.shelves.into_iter().flat_map(|s| s.items).collect();
-                        super::state::shared_library_store().save_playlists(items.clone());
-                        let pl_json = serde_json::to_string(&items).unwrap_or_else(|_| "[]".into());
-                        let _ = qt_thread.queue(move |mut qobj| {
-                            qobj.as_mut().set_playlists_json(QString::from(&pl_json));
-                        });
-                    }
+                    store.invalidate_details_of_kind(LibraryDetailKind::PlaylistFolder);
+                    super::library_sync::spawn_library_sync(false);
                     queue_library_mutated(qt_thread, "Moved playlist to folder".into());
                 }
-                Err(e) => log_error("library", &format!("Move playlist to folder failed: {e}")),
+                Err(e) => {
+                    log_error("library", &format!("Move playlist to folder failed: {e}"));
+                    if let Some(old_folder_id) = old_folder_id {
+                        store.move_playlist_locally(&pid, &old_folder_id);
+                        let _ = qt_thread.queue(|mut qobj| {
+                            qobj.as_mut().show_saved_playlists();
+                            let next = qobj.as_ref().library_revision.wrapping_add(1);
+                            qobj.as_mut().set_library_revision(next);
+                        });
+                    }
+                }
             }
         });
     }
@@ -3105,6 +3127,7 @@ impl qobject::AuthBridge {
                     {
                         let items: Vec<amuseic_core::models::LockupItem> =
                             pl_page.shelves.into_iter().flat_map(|s| s.items).collect();
+                        super::state::shared_library_store().save_playlists(items.clone());
                         let pl_json = serde_json::to_string(&items).unwrap_or_else(|_| "[]".into());
                         let _ = qt_thread.queue(move |mut qobj| {
                             qobj.as_mut().set_playlists_json(QString::from(&pl_json));
