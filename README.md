@@ -118,6 +118,7 @@ Availability, audio quality and features can vary by account, storefront, device
 | Up Next | `Q` |
 | Fullscreen player | `F` |
 | Focus search | System Find shortcut |
+| Edit info of the selected songs | `Ctrl+I` / `⌘I` |
 | Back / forward | `Alt+Left` / `Alt+Right` or `Ctrl+[` / `Ctrl+]` |
 | Close topmost panel | `Escape` |
 

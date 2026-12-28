@@ -13,6 +13,7 @@ receive keystrokes instead of playback shortcuts.
 | Toggle Up Next | `Q` | |
 | Open fullscreen player | `F` | Requires a current track. |
 | Focus search | System Find shortcut | Uses Qt's `StandardKey.Find`. |
+| Edit info of the selected songs | `Ctrl+I` (`⌘I` on macOS) | Library songs, signed in with an Apple Account. |
 | Navigate back / forward | `Alt+Left` / `Alt+Right` | |
 | Navigate back / forward | `Ctrl+[` / `Ctrl+]` | Alternative bindings. |
 | Close the topmost open panel or overlay | `Escape` | |

@@ -1107,6 +1107,11 @@ ApplicationWindow {
         onActivated: fullscreenPlayer.open(playerBridge.queue_open ? "queue" : (lyricsBridge.has_lyrics ? "lyrics" : "clean"))
     }
     Shortcut {
+        sequence: "Ctrl+I"
+        enabled: root.playbackShortcutsEnabled && playerBridge.apple_store_signed_in
+        onActivated: root.editSelectedSongs()
+    }
+    Shortcut {
         sequences: [StandardKey.Find]
         onActivated: {
             if (!Router.currentPath.startsWith("/search")) {
@@ -4673,6 +4678,11 @@ ApplicationWindow {
         }
         clipboardHelper.copyText(text)
         libraryToast.show(Strings.t("Amuseic.Share.Copied"))
+    }
+
+    function editSelectedSongs() {
+        const tracks = Router.selectionOwner ? Router.selectionOwner.selectedTracks() : []
+        if (tracks.length > 0 && tracks.every(LibraryItem.canEditInfo)) handleSelectionAction("edit_song_info", tracks)
     }
 
     function handleContextAction(actionId, item, extra) {
