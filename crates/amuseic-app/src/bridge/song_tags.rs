@@ -3,7 +3,6 @@ use super::state::{
     current_auth_bridge_thread, current_locale, log_error, log_info, shared_client,
     shared_controller, shared_hls_backend, shared_library_store, shared_runtime,
 };
-use amuseic_api::client::ApiError;
 use amuseic_api::endpoints;
 use amuseic_apple_auth::{AppleStoreError, DaapSongTags, DaapSongTagsEdit};
 use amuseic_core::artwork::{ArtworkFormat, format_artwork_url_js, is_custom_artwork};
@@ -11,7 +10,6 @@ use amuseic_core::models::TrackItem;
 use amuseic_core::song_list::SongList;
 use amuseic_core::tag_suggestions;
 use amuseic_core::title_tools::{self, SongTitle, TitleTool};
-use amuseic_lyrics::parser::parse_lyrics;
 use cxx_qt::{CxxQtThread, CxxQtType, Threading};
 use cxx_qt_lib::QString;
 use serde::Serialize;
@@ -62,8 +60,6 @@ pub(super) struct LoadedSongTags {
     catalog_cover: Option<String>,
     /// Address of the image last uploaded from the form.
     uploaded_cover: Option<String>,
-    /// Empty for a song that is not from Apple Music.
-    catalog_id: String,
     /// `None` until the form asks for them.
     lyrics: Option<SongLyrics>,
 }
@@ -126,7 +122,7 @@ impl LoadedSongTags {
             id: track.id,
             catalog_cover: None,
             uploaded_cover: None,
-            catalog_id: track.catalog_id,
+
             lyrics: None,
         }
     }
@@ -324,7 +320,7 @@ impl qobject::AuthBridge {
         let request = self.song_tags_request.load(Ordering::Acquire);
         let qt_thread = self.qt_thread();
         shared_runtime().spawn_blocking(move || {
-            let result = fetch_lyrics(song.daap_id, &song.catalog_id);
+            let result = fetch_lyrics(song.daap_id);
             let _ = qt_thread.queue(move |mut qobj| {
                 if qobj.song_tags_request.load(Ordering::Acquire) != request {
                     return;
@@ -736,37 +732,12 @@ pub(super) fn saved_lyrics(song_id: &str) -> Option<String> {
     }
 }
 
-/// The lyrics saved with the song, or else Apple Music's own. `catalog_id` is empty for a
-/// song that is not from Apple Music.
-pub(super) fn fetch_lyrics(daap_id: u32, catalog_id: &str) -> Result<SongLyrics, String> {
-    if let Some(text) = download_saved_lyrics(daap_id)? {
-        return Ok(SongLyrics {
-            text,
-            from_apple_music: false,
-        });
-    }
-    if catalog_id.is_empty() {
-        return Ok(SongLyrics::default());
-    }
-    let (sf, lang) = current_locale();
-    let found = shared_runtime().block_on(endpoints::fetch_song_lyrics(
-        shared_client(),
-        &sf,
-        &lang,
-        catalog_id,
-    ));
-    match found {
-        Ok(found) => Ok(SongLyrics {
-            text: parse_lyrics(&found.ttml)
-                .map_err(|err| err.to_string())?
-                .plain_text(),
-            from_apple_music: true,
-        }),
-        Err(ApiError::BadStatus { status: 404, .. } | ApiError::EmptyBody(_)) => {
-            Ok(SongLyrics::default())
-        }
-        Err(err) => Err(err.to_string()),
-    }
+/// The lyrics saved with the song in iTunes / Cloud Library, or empty when none are saved.
+pub(super) fn fetch_lyrics(daap_id: u32) -> Result<SongLyrics, String> {
+    Ok(SongLyrics {
+        text: download_saved_lyrics(daap_id)?.unwrap_or_default(),
+        from_apple_music: false,
+    })
 }
 
 /// Reads a local image, or downloads a cover from the Apple Music catalog.

@@ -16,7 +16,6 @@ use cxx_qt_lib::QString;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -241,12 +240,7 @@ fn load(daap_ids: &[u32]) -> Result<Vec<DaapSongTags>, String> {
 }
 
 fn lyrics_of(id: &str, daap_id: u32) -> Result<SongLyrics, String> {
-    let fail = |reason: String| format!("song {id}: {reason}");
-    let songs = shared_library_store().songs_by_ids(&HashSet::from([id.to_owned()]));
-    let song = songs
-        .first()
-        .ok_or_else(|| fail("not in the library".into()))?;
-    fetch_lyrics(daap_id, &song.catalog_id).map_err(fail)
+    fetch_lyrics(daap_id).map_err(|reason| format!("song {id}: {reason}"))
 }
 
 fn with_id(id: &str, tags: &DaapSongTags) -> Result<Value, String> {
