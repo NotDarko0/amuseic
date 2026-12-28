@@ -77,8 +77,7 @@ ApplicationWindow {
         && pageModel.route_kind === "library"
         && libraryPage !== null
         && libraryPage.takesSongUploads
-    readonly property bool songUploadButtonShown: songUploadPageOpen && libraryPage.isSongsView
-    onSongUploadButtonShownChanged: showSongUploadProgress()
+    readonly property var parsedSongUploadErrors: authBridge.song_upload_errors.length > 0 ? JSON.parse(authBridge.song_upload_errors) : []
     readonly property var detailPage: activeEntry ? activeEntry.detailPageItem : null
     readonly property string effectiveBgHex: activeEntry ? activeEntry.effectiveBgHex : ""
     readonly property bool effectiveDarkAmbient: activeEntry ? activeEntry.effectiveDarkAmbient : Theme.isDark
@@ -780,11 +779,9 @@ ApplicationWindow {
     Connections {
         target: authBridge
         function onIs_authenticatedChanged() { root.syncMacMenuState() }
-        function onSong_upload_totalChanged() { root.showSongUploadProgress() }
-        function onSong_upload_currentChanged() { root.showSongUploadProgress() }
         function onSong_upload_errorsChanged() {
-            if (authBridge.song_upload_errors.length === 0 || root.songUploadPageOpen) return
-            const errors = JSON.parse(authBridge.song_upload_errors)
+            if (!root.isMobileLayout || root.parsedSongUploadErrors.length === 0) return
+            const errors = root.parsedSongUploadErrors
             const more = errors.length > 1 ? " (+" + (errors.length - 1) + ")" : ""
             libraryToast.show(errors[0].file + ": " + Strings.t(errors[0].key) + more)
         }
@@ -2654,12 +2651,9 @@ ApplicationWindow {
                                 onPlayShuffledRequested: (payload) => root.playPayloadGuarded(payload, true)
                                 onPlayTrackListRequested: (tracks, startIndex) => root.playTracksGuarded(tracks, startIndex, false, "", pageModel.title.length > 0 ? pageModel.title : root.routeTitleFor(entryHost.routePath))
                                 canUploadSongs: playerBridge.apple_store_signed_in
-                                uploadCurrent: authBridge.song_upload_current
                                 uploadTotal: authBridge.song_upload_total
-                                uploadErrors: authBridge.song_upload_errors.length > 0 ? JSON.parse(authBridge.song_upload_errors) : []
                                 onUploadSongsRequested: root.pickSongsToUpload(uploadSongsDialog)
                                 onUploadFolderRequested: root.pickSongsToUpload(uploadFolderDialog)
-                                onUploadErrorsDismissed: authBridge.song_upload_errors = ""
                                 onShuffleSongsRequested: root.playLibrarySongsShuffled(pageModel.title.length > 0 ? pageModel.title : root.routeTitleFor(entryHost.routePath))
                                 onContextMenuRequested: (payload, gx, gy) => contextMenu.build().openAt(payload, gx, gy)
                                 onArtistClicked: (aid, aname, catalogId) => root.navigateToArtist(aid, aname, "", "", "", catalogId)
@@ -2892,6 +2886,9 @@ ApplicationWindow {
                     librarySyncCompletedSteps: authBridge.library_sync_completed_steps
                     librarySyncTotalSteps: authBridge.library_sync_total_steps
                     librarySyncError: authBridge.library_sync_error
+                    songUploadCurrent: authBridge.song_upload_current
+                    songUploadTotal: authBridge.song_upload_total
+                    songUploadErrors: root.parsedSongUploadErrors
                     currentScrollY: pageFlickable.contentY
                     onItemActivated: root.mobileDrawerOpen = false
                     onSearchEdited: (term) => {
@@ -2910,6 +2907,7 @@ ApplicationWindow {
                         root.mobileDrawerOpen = false
                         authBridge.sync_library_now()
                     }
+                    onDismissUploadErrorsRequested: authBridge.song_upload_errors = ""
                     onSettingsRequested: {
                         root.mobileDrawerOpen = false
                         settingsModal.open("")
@@ -3267,6 +3265,9 @@ ApplicationWindow {
             librarySyncCompletedSteps: authBridge.library_sync_completed_steps
             librarySyncTotalSteps: authBridge.library_sync_total_steps
             librarySyncError: authBridge.library_sync_error
+            songUploadCurrent: authBridge.song_upload_current
+            songUploadTotal: authBridge.song_upload_total
+            songUploadErrors: root.parsedSongUploadErrors
             ambientBgColor: root.effectiveBgHex
             ambientIsDark: root.effectiveDarkAmbient
             canGoBack: Router.canGoBack
@@ -3285,6 +3286,7 @@ ApplicationWindow {
             onSignOutRequested: authBridge.sign_out()
             onOpenMyProfileRequested: Router.navigate("/profile/me", pageFlickable.contentY)
             onSyncLibraryRequested: authBridge.sync_library_now()
+            onDismissUploadErrorsRequested: authBridge.song_upload_errors = ""
             onSettingsRequested: settingsModal.open("")
             onNewFolderRequested: {
                 if (!authBridge.is_authenticated) authModal.open()
@@ -5039,15 +5041,15 @@ ApplicationWindow {
         if (!playerBridge.apple_store_signed_in) {
             authModal.open()
         } else if (authBridge.song_upload_total > 0) {
-            root.showSongUploadProgress()
+            if (!root.isMobileLayout) {
+                sidebar.accountMenuOpen = false
+                sidebar.downloadsPopoverOpen = false
+                sidebar.syncPopoverOpen = false
+                sidebar.uploadPopoverOpen = true
+            }
         } else {
             dialog.active = true
         }
-    }
-
-    function showSongUploadProgress() {
-        if (authBridge.song_upload_total === 0 || songUploadButtonShown) return
-        libraryToast.show(Strings.t("Amuseic.SongUpload.Progress", { current: authBridge.song_upload_current, total: authBridge.song_upload_total }))
     }
 
     function uploadSongs(urls) {

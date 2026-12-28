@@ -679,6 +679,10 @@
     "description": "Error shown when the edited tags could not be saved.",
     "value": "Informace o skladbě se nepodařilo uložit."
   },
+  "Amuseic.EditInfo.TabArtwork": {
+    "description": "Tab label for album artwork in the Edit Info dialog",
+    "value": "Grafika"
+  },
   "Amuseic.EditInfo.Tool.AddToEnd": {
     "description": "Tool that adds text to the end of every song title.",
     "value": "Přidat na konec"
@@ -2839,6 +2843,114 @@
     "description": "Button label to unlock Content Restrictions with the passcode.",
     "value": "Unlock"
   },
+  "Amuseic.Settings.Updates.AllReleasesBtn": {
+    "description": "Button label to open the GitHub Releases overview page in the browser.",
+    "value": "Všechna vydání"
+  },
+  "Amuseic.Settings.Updates.AppBundleRequiredNote": {
+    "description": "Note shown when running outside a packaged bundle or when in-place auto-update is unavailable.",
+    "value": "Automatická aktualizace není pro vaši instalaci dostupná"
+  },
+  "Amuseic.Settings.Updates.AutoCheckDesc": {
+    "description": "Toggle description explaining automatic update checks on startup.",
+    "value": "Kontrolovat GitHub Releases při spuštění AMuseic."
+  },
+  "Amuseic.Settings.Updates.AutoCheckTitle": {
+    "description": "Toggle title for automatically checking for updates on startup.",
+    "value": "Kontrolovat automaticky"
+  },
+  "Amuseic.Settings.Updates.AvailableSubtitle": {
+    "description": "Navigation row subtitle shown when a newer release (@@version@@) is available.",
+    "value": "K dispozici je verze @@version@@"
+  },
+  "Amuseic.Settings.Updates.BadgeNew": {
+    "description": "Short badge label shown on the Updates row when a newer version is available.",
+    "value": "Nová"
+  },
+  "Amuseic.Settings.Updates.ChannelNightly": {
+    "description": "Label for the nightly prerelease channel.",
+    "value": "Nightly"
+  },
+  "Amuseic.Settings.Updates.ChannelNightlyDesc": {
+    "description": "Description shown when the Nightly release channel is selected.",
+    "value": "Nejnovější automatická sestavení s novinkami; mohou být nestabilní."
+  },
+  "Amuseic.Settings.Updates.ChannelStable": {
+    "description": "Label for the stable release channel.",
+    "value": "Stabilní"
+  },
+  "Amuseic.Settings.Updates.ChannelStableDesc": {
+    "description": "Description shown when the Stable release channel is selected.",
+    "value": "Otestovaná a doporučená vydání z GitHubu."
+  },
+  "Amuseic.Settings.Updates.ChannelTitle": {
+    "description": "Setting title for choosing the update release channel (Stable or Nightly).",
+    "value": "Kanál vydání"
+  },
+  "Amuseic.Settings.Updates.CheckFailed": {
+    "description": "Status heading shown when checking GitHub Releases fails.",
+    "value": "Kontrola aktualizací selhala"
+  },
+  "Amuseic.Settings.Updates.CheckNowBtn": {
+    "description": "Button label to manually trigger an update check.",
+    "value": "Zkontrolovat nyní"
+  },
+  "Amuseic.Settings.Updates.Checking": {
+    "description": "Status message shown while checking GitHub Releases for a newer version.",
+    "value": "Kontrola aktualizací..."
+  },
+  "Amuseic.Settings.Updates.CurrentVersionTitle": {
+    "description": "Status heading showing the currently installed AMuseic version (@@version@@) before a check runs.",
+    "value": "AMuseic @@version@@"
+  },
+  "Amuseic.Settings.Updates.DownloadBtn": {
+    "description": "Primary button label to download the matched release asset for this platform.",
+    "value": "Stáhnout"
+  },
+  "Amuseic.Settings.Updates.DownloadingStage": {
+    "description": "Status shown while downloading the update package with percentage progress.",
+    "value": "Stahování aktualizace (@@percent@@)..."
+  },
+  "Amuseic.Settings.Updates.ExtractingStage": {
+    "description": "Status shown while extracting the downloaded update archive.",
+    "value": "Rozbalování aktualizace..."
+  },
+  "Amuseic.Settings.Updates.InstallAndRestartBtn": {
+    "description": "Primary button label to download, replace the current app bundle, and restart.",
+    "value": "Nainstalovat a restartovat"
+  },
+  "Amuseic.Settings.Updates.InstalledVersionInfo": {
+    "description": "Subtitle displaying the currently installed version (@@version@@) and build channel (@@channel@@).",
+    "value": "Nainstalováno: @@version@@ (@@channel@@)"
+  },
+  "Amuseic.Settings.Updates.InstallingStage": {
+    "description": "Status shown right before replacing the installed app bundle and relaunching.",
+    "value": "Instalace aktualizace a restartování..."
+  },
+  "Amuseic.Settings.Updates.ReleaseNotes": {
+    "description": "Section heading above the release notes for the fetched GitHub release.",
+    "value": "Poznámky k vydání"
+  },
+  "Amuseic.Settings.Updates.Title": {
+    "description": "Navigation row and sub-page title for application updates in General settings.",
+    "value": "Aktualizace"
+  },
+  "Amuseic.Settings.Updates.UpToDateSubtitle": {
+    "description": "Navigation row subtitle shown when the installed version (@@version@@) is up to date.",
+    "value": "Aktuální · @@version@@"
+  },
+  "Amuseic.Settings.Updates.UpToDateTitle": {
+    "description": "Status heading shown when the installed build is already the latest version.",
+    "value": "Máte nejnovější verzi"
+  },
+  "Amuseic.Settings.Updates.UpdateAvailableTitle": {
+    "description": "Status heading shown when a newer release (@@version@@) is available.",
+    "value": "Dostupná aktualizace: @@version@@"
+  },
+  "Amuseic.Settings.Updates.ViewReleaseBtn": {
+    "description": "Button label to open the selected GitHub release page in the browser.",
+    "value": "Zobrazit vydání"
+  },
   "Amuseic.Share.Copied": {
     "description": "Toast confirming a link or embed code was copied to the clipboard.",
     "value": "Zkopírováno do schránky"
@@ -2930,6 +3042,62 @@
   "Amuseic.Social.Zoom": {
     "description": "Slider label for zooming in the profile photo cropper.",
     "value": "Přiblížení"
+  },
+  "Amuseic.SongUpload.ActivityTitle": {
+    "description": "Title of the song upload activity popover in the sidebar",
+    "value": "Nahrávání skladeb"
+  },
+  "Amuseic.SongUpload.Button": {
+    "description": "Button on the Songs page, and title of the file picker, for uploading song files to the user's library.",
+    "value": "Nahrát skladby…"
+  },
+  "Amuseic.SongUpload.CoverFailed": {
+    "description": "Reason shown after a file name when the song was uploaded but its cover was not.",
+    "value": "Nahráno bez obalu."
+  },
+  "Amuseic.SongUpload.Drop": {
+    "description": "Shown over the Songs or Recently Added page while files or folders are dragged onto it.",
+    "value": "Přetáhněte sem skladby nebo složky, které chcete nahrát"
+  },
+  "Amuseic.SongUpload.EmptyFolder": {
+    "description": "Reason shown after a folder name when it holds no songs to upload.",
+    "value": "V této složce nejsou žádné skladby."
+  },
+  "Amuseic.SongUpload.Error": {
+    "description": "Sidebar status bar label when a song upload finishes with errors",
+    "value": "Chyba nahrávání"
+  },
+  "Amuseic.SongUpload.Failed": {
+    "description": "Reason shown after a file name when Apple Music did not take the song.",
+    "value": "Tuto skladbu se nepodařilo nahrát."
+  },
+  "Amuseic.SongUpload.Folder": {
+    "description": "Button on the Songs page, and title of the folder picker, for uploading every song in a folder to the user's library.",
+    "value": "Nahrát složku…"
+  },
+  "Amuseic.SongUpload.Progress": {
+    "description": "Label of the upload button, and a short message on other pages, while songs are uploading.",
+    "value": "Nahrávání @@current@@ z @@total@@…"
+  },
+  "Amuseic.SongUpload.TooLarge": {
+    "description": "Reason shown after a file name when the song is over Apple's limit.",
+    "value": "Skladby větší než 200 MB nebo delší než 2 hodiny nelze nahrát."
+  },
+  "Amuseic.SongUpload.Unreadable": {
+    "description": "Reason shown after a file name when the file is damaged or can't be opened.",
+    "value": "Tento soubor se nepodařilo přečíst."
+  },
+  "Amuseic.SongUpload.UnreadableFolder": {
+    "description": "Reason shown after a folder name when the folder can't be opened.",
+    "value": "Tuto složku se nepodařilo přečíst."
+  },
+  "Amuseic.SongUpload.Unsupported": {
+    "description": "Reason shown after a file name when its format can't be uploaded.",
+    "value": "Tento zvukový formát není podporován nebo se jej nepodařilo převést."
+  },
+  "Amuseic.SongUpload.Uploading": {
+    "description": "Sidebar status bar label while songs are uploading to the cloud library",
+    "value": "Nahrávání skladeb"
   },
   "Amuseic.UpNext.ContinuePlaying": {
     "description": "Section header in Up Next queue for items queued to continue playing after the current context.",
@@ -3110,157 +3278,5 @@
   "Reset": {
     "description": "Button label to reset Equalizer bands or a section back to default values.",
     "value": "Resetovat"
-  },
-  "Amuseic.Settings.Updates.Title": {
-    "description": "Navigation row and sub-page title for application updates in General settings.",
-    "value": "Aktualizace"
-  },
-  "Amuseic.Settings.Updates.Checking": {
-    "description": "Status message shown while checking GitHub Releases for a newer version.",
-    "value": "Kontrola aktualizací..."
-  },
-  "Amuseic.Settings.Updates.AvailableSubtitle": {
-    "description": "Navigation row subtitle shown when a newer release (@@version@@) is available.",
-    "value": "K dispozici je verze @@version@@"
-  },
-  "Amuseic.Settings.Updates.UpToDateSubtitle": {
-    "description": "Navigation row subtitle shown when the installed version (@@version@@) is up to date.",
-    "value": "Aktuální · @@version@@"
-  },
-  "Amuseic.Settings.Updates.BadgeNew": {
-    "description": "Short badge label shown on the Updates row when a newer version is available.",
-    "value": "Nová"
-  },
-  "Amuseic.Settings.Updates.ChannelStable": {
-    "description": "Label for the stable release channel.",
-    "value": "Stabilní"
-  },
-  "Amuseic.Settings.Updates.ChannelNightly": {
-    "description": "Label for the nightly prerelease channel.",
-    "value": "Nightly"
-  },
-  "Amuseic.Settings.Updates.ChannelTitle": {
-    "description": "Setting title for choosing the update release channel (Stable or Nightly).",
-    "value": "Kanál vydání"
-  },
-  "Amuseic.Settings.Updates.ChannelStableDesc": {
-    "description": "Description shown when the Stable release channel is selected.",
-    "value": "Otestovaná a doporučená vydání z GitHubu."
-  },
-  "Amuseic.Settings.Updates.ChannelNightlyDesc": {
-    "description": "Description shown when the Nightly release channel is selected.",
-    "value": "Nejnovější automatická sestavení s novinkami; mohou být nestabilní."
-  },
-  "Amuseic.Settings.Updates.AutoCheckTitle": {
-    "description": "Toggle title for automatically checking for updates on startup.",
-    "value": "Kontrolovat automaticky"
-  },
-  "Amuseic.Settings.Updates.AutoCheckDesc": {
-    "description": "Toggle description explaining automatic update checks on startup.",
-    "value": "Kontrolovat GitHub Releases při spuštění AMuseic."
-  },
-  "Amuseic.Settings.Updates.CheckFailed": {
-    "description": "Status heading shown when checking GitHub Releases fails.",
-    "value": "Kontrola aktualizací selhala"
-  },
-  "Amuseic.Settings.Updates.UpdateAvailableTitle": {
-    "description": "Status heading shown when a newer release (@@version@@) is available.",
-    "value": "Dostupná aktualizace: @@version@@"
-  },
-  "Amuseic.Settings.Updates.UpToDateTitle": {
-    "description": "Status heading shown when the installed build is already the latest version.",
-    "value": "Máte nejnovější verzi"
-  },
-  "Amuseic.Settings.Updates.CurrentVersionTitle": {
-    "description": "Status heading showing the currently installed AMuseic version (@@version@@) before a check runs.",
-    "value": "AMuseic @@version@@"
-  },
-  "Amuseic.Settings.Updates.InstalledVersionInfo": {
-    "description": "Subtitle displaying the currently installed version (@@version@@) and build channel (@@channel@@).",
-    "value": "Nainstalováno: @@version@@ (@@channel@@)"
-  },
-  "Amuseic.Settings.Updates.DownloadBtn": {
-    "description": "Primary button label to download the matched release asset for this platform.",
-    "value": "Stáhnout"
-  },
-  "Amuseic.Settings.Updates.CheckNowBtn": {
-    "description": "Button label to manually trigger an update check.",
-    "value": "Zkontrolovat nyní"
-  },
-  "Amuseic.Settings.Updates.ViewReleaseBtn": {
-    "description": "Button label to open the selected GitHub release page in the browser.",
-    "value": "Zobrazit vydání"
-  },
-  "Amuseic.Settings.Updates.AllReleasesBtn": {
-    "description": "Button label to open the GitHub Releases overview page in the browser.",
-    "value": "Všechna vydání"
-  },
-  "Amuseic.Settings.Updates.ReleaseNotes": {
-    "description": "Section heading above the release notes for the fetched GitHub release.",
-    "value": "Poznámky k vydání"
-  },
-  "Amuseic.Settings.Updates.InstallAndRestartBtn": {
-    "description": "Primary button label to download, replace the current app bundle, and restart.",
-    "value": "Nainstalovat a restartovat"
-  },
-  "Amuseic.Settings.Updates.DownloadingStage": {
-    "description": "Status shown while downloading the update package with percentage progress.",
-    "value": "Stahování aktualizace (@@percent@@)..."
-  },
-  "Amuseic.Settings.Updates.ExtractingStage": {
-    "description": "Status shown while extracting the downloaded update archive.",
-    "value": "Rozbalování aktualizace..."
-  },
-  "Amuseic.Settings.Updates.InstallingStage": {
-    "description": "Status shown right before replacing the installed app bundle and relaunching.",
-    "value": "Instalace aktualizace a restartování..."
-  },
-  "Amuseic.Settings.Updates.AppBundleRequiredNote": {
-    "description": "Note shown when running outside a packaged bundle or when in-place auto-update is unavailable.",
-    "value": "Automatická aktualizace není pro vaši instalaci dostupná"
-  },
-  "Amuseic.SongUpload.Button": {
-    "description": "Button on the Songs page, and title of the file picker, for uploading song files to the user's library.",
-    "value": "Nahrát skladby…"
-  },
-  "Amuseic.SongUpload.CoverFailed": {
-    "description": "Reason shown after a file name when the song was uploaded but its cover was not.",
-    "value": "Nahráno bez obalu."
-  },
-  "Amuseic.SongUpload.Drop": {
-    "description": "Shown over the Songs or Recently Added page while files or folders are dragged onto it.",
-    "value": "Přetáhněte sem skladby nebo složky, které chcete nahrát"
-  },
-  "Amuseic.SongUpload.EmptyFolder": {
-    "description": "Reason shown after a folder name when it holds no songs to upload.",
-    "value": "V této složce nejsou žádné skladby."
-  },
-  "Amuseic.SongUpload.Failed": {
-    "description": "Reason shown after a file name when Apple Music did not take the song.",
-    "value": "Tuto skladbu se nepodařilo nahrát."
-  },
-  "Amuseic.SongUpload.Folder": {
-    "description": "Button on the Songs page, and title of the folder picker, for uploading every song in a folder to the user's library.",
-    "value": "Nahrát složku…"
-  },
-  "Amuseic.SongUpload.Progress": {
-    "description": "Label of the upload button, and a short message on other pages, while songs are uploading.",
-    "value": "Nahrávání @@current@@ z @@total@@…"
-  },
-  "Amuseic.SongUpload.TooLarge": {
-    "description": "Reason shown after a file name when the song is over Apple's limit.",
-    "value": "Skladby větší než 200 MB nebo delší než 2 hodiny nelze nahrát."
-  },
-  "Amuseic.SongUpload.Unreadable": {
-    "description": "Reason shown after a file name when the file is damaged or can't be opened.",
-    "value": "Tento soubor se nepodařilo přečíst."
-  },
-  "Amuseic.SongUpload.UnreadableFolder": {
-    "description": "Reason shown after a folder name when the folder can't be opened.",
-    "value": "Tuto složku se nepodařilo přečíst."
-  },
-  "Amuseic.SongUpload.Unsupported": {
-    "description": "Reason shown after a file name when its format can't be uploaded.",
-    "value": "Tento zvukový formát není podporován nebo se jej nepodařilo převést."
   }
 }

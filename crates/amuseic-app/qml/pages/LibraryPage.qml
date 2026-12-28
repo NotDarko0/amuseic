@@ -37,12 +37,8 @@ ColumnLayout {
     signal shuffleSongsRequested()
     signal uploadSongsRequested()
     signal uploadFolderRequested()
-    signal uploadErrorsDismissed()
     property bool canUploadSongs: false
-    property int uploadCurrent: 0
-    // Songs in the running upload, 0 when there is none.
     property int uploadTotal: 0
-    property var uploadErrors: []
 
     property bool moreSongsAvailable: false
     property bool moreSongsLoading: false
@@ -207,7 +203,7 @@ ColumnLayout {
     readonly property bool hasActiveFilter: favoritesOnly || (isAllPlaylistsPage && playlistTypeFilter !== "all")
     readonly property bool isFilterEmpty: (debouncedSearchQuery.trim().length > 0 || hasActiveFilter) && primaryItems.length === 0 && sortedTracks.length === 0 && (rawPrimaryItems.length > 0 || tracks.length > 0)
     readonly property bool showGroupedRecentlyAdded: isRecentlyAddedView && sortKey === "dateAdded" && recentlyAddedGroups.length > 0
-    readonly property bool hasFilterControls: rawPrimaryItems.length > 0 || tracks.length > 0 || isAllPlaylistsPage
+    readonly property bool hasFilterControls: rawPrimaryItems.length > 0 || tracks.length > 0 || isAllPlaylistsPage || takesSongUploads
     readonly property bool hasSearchControl: rawPrimaryItems.length > 0 || tracks.length > 0
 
     readonly property var sortOptions: {
@@ -426,119 +422,6 @@ ColumnLayout {
                 font.weight: Font.Bold
                 color: Theme.systemPrimary
                 elide: Text.ElideRight
-            }
-
-            // @style Button hover=uploadMouse.containsMouse pressed=uploadMouse.pressed morph
-            Rectangle {
-                visible: root.isSongsView && root.canUploadSongs
-                Layout.preferredWidth: uploadLabel.implicitWidth + 28
-                Layout.preferredHeight: 38
-                radius: height / 2
-                color: uploadMouse.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary
-
-                Accessible.role: Accessible.Button
-                Accessible.name: uploadLabel.text
-                Accessible.onPressAction: if (root.uploadTotal === 0) root.uploadSongsRequested()
-
-                // @style Button kind=text hover=uploadMouse.containsMouse pressed=uploadMouse.pressed
-                Text {
-                    id: uploadLabel
-                    anchors.centerIn: parent
-                    text: root.uploadTotal > 0
-                        ? Strings.t("Amuseic.SongUpload.Progress", { current: root.uploadCurrent, total: root.uploadTotal })
-                        : Strings.t("Amuseic.SongUpload.Button")
-                    font.family: Typography.fontFamily
-                    font.pixelSize: Typography.bodySize
-                    font.weight: Font.DemiBold
-                    color: root.uploadTotal > 0 ? Theme.systemSecondary : Theme.systemPrimary
-                }
-
-                MouseArea {
-                    id: uploadMouse
-                    anchors.fill: parent
-                    enabled: root.uploadTotal === 0
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.uploadSongsRequested()
-                }
-            }
-
-            // @style Button.icon hover=uploadFolderMouse.containsMouse pressed=uploadFolderMouse.pressed morph
-            Rectangle {
-                visible: root.isSongsView && root.canUploadSongs && root.uploadTotal === 0
-                Layout.preferredWidth: 38
-                Layout.preferredHeight: 38
-                radius: height / 2
-                color: uploadFolderMouse.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary
-
-                Accessible.role: Accessible.Button
-                Accessible.name: Strings.t("Amuseic.SongUpload.Folder")
-                Accessible.onPressAction: root.uploadFolderRequested()
-
-                // @style Button.icon kind=icon hover=uploadFolderMouse.containsMouse pressed=uploadFolderMouse.pressed
-                SvgIcon {
-                    anchors.centerIn: parent
-                    width: 16
-                    height: 16
-                    iconWidth: 16
-                    iconHeight: 16
-                    source: "qrc:/icons/library/folder.svg"
-                    iconColor: Theme.systemPrimary
-                }
-
-                MouseArea {
-                    id: uploadFolderMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.uploadFolderRequested()
-                }
-            }
-        }
-    }
-
-    RowLayout {
-        visible: root.takesSongUploads && root.uploadErrors.length > 0
-        Layout.fillWidth: true
-        Layout.leftMargin: root.gutter
-        Layout.rightMargin: root.gutter
-        spacing: 16
-
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: 4
-
-            Repeater {
-                model: root.uploadErrors
-                delegate: Text {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    text: modelData.file + ": " + Strings.t(modelData.key)
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
-                    font.family: Typography.fontFamily
-                    font.pixelSize: Typography.bodySize
-                    color: Theme.destructiveColor
-                }
-            }
-        }
-
-        Text {
-            Layout.alignment: Qt.AlignTop
-            text: Strings.t("ASE.Web.Music.OK")
-            font.family: Typography.fontFamily
-            font.pixelSize: Typography.bodySize
-            font.weight: Font.DemiBold
-            color: Theme.accentColor
-            Accessible.role: Accessible.Button
-            Accessible.name: text
-            Accessible.onPressAction: root.uploadErrorsDismissed()
-
-            MouseArea {
-                anchors.fill: parent
-                anchors.margins: -8
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.uploadErrorsDismissed()
             }
         }
     }

@@ -86,6 +86,15 @@ Rectangle {
     property int librarySyncTotalSteps: 0
     property string librarySyncError: ""
     property bool syncPopoverOpen: false
+    property int songUploadCurrent: 0
+    property int songUploadTotal: 0
+    property var songUploadErrors: []
+    property bool uploadPopoverOpen: false
+    readonly property bool songUploadActive: songUploadTotal > 0
+    readonly property bool songUploadHasErrors: Array.isArray(songUploadErrors) && songUploadErrors.length > 0
+    readonly property bool songUploadVisible: songUploadActive || songUploadHasErrors
+    readonly property real songUploadProgress: songUploadTotal > 0 ? Math.max(0, Math.min(1, songUploadCurrent / songUploadTotal)) : 0
+    onSongUploadVisibleChanged: if (!songUploadVisible) uploadPopoverOpen = false
     property bool canGoBack: false
     property bool canGoForward: false
     property bool hasLeftTrafficLights: Qt.platform.os === "osx"
@@ -101,6 +110,7 @@ Rectangle {
     signal signOutRequested()
     signal openMyProfileRequested()
     signal syncLibraryRequested()
+    signal dismissUploadErrorsRequested()
     signal newFolderRequested()
     signal goBackRequested()
     signal goForwardRequested()
@@ -1047,7 +1057,256 @@ Rectangle {
                     onClicked: {
                         root.accountMenuOpen = false
                         root.syncPopoverOpen = false
+                        root.uploadPopoverOpen = false
                         root.downloadsPopoverOpen = !root.downloadsPopoverOpen
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            id: songUploadPopover
+            visible: root.uploadPopoverOpen && root.songUploadVisible
+            Layout.fillWidth: true
+            Layout.leftMargin: 10
+            Layout.rightMargin: 10
+            Layout.bottomMargin: 6
+            Layout.preferredHeight: uploadPopoverCol.implicitHeight + 16
+            radius: Theme.radiusMd
+            color: Theme.isDark ? "#f02c2c2e" : "#f7ffffff"
+            border.width: 1
+            border.color: Theme.navigationBorderColor
+
+            ColumnLayout {
+                id: uploadPopoverCol
+                anchors.fill: parent
+                anchors.margins: 8
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: Strings.t("Amuseic.SongUpload.ActivityTitle")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.caption1Size
+                        font.weight: Font.DemiBold
+                        color: Theme.systemPrimary
+                        elide: Text.ElideRight
+                    }
+
+                    Text {
+                        visible: root.songUploadActive
+                        text: root.songUploadCurrent + "/" + root.songUploadTotal
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.caption2Size
+                        font.weight: Font.Medium
+                        color: Theme.systemSecondary
+                    }
+
+                    Text {
+                        visible: !root.songUploadActive && root.songUploadHasErrors
+                        text: Strings.t("ASE.Web.Music.OK")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.caption1Size
+                        font.weight: Font.DemiBold
+                        color: Theme.accentColor
+                        Accessible.role: Accessible.Button
+                        Accessible.name: text
+                        Accessible.onPressAction: {
+                            root.uploadPopoverOpen = false
+                            root.dismissUploadErrorsRequested()
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -6
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.uploadPopoverOpen = false
+                                root.dismissUploadErrorsRequested()
+                            }
+                        }
+                    }
+                }
+
+                RowLayout {
+                    visible: root.songUploadActive
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: Strings.t("Amuseic.SongUpload.Progress", { current: root.songUploadCurrent, total: root.songUploadTotal })
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 12
+                        color: Theme.systemSecondary
+                        elide: Text.ElideRight
+                    }
+
+                    Text {
+                        text: Math.round(root.songUploadProgress * 100) + "%"
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.caption2Size
+                        font.weight: Font.Medium
+                        color: Theme.systemSecondary
+                    }
+                }
+
+                Rectangle {
+                    visible: root.songUploadActive
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 3
+                    radius: 1.5
+                    color: Theme.isDark ? "#24ffffff" : "#18000000"
+
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        width: Math.max(8, parent.width * root.songUploadProgress)
+                        radius: 1.5
+                        color: Theme.accentColor
+                        Behavior on width {
+                            NumberAnimation { duration: Theme.reducedMotion ? 0 : 180; easing.type: Easing.OutCubic }
+                        }
+                    }
+                }
+
+                Flickable {
+                    visible: root.songUploadHasErrors
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Math.min(132, uploadErrCol.implicitHeight)
+                    contentHeight: uploadErrCol.implicitHeight
+                    clip: true
+                    interactive: contentHeight > height
+
+                    ColumnLayout {
+                        id: uploadErrCol
+                        width: parent.width
+                        spacing: 4
+
+                        Repeater {
+                            model: root.songUploadErrors
+                            delegate: Text {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                text: modelData.file + ": " + Strings.t(modelData.key)
+                                textFormat: Text.PlainText
+                                font.family: Typography.fontFamily
+                                font.pixelSize: Typography.caption2Size
+                                color: Theme.destructiveColor
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Item {
+            id: songUploadStatusBar
+            visible: root.songUploadVisible
+            Layout.fillWidth: true
+            Layout.preferredHeight: 46
+
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 1
+                color: Theme.navigationBorderColor
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                anchors.topMargin: 5
+                anchors.bottomMargin: 5
+                radius: Theme.radiusSm + 2
+                color: uploadBarMouse.pressed ? Theme.systemQuaternary : (uploadBarMouse.containsMouse ? Theme.systemQuinary : "transparent")
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 8
+                    anchors.topMargin: 4
+                    anchors.bottomMargin: 4
+                    spacing: 4
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 7
+
+                        SvgIcon {
+                            width: 14
+                            height: 14
+                            iconWidth: 14
+                            iconHeight: 14
+                            source: root.songUploadActive ? "qrc:/icons/actions/add-music.svg" : "qrc:/icons/status/download-error.svg"
+                            iconColor: root.songUploadActive ? Theme.accentColor : Theme.destructiveColor
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: root.songUploadActive
+                                ? Strings.t("Amuseic.SongUpload.Uploading")
+                                : Strings.t("Amuseic.SongUpload.Error")
+                            elide: Text.ElideRight
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            color: root.fg
+                        }
+
+                        SvgIcon {
+                            width: 11
+                            height: 11
+                            iconWidth: 10
+                            iconHeight: 6
+                            rotation: root.uploadPopoverOpen ? 180 : 0
+                            Behavior on rotation {
+                                enabled: !Theme.reducedMotion
+                                SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
+                            }
+                            source: "qrc:/icons/ui/chevron-down.svg"
+                            iconColor: Theme.systemSecondary
+                        }
+                    }
+
+                    Rectangle {
+                        visible: root.songUploadActive
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 3
+                        radius: 1.5
+                        color: Theme.isDark ? "#24ffffff" : "#18000000"
+
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            width: Math.max(8, parent.width * root.songUploadProgress)
+                            radius: 1.5
+                            color: Theme.accentColor
+                            Behavior on width {
+                                NumberAnimation { duration: Theme.reducedMotion ? 0 : 180; easing.type: Easing.OutCubic }
+                            }
+                        }
+                    }
+                }
+
+                MouseArea {
+                    id: uploadBarMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: {
+                        root.accountMenuOpen = false
+                        root.downloadsPopoverOpen = false
+                        root.syncPopoverOpen = false
+                        root.uploadPopoverOpen = !root.uploadPopoverOpen
                     }
                 }
             }
@@ -1246,6 +1505,7 @@ Rectangle {
                     onClicked: {
                         root.accountMenuOpen = false
                         root.downloadsPopoverOpen = false
+                        root.uploadPopoverOpen = false
                         root.syncPopoverOpen = !root.syncPopoverOpen
                     }
                 }
@@ -1352,6 +1612,7 @@ Rectangle {
                             if (root.isAuthenticated) {
                                 root.syncPopoverOpen = false
                                 root.downloadsPopoverOpen = false
+                                root.uploadPopoverOpen = false
                                 root.accountMenuOpen = !root.accountMenuOpen
                             } else {
                                 root.signInRequested()

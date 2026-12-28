@@ -4,7 +4,6 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import "../singletons"
 import "../components"
-import "settings"
 
 // @slot EditSongInfoModal
 Item {
@@ -46,9 +45,10 @@ Item {
     readonly property bool restoresCover: pickedCover.length > 0 && pickedCover === catalogCover
 
     readonly property var lyrics: lyricsJson.length > 0 ? JSON.parse(lyricsJson) : null
+    property string activeTab: "details"
     property bool lyricsOpen: false
     property bool lyricsAsked: false
-    // What Cancel in the lyrics popup goes back to.
+    // What Cancel in the lyrics tab goes back to.
     property string lyricsBefore: ""
 
     property string openTool: ""
@@ -59,9 +59,37 @@ Item {
     property var suggestions: []
     property int suggestionIndex: -1
 
+    readonly property var tabs: several ? [
+        { id: "details", label: Strings.t("Amuseic.PlaylistEditor.TabDetails") },
+        { id: "artwork", label: Strings.t("Amuseic.EditInfo.TabArtwork") },
+        { id: "songs", label: Strings.t("ASE.Web.Music.SideBar.Songs") }
+    ] : [
+        { id: "details", label: Strings.t("Amuseic.PlaylistEditor.TabDetails") },
+        { id: "artwork", label: Strings.t("Amuseic.EditInfo.TabArtwork") },
+        { id: "lyrics", label: Strings.t("ASE.Web.Music.MediaComponents.Lyrics.Header") }
+    ]
+
+    readonly property string headerTitle: {
+        if (several) {
+            if (albumField.text.trim().length > 0) return albumField.text.trim()
+            return Strings.plural("Amuseic.Detail.Duration.Song", songs.length)
+        }
+        return titleField.text.trim().length > 0 ? titleField.text.trim() : Strings.t("Amuseic.EditInfo.Header")
+    }
+
+    readonly property string headerArtist: artistField.text.trim()
+    readonly property string headerAlbum: several
+        ? Strings.plural("Amuseic.Detail.Duration.Song", songs.length)
+        : albumField.text.trim()
+
     signal saveRequested(string editedJson, string cover, string lyrics)
     signal lyricsRequested()
     signal closed()
+
+    onLyricsOpenChanged: {
+        if (lyricsOpen && activeTab !== "lyrics") activeTab = "lyrics"
+        else if (!lyricsOpen && activeTab === "lyrics") activeTab = "details"
+    }
 
     // Fills in what has loaded and keeps what was already edited.
     onSongsChanged: {
@@ -76,7 +104,6 @@ Item {
             field.load(same ? value : undefined, !values.includes(undefined))
         }
         if (!compilationEdited) compilation = songs.every(song => song.compilation)
-        // `several` may not have followed `songs` yet.
         if (songs.length > 1) loadRows()
         checkTitles()
     }
@@ -90,6 +117,7 @@ Item {
     function reset() {
         pickedCover = ""
         pasteErrorKey = ""
+        activeTab = "details"
         lyricsOpen = false
         lyricsAsked = false
         lyricsField.clear()
@@ -156,15 +184,26 @@ Item {
         hideSuggestions()
         toolMenu.close()
         lyricsOpen = false
+        activeTab = "details"
         isOpen = false
         closed()
     }
 
-    // Escape closes the topmost popup.
+    // Escape reverts the Lyrics tab first, then closes the dialog.
     function requestClose() {
         if (toolMenu.visible) toolMenu.close()
         else if (lyricsOpen) cancelLyrics()
         else close()
+    }
+
+    function selectTab(tabId) {
+        hideSuggestions()
+        if (tabId === "lyrics") {
+            openLyrics()
+            return
+        }
+        lyricsOpen = false
+        activeTab = tabId
     }
 
     function save() {
@@ -261,8 +300,12 @@ Item {
 
     function openLyrics() {
         lyricsBefore = lyricsField.text
+        activeTab = "lyrics"
         lyricsOpen = true
-        if (lyrics || (lyricsAsked && errorKey.length === 0)) return
+        if (lyrics || (lyricsAsked && errorKey.length === 0)) {
+            if (lyricsInput.enabled) lyricsInput.forceActiveFocus()
+            return
+        }
         lyricsAsked = true
         lyricsRequested()
     }
@@ -270,6 +313,7 @@ Item {
     function cancelLyrics() {
         lyricsInput.text = lyricsBefore
         lyricsOpen = false
+        activeTab = "details"
     }
 
     function isCoverFile(urls) {
@@ -313,15 +357,16 @@ Item {
 
     component FieldLabel: Text {
         Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-        Layout.maximumWidth: 130
+        Layout.preferredWidth: 108
         horizontalAlignment: Text.AlignRight
-        wrapMode: Text.WordWrap
+        elide: Text.ElideRight
         font.family: Typography.fontFamily
-        font.pixelSize: Typography.bodySize
+        font.pixelSize: 12
         color: Theme.systemSecondary
     }
 
     component FieldBox: Rectangle {
+        id: fieldBox
         property string tag: ""
         property Item input: null
         property string loadedText: ""
@@ -329,7 +374,8 @@ Item {
         property bool mixed: false
         // Clear until the tag has loaded.
         property bool known: true
-        readonly property string text: input.text
+        property bool multiline: false
+        readonly property string text: input ? input.text : ""
         readonly property bool edited: text !== loadedText
 
         function load(value, isKnown) {
@@ -350,19 +396,24 @@ Item {
             loadedText = ""
         }
 
-        implicitHeight: 30
-        radius: 8
-        color: Theme.systemQuinary
-        border.width: 1
-        border.color: input.activeFocus ? Theme.systemRed : Theme.navigationBorderColor
+        implicitHeight: 25
+        radius: 3
+        color: Theme.isDark ? "#1a000000" : "#ffffff"
+        border.width: (input && input.activeFocus) ? 1.5 : 1
+        border.color: (input && input.activeFocus)
+            ? Theme.accentColor
+            : (Theme.isDark ? "#2effffff" : "#26000000")
 
         Text {
-            x: 10
-            y: 7
-            visible: (parent.mixed || !parent.known) && !parent.edited
-            text: parent.known ? Strings.t("Amuseic.EditInfo.Mixed") : "…"
+            anchors.left: parent.left
+            anchors.leftMargin: 7
+            anchors.verticalCenter: fieldBox.multiline ? undefined : parent.verticalCenter
+            anchors.top: fieldBox.multiline ? parent.top : undefined
+            anchors.topMargin: fieldBox.multiline ? 5 : 0
+            visible: (fieldBox.mixed || !fieldBox.known) && !fieldBox.edited
+            text: fieldBox.known ? Strings.t("Amuseic.EditInfo.Mixed") : "…"
             font.family: Typography.fontFamily
-            font.pixelSize: Typography.bodySize
+            font.pixelSize: 12
             color: Theme.systemTertiary
         }
     }
@@ -381,15 +432,17 @@ Item {
         TextInput {
             id: lineInput
             anchors.fill: parent
-            anchors.leftMargin: 10
-            anchors.rightMargin: 10
+            anchors.leftMargin: 7
+            anchors.rightMargin: 7
             verticalAlignment: TextInput.AlignVCenter
             activeFocusOnTab: true
             selectByMouse: true
             enabled: !modal.busy
             font.family: Typography.fontFamily
-            font.pixelSize: Typography.bodySize
+            font.pixelSize: 12
             color: Theme.systemPrimary
+            selectionColor: Theme.accentColor
+            selectedTextColor: "#ffffff"
             clip: true
             Accessible.name: lineField.label
             onAccepted: lineField.submit()
@@ -402,105 +455,51 @@ Item {
 
     component NumberField: LineField {
         Layout.fillWidth: false
-        Layout.preferredWidth: 64
+        Layout.preferredWidth: 44
         horizontalAlignment: TextInput.AlignHCenter
         validator: RegularExpressionValidator { regularExpression: /[0-9]{0,4}/ }
     }
 
-    component DialogButton: Rectangle {
-        id: dialogButton
+    component PushButton: Rectangle {
+        id: pushBtn
         property string label: ""
-        // Shown instead of the label.
-        property string icon: ""
         property bool primary: false
+        property bool compact: false
         signal clicked()
-        implicitWidth: icon.length > 0 ? 40 : Math.max(84, buttonText.implicitWidth + 24)
-        implicitHeight: 32
-        radius: 8
-        color: !primary ? Theme.systemQuinary : enabled ? Theme.systemRed : Theme.systemQuaternary
+        implicitWidth: Math.max(compact ? 0 : 74, pushLabel.implicitWidth + (compact ? 18 : 24))
+        implicitHeight: compact ? 24 : 26
+        radius: 6
+        opacity: enabled ? 1.0 : 0.45
+        color: primary
+            ? (pushMouse.pressed ? Qt.darker(Theme.accentColor, 1.12)
+                : (pushMouse.containsMouse ? Qt.lighter(Theme.accentColor, 1.06) : Theme.accentColor))
+            : (pushMouse.pressed ? (Theme.isDark ? "#38ffffff" : "#24000000")
+                : (pushMouse.containsMouse ? (Theme.isDark ? "#2cffffff" : "#1a000000")
+                    : (Theme.isDark ? "#20ffffff" : "#10000000")))
+        border.width: primary ? 0 : 1
+        border.color: primary ? "transparent" : (Theme.isDark ? "#1affffff" : "#14000000")
         Accessible.role: Accessible.Button
         Accessible.name: label
 
+        Behavior on color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 90 } }
+
         Text {
-            id: buttonText
+            id: pushLabel
             anchors.centerIn: parent
-            visible: dialogButton.icon.length === 0
-            text: dialogButton.label
+            text: pushBtn.label
             font.family: Typography.fontFamily
-            font.pixelSize: Typography.bodySize
-            font.weight: dialogButton.primary ? Font.DemiBold : Font.Normal
-            color: dialogButton.primary ? "#ffffff" : Theme.systemPrimary
+            font.pixelSize: pushBtn.compact ? 11 : 12
+            font.weight: pushBtn.primary ? Font.DemiBold : Font.Medium
+            color: pushBtn.primary ? "#ffffff" : Theme.systemPrimary
         }
-        SvgIcon {
-            anchors.centerIn: parent
-            visible: dialogButton.icon.length > 0
-            width: 18
-            height: 18
-            iconWidth: 18
-            iconHeight: 18
-            source: dialogButton.icon
-            iconColor: buttonText.color
-        }
+
         MouseArea {
+            id: pushMouse
             anchors.fill: parent
-            onClicked: dialogButton.clicked()
+            hoverEnabled: true
+            cursorShape: pushBtn.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onClicked: pushBtn.clicked()
         }
-    }
-
-    component DialogCard: Item {
-        id: card
-        property bool shown: false
-        scale: card.shown ? 1.0 : 0.96
-
-        Behavior on scale {
-            enabled: !Theme.reducedMotion
-            SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
-        }
-
-        RectShadow {
-            radius: 14
-            offsetY: 16
-            blur: 44
-            color: "#66000000"
-            hollow: true
-        }
-
-        GlassBackdrop {
-            anchors.fill: parent
-            visible: card.visible && !Theme.increasedContrast && modal.backdropSource !== null
-            sourceItem: modal.backdropSource
-            live: visible
-            blurStrength: Theme.glassBlurStrength
-            saturation: Theme.glassSaturation
-            cornerRadius: 14
-            sourceRect: {
-                const _deps = card.x + card.y + card.width + card.height + modal.width + modal.height
-                if (!modal.backdropSource || modal.backdropSource.width <= 0 || modal.backdropSource.height <= 0) return Qt.rect(0, 0, 1, 1)
-                const pt = card.mapToItem(modal.backdropSource, 0, 0)
-                return Qt.rect(pt.x, pt.y, Math.max(1, card.width), Math.max(1, card.height))
-            }
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            radius: 14
-            color: Theme.increasedContrast
-                ? Theme.glassMaterialBackground
-                : (Theme.isDark ? "#c4242428" : "#d8f8f8fa")
-            border.width: 1
-            border.color: Theme.glassMaterialInnerStroke
-        }
-    }
-
-    component DialogTitle: Text {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.margins: 20
-        font.family: Typography.fontFamily
-        font.pixelSize: Typography.title2Size
-        font.weight: Font.Bold
-        color: Theme.systemPrimary
     }
 
     MouseArea {
@@ -527,65 +526,97 @@ Item {
         }
     }
 
-    DialogCard {
+    Item {
         id: dialogCard
         anchors.centerIn: parent
-        width: Math.min(modal.several ? 640 : 480, parent.width - 48)
-        height: Math.min(header.height + form.implicitHeight + footer.implicitHeight + 72, parent.height - 48)
-        shown: modal.showsForm
-        enabled: !modal.lyricsOpen
+        width: Math.min(modal.several ? 540 : 480, parent.width - 48)
+        height: Math.min(modal.several ? 560 : 518, parent.height - 48)
+        scale: modal.showsForm ? 1.0 : 0.97
 
-        DialogTitle {
-            id: header
-            text: Strings.t("Amuseic.EditInfo.Header") + (modal.several ? " · " + Strings.plural("Amuseic.Detail.Duration.Song", modal.songs.length) : "")
+        Behavior on scale {
+            enabled: !Theme.reducedMotion
+            SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
         }
 
-        Spinner {
-            anchors.right: parent.right
-            anchors.rightMargin: 20
-            anchors.verticalCenter: header.verticalCenter
-            visible: modal.loading && !modal.several
-            running: visible
-            width: 16
-            height: 16
+        RectShadow {
+            anchors.fill: parent
+            radius: 12
+            offsetY: 16
+            blur: 44
+            color: "#66000000"
+            hollow: true
         }
 
-        Flickable {
+        GlassBackdrop {
+            anchors.fill: parent
+            visible: dialogCard.visible && !Theme.increasedContrast && modal.backdropSource !== null
+            sourceItem: modal.backdropSource
+            live: visible
+            blurStrength: Theme.effectiveGlassBlurStrength
+            saturation: Theme.effectiveGlassSaturation
+            cornerRadius: 12
+            sourceRect: {
+                const _deps = dialogCard.x + dialogCard.y + dialogCard.width + dialogCard.height + modal.width + modal.height
+                if (!modal.backdropSource || modal.backdropSource.width <= 0 || modal.backdropSource.height <= 0) return Qt.rect(0, 0, 1, 1)
+                const pt = dialogCard.mapToItem(modal.backdropSource, 0, 0)
+                return Qt.rect(pt.x, pt.y, Math.max(1, dialogCard.width), Math.max(1, dialogCard.height))
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 12
+            color: Theme.increasedContrast
+                ? Theme.glassMaterialBackground
+                : (Theme.isDark ? "#e8262629" : "#f2f5f5f7")
+            border.width: 1
+            border.color: Theme.isDark ? "#28ffffff" : "#20000000"
+        }
+
+        // Top song header band
+        Item {
+            id: headerBand
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.top: header.bottom
-            anchors.bottom: footer.top
-            anchors.topMargin: 16
-            anchors.bottomMargin: 16
-            contentHeight: form.implicitHeight
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            visible: modal.loaded
-            onContentYChanged: modal.hideSuggestions()
+            anchors.top: parent.top
+            height: 98
 
-            GridLayout {
-                id: form
-                x: 20
-                width: parent.width - 40
-                columns: 2
-                columnSpacing: 12
-                rowSpacing: 8
+            Rectangle {
+                anchors.fill: parent
+                radius: 12
+                color: Theme.isDark ? "#0affffff" : "#08000000"
 
-                RowLayout {
-                    Layout.columnSpan: 2
-                    Layout.bottomMargin: 8
-                    spacing: 14
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    height: 12
+                    color: parent.color
+                }
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
+                anchors.topMargin: 13
+                anchors.bottomMargin: 13
+                spacing: 14
+
+                Item {
+                    Layout.preferredWidth: 72
+                    Layout.preferredHeight: 72
 
                     ArtworkImage {
-                        Layout.preferredWidth: 88
-                        Layout.preferredHeight: 88
+                        anchors.fill: parent
+                        cornerRadius: 6
                         sourceUrl: modal.restoresCover ? modal.catalogCover : modal.currentCover
 
                         Image {
                             anchors.fill: parent
                             visible: modal.pickedCover.length > 0 && !modal.restoresCover
                             source: visible ? modal.pickedCover : ""
-                            sourceSize: Qt.size(352, 352)
+                            sourceSize: Qt.size(288, 288)
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
                         }
@@ -598,511 +629,432 @@ Item {
                             border.color: Theme.accentColor
                         }
                     }
-                    ColumnLayout {
-                        spacing: 8
 
-                        DialogButton {
-                            label: Strings.t("Amuseic.EditInfo.ChangeCover")
-                            enabled: !modal.busy
-                            onClicked: modal.pickCover()
-                        }
-                        DialogButton {
-                            label: Strings.t("Amuseic.EditInfo.PasteCover")
-                            enabled: !modal.busy
-                            onClicked: modal.pasteCover()
-                        }
-                        DialogButton {
-                            label: Strings.t("Amuseic.EditInfo.RevertCover")
-                            visible: modal.catalogCover.length > 0 && !modal.restoresCover
-                            enabled: !modal.busy
-                            onClicked: modal.pickedCover = modal.catalogCover
-                        }
-                        Text {
-                            visible: modal.pasteErrorKey.length > 0
-                            text: visible ? Strings.t(modal.pasteErrorKey) : ""
-                            font.family: Typography.fontFamily
-                            font.pixelSize: Typography.bodySize
-                            color: Theme.systemRed
-                        }
-                    }
-                    Item { Layout.fillWidth: true }
-                    DialogButton {
-                        label: Strings.t("ASE.Web.Music.MediaComponents.Lyrics.Header")
-                        icon: "qrc:/icons/player/lyrics.svg"
-                        visible: !modal.several
-                        enabled: !modal.busy
-                        onClicked: modal.openLyrics()
-                    }
-                }
-
-                FieldLabel { visible: !modal.several; text: titleField.label }
-                LineField { id: titleField; visible: !modal.several; tag: "title"; label: Strings.t("ASE.Web.Music.Sorts.Title") }
-                FieldLabel { text: artistField.label }
-                LineField { id: artistField; suggests: true; tag: "artist"; label: Strings.t("Amuseic.Search.Kind.Artist") }
-                FieldLabel { text: albumField.label }
-                LineField { id: albumField; suggests: true; tag: "album"; label: Strings.t("Amuseic.Search.Kind.Album") }
-                FieldLabel { text: albumArtistField.label }
-                LineField { id: albumArtistField; suggests: true; tag: "album_artist"; label: Strings.t("Amuseic.EditInfo.AlbumArtist") }
-                FieldLabel { text: composerField.label }
-                LineField { id: composerField; suggests: true; tag: "composer"; label: Strings.t("Amuseic.EditInfo.Composer") }
-                FieldLabel { text: genreField.label }
-                LineField { id: genreField; suggests: true; tag: "genre"; label: Strings.t("Amuseic.EditInfo.Genre") }
-
-                FieldLabel { text: yearField.label }
-                NumberField { id: yearField; tag: "year"; label: Strings.t("Amuseic.EditInfo.Year") }
-
-                FieldLabel { text: modal.several ? trackCountField.label : trackNumberField.label }
-                RowLayout {
-                    spacing: 8
-                    NumberField { id: trackNumberField; visible: !modal.several; tag: "track_number"; label: Strings.t("Amuseic.EditInfo.Track") }
-                    FieldLabel { visible: !modal.several; text: "/" }
-                    NumberField { id: trackCountField; tag: "track_count"; label: Strings.t("Amuseic.EditInfo.TrackCount") }
-                }
-
-                FieldLabel { text: discNumberField.label }
-                RowLayout {
-                    spacing: 8
-                    NumberField { id: discNumberField; tag: "disc_number"; label: Strings.t("Amuseic.EditInfo.Disc") }
-                    FieldLabel { text: "/" }
-                    NumberField { id: discCountField; tag: "disc_count"; label: Strings.t("Amuseic.EditInfo.DiscCount") }
-                }
-
-                // Spans both columns, since its long label would widen the label column.
-                RowLayout {
-                    Layout.columnSpan: 2
-                    Layout.leftMargin: commentLabel.x
-                    spacing: 12
-
-                    FieldLabel {
-                        Layout.maximumWidth: 300
-                        text: Strings.t("Amuseic.EditInfo.Compilation")
-                    }
-                    SettingsSwitchRow {
-                        Layout.fillWidth: false
-                        Layout.leftMargin: 0
-                        Layout.rightMargin: 0
-                        Layout.topMargin: 4
-                        Layout.bottomMargin: 4
-                        spacing: 0
-                        checked: modal.compilation
-                        enabled: !modal.busy
-                        onToggled: value => {
-                            modal.compilation = value
-                            modal.compilationEdited = true
-                        }
-                    }
-                }
-
-                FieldLabel {
-                    id: commentLabel
-                    Layout.alignment: Qt.AlignRight | Qt.AlignTop
-                    Layout.topMargin: 7
-                    text: Strings.t("Amuseic.EditInfo.Comment")
-                }
-                FieldBox {
-                    id: commentField
-                    tag: "comment"
-                    input: commentInput
-                    implicitHeight: Math.max(64, commentInput.implicitHeight + 14)
-                    Layout.fillWidth: true
-
-                    TextEdit {
-                        id: commentInput
+                    Rectangle {
                         anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 10
-                        anchors.topMargin: 7
-                        anchors.bottomMargin: 7
-                        activeFocusOnTab: true
-                        selectByMouse: true
-                        enabled: !modal.busy
-                        textFormat: TextEdit.PlainText
-                        wrapMode: TextEdit.Wrap
-                        font.family: Typography.fontFamily
-                        font.pixelSize: Typography.bodySize
-                        color: Theme.systemPrimary
-                        clip: true
-                        Accessible.name: Strings.t("Amuseic.EditInfo.Comment")
+                        radius: 6
+                        color: "transparent"
+                        border.width: headerCoverMouse.containsMouse ? 2 : 1
+                        border.color: headerCoverMouse.containsMouse
+                            ? Theme.accentColor
+                            : (Theme.isDark ? "#22ffffff" : "#18000000")
+                    }
+
+                    MouseArea {
+                        id: headerCoverMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: modal.selectTab("artwork")
                     }
                 }
 
                 ColumnLayout {
-                    Layout.columnSpan: 2
-                    Layout.topMargin: 12
-                    visible: modal.several
-                    spacing: 8
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignVCenter
+                    spacing: 2
 
-                    RowLayout {
-                        spacing: 8
-
-                        Text {
-                            text: Strings.t("ASE.Web.Music.SideBar.Songs")
-                            font.family: Typography.fontFamily
-                            font.pixelSize: Typography.title3Size
-                            font.weight: Font.Bold
-                            color: Theme.systemPrimary
-                        }
-                        DialogButton {
-                            id: toolButton
-                            label: Strings.t("ASE.Web.Music.Shared.Truncate.More")
-                            icon: "qrc:/icons/actions/more.svg"
-                            enabled: !modal.busy
-                            onClicked: toolMenu.open()
-
-                            Menu {
-                                id: toolMenu
-                                y: toolButton.height + 4
-                                width: 220
-                                padding: 6
-
-                                background: Rectangle {
-                                    id: toolMenuBg
-                                    // @style-prop ContextMenu borderRadius
-                                    radius: 10
-                                    // @style-prop ContextMenu background
-                                    color: Theme.isDark ? "#2c2c30" : "#ffffff"
-                                    // @style-prop ContextMenu borderWidth
-                                    border.width: 1
-                                    // @style-prop ContextMenu borderColor
-                                    border.color: Theme.glassMaterialInnerStroke
-
-                                    // @style ContextMenu kind=shadow keep-radius
-                                    RectShadow {
-                                        anchors.fill: parent
-                                        radius: toolMenuBg.radius
-                                        hollow: true
-                                        offsetY: 6
-                                        blur: 20
-                                        spread: 0
-                                        color: Theme.isDark ? "#66000000" : "#22000000"
-                                    }
-                                }
-
-                                Repeater {
-                                    model: modal.tools
-                                    MenuItem {
-                                        id: toolItem
-                                        required property var modelData
-                                        implicitWidth: toolMenu.availableWidth
-                                        implicitHeight: 32
-                                        padding: 0
-                                        text: modelData.label
-                                        onTriggered: modal.chooseTool(modelData)
-
-                                        background: Rectangle {
-                                            // @style-prop "ContextMenu > .item" borderRadius
-                                            radius: 6
-                                            color: toolItem.highlighted
-                                                ? Theme.styleColor("ContextMenu > .item:hover", "background", Theme.systemQuinary)
-                                                : "transparent"
-                                        }
-
-                                        contentItem: Text {
-                                            leftPadding: 10
-                                            rightPadding: 10
-                                            verticalAlignment: Text.AlignVCenter
-                                            text: toolItem.text
-                                            elide: Text.ElideRight
-                                            font.family: Typography.fontFamily
-                                            font.pixelSize: Typography.bodySize
-                                            color: Theme.styleColor("ContextMenu > .item", "color", Theme.systemPrimary)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        DialogButton {
-                            label: Strings.t("Amuseic.PlaylistEditor.Undo")
-                            visible: modal.undoStack.length > 0
-                            enabled: !modal.busy
-                            onClicked: modal.undoTool()
-                        }
-                        Spinner {
-                            visible: modal.loading
-                            running: visible
-                            Layout.preferredWidth: 16
-                            Layout.preferredHeight: 16
-                        }
-                        Text {
-                            visible: modal.loading
-                            text: modal.progressDone + " / " + modal.progressTotal
-                            font.family: Typography.fontFamily
-                            font.pixelSize: Typography.bodySize
-                            color: Theme.systemSecondary
-                        }
-                    }
-
-                    FieldLabel {
-                        Layout.alignment: Qt.AlignLeft
-                        visible: modal.openTool.length > 0
-                        text: modal.openToolLabel
-                    }
-
-                    RowLayout {
-                        visible: modal.openTool.length > 0 && modal.openTool !== "tracklist"
-                        spacing: 8
-
-                        LineField {
-                            id: toolText
-                            label: modal.openToolLabel
-                            submit: modal.applyTextTool
-                        }
-                        FieldLabel {
-                            visible: replaceText.visible
-                            text: "→"
-                        }
-                        LineField {
-                            id: replaceText
-                            visible: modal.openTool === "find_replace"
-                            label: toolText.label
-                            submit: modal.applyTextTool
-                        }
-                        DialogButton {
-                            label: Strings.t("Amuseic.EditInfo.Tool.Apply")
-                            enabled: !modal.busy && toolText.text.length > 0
-                            onClicked: modal.applyTextTool()
-                        }
-                    }
-
-                    ColumnLayout {
-                        visible: modal.openTool === "tracklist"
-                        spacing: 8
-
-                        FieldLabel {
-                            Layout.alignment: Qt.AlignLeft
-                            Layout.maximumWidth: 560
-                            horizontalAlignment: Text.AlignLeft
-                            text: Strings.t("Amuseic.EditInfo.Tool.TracklistHint")
-                        }
-                        FieldBox {
-                            id: tracklistField
-                            input: tracklistInput
-                            implicitHeight: Math.max(110, tracklistInput.implicitHeight + 14)
-                            Layout.fillWidth: true
-
-                            TextEdit {
-                                id: tracklistInput
-                                anchors.fill: parent
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 10
-                                anchors.topMargin: 7
-                                anchors.bottomMargin: 7
-                                activeFocusOnTab: true
-                                selectByMouse: true
-                                enabled: !modal.busy
-                                textFormat: TextEdit.PlainText
-                                font.family: Typography.fontFamily
-                                font.pixelSize: Typography.bodySize
-                                color: Theme.systemPrimary
-                                clip: true
-                                Accessible.name: Strings.t("Amuseic.EditInfo.Tool.Tracklist")
-                            }
-                        }
-                        DialogButton {
-                            label: Strings.t("Amuseic.EditInfo.Tool.Apply")
-                            enabled: !modal.busy && tracklistField.text.trim().length > 0
-                            onClicked: modal.runTool({ tool: "tracklist", tracklist: tracklistField.text })
-                        }
+                    Text {
+                        Layout.fillWidth: true
+                        text: modal.headerTitle
+                        textFormat: Text.PlainText
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 18
+                        font.weight: Font.Medium
+                        color: Theme.systemPrimary
+                        elide: Text.ElideRight
                     }
 
                     Text {
                         Layout.fillWidth: true
                         visible: text.length > 0
-                        text: modal.toolMessage
+                        text: modal.headerArtist
                         textFormat: Text.PlainText
-                        wrapMode: Text.WordWrap
                         font.family: Typography.fontFamily
-                        font.pixelSize: Typography.bodySize
-                        color: Theme.systemRed
+                        font.pixelSize: 13
+                        color: Theme.systemSecondary
+                        elide: Text.ElideRight
                     }
 
-                    Repeater {
-                        model: rows
-                        delegate: ColumnLayout {
-                            id: songRow
-                            required property int index
-                            required property string title
-                            required property string number
-                            required property string oldTitle
-                            required property string oldNumber
-                            readonly property string oldText: (oldNumber !== number ? (oldNumber || "–") + "  " : "")
-                                + (oldTitle !== title || oldNumber !== number ? oldTitle : "")
-                            spacing: 2
-
-                            RowLayout {
-                                spacing: 8
-                                NumberField {
-                                    label: Strings.t("Amuseic.EditInfo.Track")
-                                    value: songRow.number
-                                    onTextChanged: if (text !== songRow.number) rows.setProperty(songRow.index, "number", text)
-                                }
-                                LineField {
-                                    label: Strings.t("ASE.Web.Music.Sorts.Title")
-                                    value: songRow.title
-                                    onTextChanged: if (text !== songRow.title) {
-                                        rows.setProperty(songRow.index, "title", text)
-                                        modal.checkTitles()
-                                    }
-                                }
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                Layout.leftMargin: 82
-                                visible: text.length > 0
-                                text: songRow.oldText
-                                textFormat: Text.PlainText
-                                elide: Text.ElideRight
-                                font.family: Typography.fontFamily
-                                font.pixelSize: Typography.caption1Size
-                                font.strikeout: true
-                                color: Theme.systemSecondary
-                            }
-                        }
+                    Text {
+                        Layout.fillWidth: true
+                        visible: text.length > 0
+                        text: modal.headerAlbum
+                        textFormat: Text.PlainText
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 13
+                        color: Theme.systemSecondary
+                        elide: Text.ElideRight
                     }
                 }
-            }
-        }
 
-        Rectangle {
-            id: suggestionList
-            readonly property point below: modal.suggestField
-                ? modal.suggestField.mapToItem(dialogCard, 0, modal.suggestField.height + 4) : Qt.point(0, 0)
-            visible: modal.suggestions.length > 0
-            z: 2
-            x: below.x
-            y: below.y + height < dialogCard.height ? below.y : below.y - height - (modal.suggestField ? modal.suggestField.height : 0) - 8
-            width: modal.suggestField ? modal.suggestField.width : 0
-            height: suggestionColumn.implicitHeight + 8
-            radius: 8
-            color: Theme.isDark ? "#2c2c30" : "#ffffff"
-            border.width: 1
-            border.color: Theme.navigationBorderColor
-
-            Column {
-                id: suggestionColumn
-                x: 4
-                y: 4
-                width: parent.width - 8
-
-                Repeater {
-                    model: modal.suggestions
-                    Rectangle {
-                        id: suggestion
-                        required property int index
-                        required property string modelData
-                        width: suggestionColumn.width
-                        height: 28
-                        radius: 5
-                        color: index === modal.suggestionIndex ? Theme.systemQuaternary : "transparent"
-                        Accessible.role: Accessible.ListItem
-                        Accessible.name: modelData
-
-                        Text {
-                            anchors.fill: parent
-                            anchors.leftMargin: 6
-                            anchors.rightMargin: 6
-                            verticalAlignment: Text.AlignVCenter
-                            text: suggestion.modelData
-                            textFormat: Text.PlainText
-                            elide: Text.ElideRight
-                            font.family: Typography.fontFamily
-                            font.pixelSize: Typography.bodySize
-                            color: Theme.systemPrimary
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            onEntered: modal.suggestionIndex = suggestion.index
-                            onClicked: modal.acceptSuggestion(suggestion.index)
-                        }
-                    }
+                Spinner {
+                    visible: modal.loading && !modal.several
+                    running: visible
+                    Layout.preferredWidth: 16
+                    Layout.preferredHeight: 16
+                    Layout.alignment: Qt.AlignVCenter
                 }
             }
-        }
 
-        RowLayout {
-            id: footer
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.margins: 20
-            spacing: 10
-
-            Text {
-                Layout.fillWidth: true
-                text: modal.errorKey.length > 0 ? Strings.t(modal.errorKey, { done: String(modal.progressDone), total: String(modal.progressTotal) }) : ""
-                wrapMode: Text.WordWrap
-                font.family: Typography.fontFamily
-                font.pixelSize: Typography.bodySize
-                color: Theme.systemRed
-            }
-
-            Spinner {
-                visible: modal.busy
-                running: visible
-                implicitWidth: 16
-                implicitHeight: 16
-            }
-
-            DialogButton {
-                label: Strings.t("ASE.Web.Music.Cancel")
-                onClicked: modal.close()
-            }
-
-            DialogButton {
-                label: Strings.t("Amuseic.Social.Save")
-                primary: true
-                enabled: modal.canSave
-                onClicked: modal.save()
-            }
-        }
-    }
-
-    Item {
-        id: lyricsPopup
-        anchors.fill: parent
-        visible: opacity > 0.01
-        opacity: modal.lyricsOpen ? 1.0 : 0.0
-        enabled: modal.lyricsOpen
-
-        Behavior on opacity {
-            NumberAnimation { duration: Theme.reducedMotion ? 0 : 150; easing.type: Easing.OutQuad }
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            acceptedButtons: Qt.AllButtons
-            onWheel: wheel => wheel.accepted = true
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            color: "#66000000"
-        }
-
-        DialogCard {
-            anchors.centerIn: parent
-            width: Math.min(480, parent.width - 48)
-            height: Math.min(560, parent.height - 48)
-            shown: modal.lyricsOpen
-
-            DialogTitle {
-                id: lyricsHeader
-                text: Strings.t("ASE.Web.Music.MediaComponents.Lyrics.Header")
-            }
-
-            ColumnLayout {
+            Rectangle {
                 anchors.left: parent.left
                 anchors.right: parent.right
-                anchors.top: lyricsHeader.bottom
                 anchors.bottom: parent.bottom
-                anchors.margins: 20
-                anchors.topMargin: 16
+                height: 1
+                color: Theme.navigationBorderColor
+            }
+        }
+
+        // Full-width macOS segmented control
+        Rectangle {
+            id: tabBar
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: headerBand.bottom
+            anchors.leftMargin: 16
+            anchors.rightMargin: 16
+            anchors.topMargin: 10
+            height: 26
+            radius: 6
+            color: Theme.isDark ? "#18ffffff" : "#10000000"
+            border.width: 1
+            border.color: Theme.isDark ? "#12ffffff" : "#10000000"
+            visible: modal.loaded
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 1
+                spacing: 0
+
+                Repeater {
+                    model: modal.tabs
+                    Item {
+                        id: segItem
+                        required property int index
+                        required property var modelData
+                        readonly property bool selected: modal.activeTab === modelData.id
+                        readonly property bool prevSelected: index > 0 && modal.activeTab === modal.tabs[index - 1].id
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+
+                        Rectangle {
+                            visible: segItem.index > 0 && !segItem.selected && !segItem.prevSelected
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 1
+                            height: 13
+                            color: Theme.isDark ? "#22ffffff" : "#1c000000"
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 5
+                            color: segItem.selected
+                                ? Theme.accentColor
+                                : (segMouse.containsMouse ? (Theme.isDark ? "#14ffffff" : "#0c000000") : "transparent")
+                            Behavior on color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 90 } }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: segItem.modelData.label
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 12
+                                font.weight: segItem.selected ? Font.DemiBold : Font.Medium
+                                color: segItem.selected ? "#ffffff" : Theme.systemPrimary
+                            }
+
+                            MouseArea {
+                                id: segMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: modal.selectTab(segItem.modelData.id)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tab content area
+        Item {
+            id: tabStack
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: tabBar.bottom
+            anchors.bottom: footerBar.top
+            anchors.topMargin: 12
+            anchors.bottomMargin: 8
+            visible: modal.loaded
+
+            // DETAILS TAB
+            Flickable {
+                anchors.fill: parent
+                visible: modal.activeTab === "details"
+                contentHeight: detailsForm.implicitHeight + 8
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                onContentYChanged: modal.hideSuggestions()
+
+                GridLayout {
+                    id: detailsForm
+                    x: 16
+                    width: parent.width - 32
+                    columns: 2
+                    columnSpacing: 10
+                    rowSpacing: 6
+
+                    FieldLabel { visible: !modal.several; text: titleField.label }
+                    LineField { id: titleField; visible: !modal.several; tag: "title"; label: Strings.t("ASE.Web.Music.Sorts.Title") }
+
+                    FieldLabel { text: artistField.label }
+                    LineField { id: artistField; suggests: true; tag: "artist"; label: Strings.t("Amuseic.Search.Kind.Artist") }
+
+                    FieldLabel { text: albumField.label }
+                    LineField { id: albumField; suggests: true; tag: "album"; label: Strings.t("Amuseic.Search.Kind.Album") }
+
+                    FieldLabel { text: albumArtistField.label }
+                    LineField { id: albumArtistField; suggests: true; tag: "album_artist"; label: Strings.t("Amuseic.EditInfo.AlbumArtist") }
+
+                    FieldLabel { text: composerField.label }
+                    LineField { id: composerField; suggests: true; tag: "composer"; label: Strings.t("Amuseic.EditInfo.Composer") }
+
+                    FieldLabel { Layout.topMargin: 8; text: genreField.label }
+                    LineField { id: genreField; Layout.topMargin: 8; suggests: true; tag: "genre"; label: Strings.t("Amuseic.EditInfo.Genre") }
+
+                    FieldLabel { text: yearField.label }
+                    NumberField {
+                        id: yearField
+                        Layout.preferredWidth: 68
+                        horizontalAlignment: TextInput.AlignLeft
+                        tag: "year"
+                        label: Strings.t("Amuseic.EditInfo.Year")
+                    }
+
+                    FieldLabel { text: modal.several ? trackCountField.label : trackNumberField.label }
+                    RowLayout {
+                        spacing: 6
+                        NumberField { id: trackNumberField; visible: !modal.several; tag: "track_number"; label: Strings.t("Amuseic.EditInfo.Track") }
+                        Text {
+                            visible: !modal.several
+                            text: "/"
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 12
+                            color: Theme.systemSecondary
+                        }
+                        NumberField { id: trackCountField; tag: "track_count"; label: Strings.t("Amuseic.EditInfo.TrackCount") }
+                    }
+
+                    FieldLabel { text: discNumberField.label }
+                    RowLayout {
+                        spacing: 6
+                        NumberField { id: discNumberField; tag: "disc_number"; label: Strings.t("Amuseic.EditInfo.Disc") }
+                        Text {
+                            text: "/"
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 12
+                            color: Theme.systemSecondary
+                        }
+                        NumberField { id: discCountField; tag: "disc_count"; label: Strings.t("Amuseic.EditInfo.DiscCount") }
+                    }
+
+                    Item { Layout.preferredWidth: 108; Layout.preferredHeight: 22 }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 7
+
+                        Rectangle {
+                            width: 15
+                            height: 15
+                            radius: 4
+                            color: modal.compilation
+                                ? Theme.accentColor
+                                : (Theme.isDark ? "#24ffffff" : "#14000000")
+                            border.width: modal.compilation ? 0 : 1
+                            border.color: Theme.isDark ? "#33ffffff" : "#28000000"
+
+                            SvgIcon {
+                                anchors.centerIn: parent
+                                visible: modal.compilation
+                                width: 10
+                                height: 10
+                                iconWidth: 10
+                                iconHeight: 10
+                                source: "qrc:/icons/status/checkmark.svg"
+                                iconColor: "#ffffff"
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: !modal.busy
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    modal.compilation = !modal.compilation
+                                    modal.compilationEdited = true
+                                }
+                            }
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: Strings.t("Amuseic.EditInfo.Compilation")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 12
+                            color: Theme.systemPrimary
+                            elide: Text.ElideRight
+
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: !modal.busy
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    modal.compilation = !modal.compilation
+                                    modal.compilationEdited = true
+                                }
+                            }
+                        }
+                    }
+
+                    FieldLabel {
+                        Layout.alignment: Qt.AlignRight | Qt.AlignTop
+                        Layout.topMargin: 12
+                        text: Strings.t("Amuseic.EditInfo.Comment")
+                    }
+                    FieldBox {
+                        id: commentField
+                        Layout.topMargin: 8
+                        Layout.fillWidth: true
+                        tag: "comment"
+                        input: commentInput
+                        multiline: true
+                        implicitHeight: Math.max(54, commentInput.implicitHeight + 10)
+
+                        TextEdit {
+                            id: commentInput
+                            anchors.fill: parent
+                            anchors.leftMargin: 7
+                            anchors.rightMargin: 7
+                            anchors.topMargin: 5
+                            anchors.bottomMargin: 5
+                            activeFocusOnTab: true
+                            selectByMouse: true
+                            enabled: !modal.busy
+                            textFormat: TextEdit.PlainText
+                            wrapMode: TextEdit.Wrap
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 12
+                            color: Theme.systemPrimary
+                            selectionColor: Theme.accentColor
+                            selectedTextColor: "#ffffff"
+                            clip: true
+                            Accessible.name: Strings.t("Amuseic.EditInfo.Comment")
+                        }
+                    }
+                }
+            }
+
+            // ARTWORK TAB
+            Item {
+                anchors.fill: parent
+                visible: modal.activeTab === "artwork"
+
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 16
+
+                    Item {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.preferredWidth: 224
+                        Layout.preferredHeight: 224
+
+                        RectShadow {
+                            anchors.fill: parent
+                            radius: 8
+                            offsetY: 8
+                            blur: 24
+                            color: Theme.isDark ? "#59000000" : "#26000000"
+                            hollow: true
+                        }
+
+                        ArtworkImage {
+                            anchors.fill: parent
+                            cornerRadius: 8
+                            sourceUrl: modal.restoresCover ? modal.catalogCover : modal.currentCover
+
+                            Image {
+                                anchors.fill: parent
+                                visible: modal.pickedCover.length > 0 && !modal.restoresCover
+                                source: visible ? modal.pickedCover : ""
+                                sourceSize: Qt.size(448, 448)
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 8
+                            color: "transparent"
+                            border.width: 1
+                            border.color: Theme.isDark ? "#24ffffff" : "#18000000"
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: !modal.busy
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: modal.pickCover()
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.alignment: Qt.AlignHCenter
+                        spacing: 8
+
+                        PushButton {
+                            label: Strings.t("Amuseic.EditInfo.ChangeCover")
+                            enabled: !modal.busy
+                            onClicked: modal.pickCover()
+                        }
+
+                        PushButton {
+                            label: Strings.t("Amuseic.EditInfo.PasteCover")
+                            enabled: !modal.busy
+                            onClicked: modal.pasteCover()
+                        }
+
+                        PushButton {
+                            label: Strings.t("Amuseic.EditInfo.RevertCover")
+                            visible: modal.catalogCover.length > 0 && !modal.restoresCover
+                            enabled: !modal.busy
+                            onClicked: modal.pickedCover = modal.catalogCover
+                        }
+                    }
+
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        visible: modal.pasteErrorKey.length > 0
+                        text: visible ? Strings.t(modal.pasteErrorKey) : ""
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 11
+                        color: Theme.systemRed
+                    }
+                }
+            }
+
+            // LYRICS TAB (single song)
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
+                visible: !modal.several && modal.activeTab === "lyrics"
                 spacing: 8
 
                 FieldBox {
                     id: lyricsField
                     input: lyricsInput
+                    multiline: true
                     Layout.fillWidth: true
                     Layout.fillHeight: true
 
@@ -1118,8 +1070,8 @@ Item {
                             id: lyricsInput
                             width: lyricsScroll.width
                             height: Math.max(implicitHeight, lyricsScroll.height)
-                            leftPadding: 9
-                            rightPadding: 9
+                            leftPadding: 8
+                            rightPadding: 8
                             topPadding: 6
                             bottomPadding: 6
                             activeFocusOnTab: true
@@ -1128,11 +1080,13 @@ Item {
                             textFormat: TextEdit.PlainText
                             wrapMode: TextEdit.Wrap
                             font.family: Typography.fontFamily
-                            font.pixelSize: Typography.bodySize
+                            font.pixelSize: 12
                             color: Theme.systemPrimary
+                            selectionColor: Theme.accentColor
+                            selectedTextColor: "#ffffff"
                             Accessible.name: Strings.t("ASE.Web.Music.MediaComponents.Lyrics.Header")
-                            onEnabledChanged: if (enabled) forceActiveFocus()
-                                onCursorRectangleChanged: {
+                            onEnabledChanged: if (enabled && modal.lyricsOpen) forceActiveFocus()
+                            onCursorRectangleChanged: {
                                 if (!activeFocus) return
                                 const bottom = cursorRectangle.y + cursorRectangle.height + bottomPadding
                                 if (cursorRectangle.y < lyricsScroll.contentY) lyricsScroll.contentY = Math.max(0, cursorRectangle.y - topPadding)
@@ -1140,15 +1094,17 @@ Item {
                             }
                         }
                     }
+
                     Text {
-                        x: 10
+                        x: 9
                         y: 7
                         visible: modal.lyrics !== null && lyricsInput.text.length === 0
                         text: Strings.t("Amuseic.EditInfo.NoLyrics")
                         font.family: Typography.fontFamily
-                        font.pixelSize: Typography.bodySize
+                        font.pixelSize: 12
                         color: Theme.systemTertiary
                     }
+
                     Spinner {
                         anchors.centerIn: parent
                         visible: modal.lyrics === null && modal.errorKey.length === 0
@@ -1157,38 +1113,398 @@ Item {
                         height: 16
                     }
                 }
+
                 Text {
                     Layout.fillWidth: true
                     visible: modal.lyrics !== null && modal.lyrics.from_apple_music
                     text: Strings.t("Amuseic.EditInfo.AppleMusicLyrics")
                     wrapMode: Text.WordWrap
                     font.family: Typography.fontFamily
-                    font.pixelSize: Typography.caption1Size
+                    font.pixelSize: 11
                     color: Theme.systemSecondary
+                }
+            }
+
+            // SONGS TAB (multi-song batch tools & track list)
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
+                visible: modal.several && modal.activeTab === "songs"
+                spacing: 8
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    PushButton {
+                        id: toolButton
+                        label: Strings.t("ASE.Web.Music.Shared.Truncate.More")
+                        compact: true
+                        enabled: !modal.busy
+                        onClicked: toolMenu.open()
+
+                        Menu {
+                            id: toolMenu
+                            y: toolButton.height + 4
+                            width: 220
+                            padding: 6
+
+                            background: Rectangle {
+                                id: toolMenuBg
+                                // @style-prop ContextMenu borderRadius
+                                radius: 10
+                                // @style-prop ContextMenu background
+                                color: Theme.isDark ? "#2c2c30" : "#ffffff"
+                                // @style-prop ContextMenu borderWidth
+                                border.width: 1
+                                // @style-prop ContextMenu borderColor
+                                border.color: Theme.glassMaterialInnerStroke
+
+                                // @style ContextMenu kind=shadow keep-radius
+                                RectShadow {
+                                    anchors.fill: parent
+                                    radius: toolMenuBg.radius
+                                    hollow: true
+                                    offsetY: 6
+                                    blur: 20
+                                    spread: 0
+                                    color: Theme.isDark ? "#66000000" : "#22000000"
+                                }
+                            }
+
+                            Repeater {
+                                model: modal.tools
+                                MenuItem {
+                                    id: toolItem
+                                    required property var modelData
+                                    implicitWidth: toolMenu.availableWidth
+                                    implicitHeight: 32
+                                    padding: 0
+                                    text: modelData.label
+                                    onTriggered: modal.chooseTool(modelData)
+
+                                    background: Rectangle {
+                                        // @style-prop "ContextMenu > .item" borderRadius
+                                        radius: 6
+                                        color: toolItem.highlighted
+                                            ? Theme.styleColor("ContextMenu > .item:hover", "background", Theme.systemQuinary)
+                                            : "transparent"
+                                    }
+
+                                    contentItem: Text {
+                                        leftPadding: 10
+                                        rightPadding: 10
+                                        verticalAlignment: Text.AlignVCenter
+                                        text: toolItem.text
+                                        elide: Text.ElideRight
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: Typography.bodySize
+                                        color: Theme.styleColor("ContextMenu > .item", "color", Theme.systemPrimary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    PushButton {
+                        label: Strings.t("Amuseic.PlaylistEditor.Undo")
+                        compact: true
+                        visible: modal.undoStack.length > 0
+                        enabled: !modal.busy
+                        onClicked: modal.undoTool()
+                    }
+                }
+
+                FieldLabel {
+                    Layout.alignment: Qt.AlignLeft
+                    visible: modal.openTool.length > 0
+                    text: modal.openToolLabel
                 }
 
                 RowLayout {
-                    Layout.topMargin: 8
-                    spacing: 10
+                    visible: modal.openTool.length > 0 && modal.openTool !== "tracklist"
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    LineField {
+                        id: toolText
+                        label: modal.openToolLabel
+                        submit: modal.applyTextTool
+                    }
+                    Text {
+                        visible: replaceText.visible
+                        text: "→"
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 12
+                        color: Theme.systemSecondary
+                    }
+                    LineField {
+                        id: replaceText
+                        visible: modal.openTool === "find_replace"
+                        label: toolText.label
+                        submit: modal.applyTextTool
+                    }
+                    PushButton {
+                        label: Strings.t("Amuseic.EditInfo.Tool.Apply")
+                        primary: true
+                        compact: true
+                        enabled: !modal.busy && toolText.text.length > 0
+                        onClicked: modal.applyTextTool()
+                    }
+                }
+
+                ColumnLayout {
+                    visible: modal.openTool === "tracklist"
+                    Layout.fillWidth: true
+                    spacing: 6
 
                     Text {
                         Layout.fillWidth: true
-                        text: modal.lyrics === null && modal.errorKey.length > 0 ? Strings.t(modal.errorKey) : ""
-                        wrapMode: Text.WordWrap
+                        text: Strings.t("Amuseic.EditInfo.Tool.TracklistHint")
                         font.family: Typography.fontFamily
-                        font.pixelSize: Typography.bodySize
-                        color: Theme.systemRed
+                        font.pixelSize: 11
+                        color: Theme.systemSecondary
+                        wrapMode: Text.WordWrap
                     }
-                    DialogButton {
-                        label: Strings.t("ASE.Web.Music.Cancel")
-                        onClicked: modal.cancelLyrics()
+
+                    FieldBox {
+                        id: tracklistField
+                        input: tracklistInput
+                        multiline: true
+                        implicitHeight: Math.max(96, Math.min(140, tracklistInput.implicitHeight + 12))
+                        Layout.fillWidth: true
+
+                        TextEdit {
+                            id: tracklistInput
+                            anchors.fill: parent
+                            anchors.leftMargin: 7
+                            anchors.rightMargin: 7
+                            anchors.topMargin: 5
+                            anchors.bottomMargin: 5
+                            activeFocusOnTab: true
+                            selectByMouse: true
+                            enabled: !modal.busy
+                            textFormat: TextEdit.PlainText
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 12
+                            color: Theme.systemPrimary
+                            selectionColor: Theme.accentColor
+                            selectedTextColor: "#ffffff"
+                            clip: true
+                            Accessible.name: Strings.t("Amuseic.EditInfo.Tool.Tracklist")
+                        }
                     }
-                    DialogButton {
-                        label: Strings.t("ASE.Web.Music.Done")
+
+                    PushButton {
+                        Layout.alignment: Qt.AlignRight
+                        label: Strings.t("Amuseic.EditInfo.Tool.Apply")
                         primary: true
-                        enabled: modal.lyrics !== null
-                        onClicked: modal.lyricsOpen = false
+                        compact: true
+                        enabled: !modal.busy && tracklistField.text.trim().length > 0
+                        onClicked: modal.runTool({ tool: "tracklist", tracklist: tracklistField.text })
                     }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    visible: text.length > 0
+                    text: modal.toolMessage
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 11
+                    color: Theme.destructiveColor
+                }
+
+                Flickable {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    contentHeight: songRowsCol.implicitHeight + 4
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    ColumnLayout {
+                        id: songRowsCol
+                        width: parent.width
+                        spacing: 5
+
+                        Repeater {
+                            model: rows
+                            delegate: ColumnLayout {
+                                id: songRow
+                                required property int index
+                                required property string title
+                                required property string number
+                                required property string oldTitle
+                                required property string oldNumber
+                                readonly property string oldText: (oldNumber !== number ? (oldNumber || "–") + "  " : "")
+                                    + (oldTitle !== title || oldNumber !== number ? oldTitle : "")
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+
+                                    NumberField {
+                                        Layout.preferredWidth: 42
+                                        label: Strings.t("Amuseic.EditInfo.Track")
+                                        value: songRow.number
+                                        onTextChanged: if (text !== songRow.number) rows.setProperty(songRow.index, "number", text)
+                                    }
+
+                                    LineField {
+                                        label: Strings.t("ASE.Web.Music.Sorts.Title")
+                                        value: songRow.title
+                                        onTextChanged: if (text !== songRow.title) {
+                                            rows.setProperty(songRow.index, "title", text)
+                                            modal.checkTitles()
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    Layout.leftMargin: 48
+                                    visible: text.length > 0
+                                    text: songRow.oldText
+                                    textFormat: Text.PlainText
+                                    elide: Text.ElideRight
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: 11
+                                    font.strikeout: true
+                                    color: Theme.systemTertiary
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Autocomplete dropdown
+        Item {
+            id: suggestionList
+            readonly property point below: modal.suggestField
+                ? modal.suggestField.mapToItem(dialogCard, 0, modal.suggestField.height + 3) : Qt.point(0, 0)
+            visible: modal.suggestions.length > 0
+            z: 2
+            x: below.x
+            y: below.y + height < dialogCard.height ? below.y : below.y - height - (modal.suggestField ? modal.suggestField.height : 0) - 6
+            width: modal.suggestField ? modal.suggestField.width : 0
+            height: suggestionColumn.implicitHeight + 6
+
+            RectShadow {
+                anchors.fill: parent
+                radius: 6
+                offsetY: 6
+                blur: 18
+                color: "#44000000"
+                hollow: true
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: 6
+                color: Theme.isDark ? "#f52c2c30" : "#f8ffffff"
+                border.width: 1
+                border.color: Theme.navigationBorderColor
+            }
+
+            Column {
+                id: suggestionColumn
+                x: 3
+                y: 3
+                width: parent.width - 6
+
+                Repeater {
+                    model: modal.suggestions
+                    Rectangle {
+                        id: suggestion
+                        required property int index
+                        required property string modelData
+                        width: suggestionColumn.width
+                        height: 24
+                        radius: 4
+                        color: index === modal.suggestionIndex ? Theme.accentColor : "transparent"
+                        Accessible.role: Accessible.ListItem
+                        Accessible.name: modelData
+
+                        Text {
+                            anchors.fill: parent
+                            anchors.leftMargin: 6
+                            anchors.rightMargin: 6
+                            verticalAlignment: Text.AlignVCenter
+                            text: suggestion.modelData
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 12
+                            color: suggestion.index === modal.suggestionIndex ? "#ffffff" : Theme.systemPrimary
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: modal.suggestionIndex = suggestion.index
+                            onClicked: modal.acceptSuggestion(suggestion.index)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Footer bar
+        Item {
+            id: footerBar
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 48
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
+                spacing: 8
+
+                Spinner {
+                    visible: modal.busy || (modal.loading && modal.several)
+                    running: visible
+                    Layout.preferredWidth: 14
+                    Layout.preferredHeight: 14
+                }
+
+                Text {
+                    visible: modal.loading && modal.several && modal.errorKey.length === 0
+                    text: modal.progressDone + " / " + modal.progressTotal
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 11
+                    color: Theme.systemSecondary
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: modal.errorKey.length > 0 ? Strings.t(modal.errorKey, { done: String(modal.progressDone), total: String(modal.progressTotal) }) : ""
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 2
+                    elide: Text.ElideRight
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 11
+                    color: Theme.destructiveColor
+                }
+
+                PushButton {
+                    label: Strings.t("ASE.Web.Music.Cancel")
+                    onClicked: modal.close()
+                }
+
+                PushButton {
+                    label: Strings.t("Amuseic.Social.Save")
+                    primary: true
+                    enabled: modal.canSave
+                    onClicked: modal.save()
                 }
             }
         }

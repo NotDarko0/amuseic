@@ -196,10 +196,10 @@ Item {
             form.titleTool = (tool, songs) => JSON.stringify({ songs: JSON.parse(songs).map(song => Object.assign(song, { title: song.title + "!" })), unmatched: [], listed: 2 })
             form.tagsJson = fromLibrary
             tryCompare(form, "opacity", 1)
+            form.activeTab = "songs"
             const more = descendants(form, item => item.Accessible.name === "ASE.Web.Music.Shared.Truncate.More")[0]
             const menu = more.data.find(child => child.popup !== undefined)
-            const flick = descendants(form, item => item.contentY !== undefined && item.contentHeight > 300)[0]
-            flick.contentY = Math.max(0, flick.contentHeight - flick.height)
+            wait(50)
             mouseClick(more)
             tryCompare(menu, "opened", true)
             form.requestClose()

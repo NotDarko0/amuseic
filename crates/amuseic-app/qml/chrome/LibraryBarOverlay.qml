@@ -17,6 +17,9 @@ Item {
     readonly property bool sortMenuOpen: libraryPage ? libraryPage.sortMenuOpen : false
     readonly property bool hasActiveFilter: libraryPage ? libraryPage.hasActiveFilter : false
     readonly property bool hasSearchControl: libraryPage ? libraryPage.hasSearchControl : false
+    readonly property bool hasSortSection: hasSearchControl || (libraryPage !== null && libraryPage.isAllPlaylistsPage)
+    readonly property bool canUploadHere: libraryPage !== null && libraryPage.takesSongUploads
+    readonly property bool uploadBusy: libraryPage !== null && libraryPage.uploadTotal > 0
 
     function clearFocus() {
         librarySearchInput.focus = false
@@ -355,6 +358,7 @@ Item {
             spacing: 2
 
             Text {
+                visible: root.hasSortSection
                 Layout.fillWidth: true
                 Layout.leftMargin: 10
                 Layout.rightMargin: 10
@@ -368,7 +372,7 @@ Item {
             }
 
             Repeater {
-                model: (sortMenuPanel.visible && root.libraryPage) ? root.libraryPage.sortOptions : []
+                model: (sortMenuPanel.visible && root.hasSortSection && root.libraryPage) ? root.libraryPage.sortOptions : []
                 delegate: Rectangle {
                     required property var modelData
                     readonly property bool isSel: root.libraryPage !== null && root.libraryPage.sortKey === modelData.key
@@ -432,7 +436,7 @@ Item {
             }
 
             Rectangle {
-                visible: root.libraryPage !== null && (root.libraryPage.isAllPlaylistsPage || root.libraryPage.canFilterFavorites)
+                visible: root.hasSortSection && root.libraryPage !== null && (root.libraryPage.isAllPlaylistsPage || (root.libraryPage.canFilterFavorites && root.hasSearchControl))
                 Layout.fillWidth: true
                 Layout.preferredHeight: 1
                 Layout.leftMargin: 8
@@ -600,6 +604,127 @@ Item {
                         root.libraryPage.sortMenuOpen = false
                         if (root.libraryPage.isAlbumsView) root.libraryPage.shuffleRandomAlbum()
                         else root.libraryPage.shuffleSongsRequested()
+                    }
+                }
+            }
+
+            Rectangle {
+                visible: root.canUploadHere && (root.hasSortSection || (root.libraryPage !== null && root.libraryPage.canShuffleLibrary))
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                Layout.leftMargin: 8
+                Layout.rightMargin: 8
+                Layout.topMargin: 4
+                Layout.bottomMargin: 4
+                color: Theme.navigationBorderColor
+            }
+
+            Rectangle {
+                visible: root.canUploadHere
+                // @style "ContextMenu > .item" hover=uploadSongsOptMouse.containsMouse
+                Layout.fillWidth: true
+                Layout.preferredHeight: 30
+                radius: 6
+                color: (!root.uploadBusy && uploadSongsOptMouse.containsMouse) ? Theme.systemQuinary : "transparent"
+                opacity: root.uploadBusy ? 0.45 : 1.0
+                Accessible.role: Accessible.Button
+                Accessible.name: Strings.t("Amuseic.SongUpload.Button")
+                Accessible.onPressAction: {
+                    if (!root.libraryPage || root.uploadBusy) return
+                    root.libraryPage.sortMenuOpen = false
+                    root.libraryPage.uploadSongsRequested()
+                }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    spacing: 8
+
+                    SvgIcon {
+                        width: 13
+                        height: 13
+                        iconWidth: 13
+                        iconHeight: 13
+                        source: "qrc:/icons/actions/add-music.svg"
+                        iconColor: Theme.systemPrimary
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: Strings.t("Amuseic.SongUpload.Button")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.bodySize
+                        color: Theme.systemPrimary
+                        elide: Text.ElideRight
+                    }
+                }
+
+                MouseArea {
+                    id: uploadSongsOptMouse
+                    anchors.fill: parent
+                    enabled: !root.uploadBusy
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (!root.libraryPage) return
+                        root.libraryPage.sortMenuOpen = false
+                        root.libraryPage.uploadSongsRequested()
+                    }
+                }
+            }
+
+            Rectangle {
+                visible: root.canUploadHere
+                // @style "ContextMenu > .item" hover=uploadFolderOptMouse.containsMouse
+                Layout.fillWidth: true
+                Layout.preferredHeight: 30
+                radius: 6
+                color: (!root.uploadBusy && uploadFolderOptMouse.containsMouse) ? Theme.systemQuinary : "transparent"
+                opacity: root.uploadBusy ? 0.45 : 1.0
+                Accessible.role: Accessible.Button
+                Accessible.name: Strings.t("Amuseic.SongUpload.Folder")
+                Accessible.onPressAction: {
+                    if (!root.libraryPage || root.uploadBusy) return
+                    root.libraryPage.sortMenuOpen = false
+                    root.libraryPage.uploadFolderRequested()
+                }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    spacing: 8
+
+                    SvgIcon {
+                        width: 13
+                        height: 13
+                        iconWidth: 13
+                        iconHeight: 13
+                        source: "qrc:/icons/library/folder.svg"
+                        iconColor: Theme.systemPrimary
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: Strings.t("Amuseic.SongUpload.Folder")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.bodySize
+                        color: Theme.systemPrimary
+                        elide: Text.ElideRight
+                    }
+                }
+
+                MouseArea {
+                    id: uploadFolderOptMouse
+                    anchors.fill: parent
+                    enabled: !root.uploadBusy
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (!root.libraryPage) return
+                        root.libraryPage.sortMenuOpen = false
+                        root.libraryPage.uploadFolderRequested()
                     }
                 }
             }

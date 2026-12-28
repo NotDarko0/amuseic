@@ -679,6 +679,10 @@
     "description": "Error shown when the edited tags could not be saved.",
     "value": "Nie udało się zachować informacji o utworze."
   },
+  "Amuseic.EditInfo.TabArtwork": {
+    "description": "Tab label for album artwork in the Edit Info dialog",
+    "value": "Okładka"
+  },
   "Amuseic.EditInfo.Tool.AddToEnd": {
     "description": "Tool that adds text to the end of every song title.",
     "value": "Dodaj na końcu"
@@ -2839,6 +2843,114 @@
     "description": "Button label to unlock Content Restrictions with the passcode.",
     "value": "Unlock"
   },
+  "Amuseic.Settings.Updates.AllReleasesBtn": {
+    "description": "Button label to open the GitHub Releases overview page in the browser.",
+    "value": "Wszystkie wydania"
+  },
+  "Amuseic.Settings.Updates.AppBundleRequiredNote": {
+    "description": "Note shown when running outside a packaged bundle or when in-place auto-update is unavailable.",
+    "value": "Automatyczna aktualizacja nie jest dostępna dla Twojej instalacji"
+  },
+  "Amuseic.Settings.Updates.AutoCheckDesc": {
+    "description": "Toggle description explaining automatic update checks on startup.",
+    "value": "Sprawdzaj GitHub Releases przy uruchomieniu AMuseic."
+  },
+  "Amuseic.Settings.Updates.AutoCheckTitle": {
+    "description": "Toggle title for automatically checking for updates on startup.",
+    "value": "Sprawdzaj automatycznie"
+  },
+  "Amuseic.Settings.Updates.AvailableSubtitle": {
+    "description": "Navigation row subtitle shown when a newer release (@@version@@) is available.",
+    "value": "Dostępna wersja @@version@@"
+  },
+  "Amuseic.Settings.Updates.BadgeNew": {
+    "description": "Short badge label shown on the Updates row when a newer version is available.",
+    "value": "Nowa"
+  },
+  "Amuseic.Settings.Updates.ChannelNightly": {
+    "description": "Label for the nightly prerelease channel.",
+    "value": "Nightly"
+  },
+  "Amuseic.Settings.Updates.ChannelNightlyDesc": {
+    "description": "Description shown when the Nightly release channel is selected.",
+    "value": "Najnowsze automatyczne kompilacje z nowościami; mogą być niestabilne."
+  },
+  "Amuseic.Settings.Updates.ChannelStable": {
+    "description": "Label for the stable release channel.",
+    "value": "Stabilny"
+  },
+  "Amuseic.Settings.Updates.ChannelStableDesc": {
+    "description": "Description shown when the Stable release channel is selected.",
+    "value": "Przetestowane, zalecane wydania z GitHuba."
+  },
+  "Amuseic.Settings.Updates.ChannelTitle": {
+    "description": "Setting title for choosing the update release channel (Stable or Nightly).",
+    "value": "Kanał wydań"
+  },
+  "Amuseic.Settings.Updates.CheckFailed": {
+    "description": "Status heading shown when checking GitHub Releases fails.",
+    "value": "Sprawdzanie aktualizacji nie powiodło się"
+  },
+  "Amuseic.Settings.Updates.CheckNowBtn": {
+    "description": "Button label to manually trigger an update check.",
+    "value": "Sprawdź teraz"
+  },
+  "Amuseic.Settings.Updates.Checking": {
+    "description": "Status message shown while checking GitHub Releases for a newer version.",
+    "value": "Sprawdzanie aktualizacji..."
+  },
+  "Amuseic.Settings.Updates.CurrentVersionTitle": {
+    "description": "Status heading showing the currently installed AMuseic version (@@version@@) before a check runs.",
+    "value": "AMuseic @@version@@"
+  },
+  "Amuseic.Settings.Updates.DownloadBtn": {
+    "description": "Primary button label to download the matched release asset for this platform.",
+    "value": "Pobierz"
+  },
+  "Amuseic.Settings.Updates.DownloadingStage": {
+    "description": "Status shown while downloading the update package with percentage progress.",
+    "value": "Pobieranie aktualizacji (@@percent@@)..."
+  },
+  "Amuseic.Settings.Updates.ExtractingStage": {
+    "description": "Status shown while extracting the downloaded update archive.",
+    "value": "Rozpakowywanie aktualizacji..."
+  },
+  "Amuseic.Settings.Updates.InstallAndRestartBtn": {
+    "description": "Primary button label to download, replace the current app bundle, and restart.",
+    "value": "Zainstaluj i uruchom ponownie"
+  },
+  "Amuseic.Settings.Updates.InstalledVersionInfo": {
+    "description": "Subtitle displaying the currently installed version (@@version@@) and build channel (@@channel@@).",
+    "value": "Zainstalowano: @@version@@ (@@channel@@)"
+  },
+  "Amuseic.Settings.Updates.InstallingStage": {
+    "description": "Status shown right before replacing the installed app bundle and relaunching.",
+    "value": "Instalowanie aktualizacji i ponowne uruchamianie..."
+  },
+  "Amuseic.Settings.Updates.ReleaseNotes": {
+    "description": "Section heading above the release notes for the fetched GitHub release.",
+    "value": "Informacje o wydaniu"
+  },
+  "Amuseic.Settings.Updates.Title": {
+    "description": "Navigation row and sub-page title for application updates in General settings.",
+    "value": "Aktualizacje"
+  },
+  "Amuseic.Settings.Updates.UpToDateSubtitle": {
+    "description": "Navigation row subtitle shown when the installed version (@@version@@) is up to date.",
+    "value": "Aktualna · @@version@@"
+  },
+  "Amuseic.Settings.Updates.UpToDateTitle": {
+    "description": "Status heading shown when the installed build is already the latest version.",
+    "value": "Masz najnowszą wersję"
+  },
+  "Amuseic.Settings.Updates.UpdateAvailableTitle": {
+    "description": "Status heading shown when a newer release (@@version@@) is available.",
+    "value": "Dostępna aktualizacja: @@version@@"
+  },
+  "Amuseic.Settings.Updates.ViewReleaseBtn": {
+    "description": "Button label to open the selected GitHub release page in the browser.",
+    "value": "Zobacz wydanie"
+  },
   "Amuseic.Share.Copied": {
     "description": "Toast confirming a link or embed code was copied to the clipboard.",
     "value": "Skopiowano do schowka"
@@ -2930,6 +3042,62 @@
   "Amuseic.Social.Zoom": {
     "description": "Slider label for zooming in the profile photo cropper.",
     "value": "Powiększenie"
+  },
+  "Amuseic.SongUpload.ActivityTitle": {
+    "description": "Title of the song upload activity popover in the sidebar",
+    "value": "Przesyłanie utworów"
+  },
+  "Amuseic.SongUpload.Button": {
+    "description": "Button on the Songs page, and title of the file picker, for uploading song files to the user's library.",
+    "value": "Prześlij utwory…"
+  },
+  "Amuseic.SongUpload.CoverFailed": {
+    "description": "Reason shown after a file name when the song was uploaded but its cover was not.",
+    "value": "Przesłano bez okładki."
+  },
+  "Amuseic.SongUpload.Drop": {
+    "description": "Shown over the Songs or Recently Added page while files or folders are dragged onto it.",
+    "value": "Upuść utwory lub foldery, aby je przesłać"
+  },
+  "Amuseic.SongUpload.EmptyFolder": {
+    "description": "Reason shown after a folder name when it holds no songs to upload.",
+    "value": "W tym folderze nie ma utworów."
+  },
+  "Amuseic.SongUpload.Error": {
+    "description": "Sidebar status bar label when a song upload finishes with errors",
+    "value": "Błąd przesyłania"
+  },
+  "Amuseic.SongUpload.Failed": {
+    "description": "Reason shown after a file name when Apple Music did not take the song.",
+    "value": "Nie udało się przesłać tego utworu."
+  },
+  "Amuseic.SongUpload.Folder": {
+    "description": "Button on the Songs page, and title of the folder picker, for uploading every song in a folder to the user's library.",
+    "value": "Prześlij folder…"
+  },
+  "Amuseic.SongUpload.Progress": {
+    "description": "Label of the upload button, and a short message on other pages, while songs are uploading.",
+    "value": "Przesyłanie @@current@@ z @@total@@…"
+  },
+  "Amuseic.SongUpload.TooLarge": {
+    "description": "Reason shown after a file name when the song is over Apple's limit.",
+    "value": "Nie można przesłać utworów większych niż 200 MB lub dłuższych niż 2 godziny."
+  },
+  "Amuseic.SongUpload.Unreadable": {
+    "description": "Reason shown after a file name when the file is damaged or can't be opened.",
+    "value": "Nie udało się odczytać tego pliku."
+  },
+  "Amuseic.SongUpload.UnreadableFolder": {
+    "description": "Reason shown after a folder name when the folder can't be opened.",
+    "value": "Nie udało się odczytać tego folderu."
+  },
+  "Amuseic.SongUpload.Unsupported": {
+    "description": "Reason shown after a file name when its format can't be uploaded.",
+    "value": "Ten format audio nie jest obsługiwany lub nie udało się go skonwertować."
+  },
+  "Amuseic.SongUpload.Uploading": {
+    "description": "Sidebar status bar label while songs are uploading to the cloud library",
+    "value": "Przesyłanie utworów"
   },
   "Amuseic.UpNext.ContinuePlaying": {
     "description": "Section header in Up Next queue for items queued to continue playing after the current context.",
@@ -3110,157 +3278,5 @@
   "Reset": {
     "description": "Button label to reset Equalizer bands or a section back to default values.",
     "value": "Wyzeruj"
-  },
-  "Amuseic.Settings.Updates.Title": {
-    "description": "Navigation row and sub-page title for application updates in General settings.",
-    "value": "Aktualizacje"
-  },
-  "Amuseic.Settings.Updates.Checking": {
-    "description": "Status message shown while checking GitHub Releases for a newer version.",
-    "value": "Sprawdzanie aktualizacji..."
-  },
-  "Amuseic.Settings.Updates.AvailableSubtitle": {
-    "description": "Navigation row subtitle shown when a newer release (@@version@@) is available.",
-    "value": "Dostępna wersja @@version@@"
-  },
-  "Amuseic.Settings.Updates.UpToDateSubtitle": {
-    "description": "Navigation row subtitle shown when the installed version (@@version@@) is up to date.",
-    "value": "Aktualna · @@version@@"
-  },
-  "Amuseic.Settings.Updates.BadgeNew": {
-    "description": "Short badge label shown on the Updates row when a newer version is available.",
-    "value": "Nowa"
-  },
-  "Amuseic.Settings.Updates.ChannelStable": {
-    "description": "Label for the stable release channel.",
-    "value": "Stabilny"
-  },
-  "Amuseic.Settings.Updates.ChannelNightly": {
-    "description": "Label for the nightly prerelease channel.",
-    "value": "Nightly"
-  },
-  "Amuseic.Settings.Updates.ChannelTitle": {
-    "description": "Setting title for choosing the update release channel (Stable or Nightly).",
-    "value": "Kanał wydań"
-  },
-  "Amuseic.Settings.Updates.ChannelStableDesc": {
-    "description": "Description shown when the Stable release channel is selected.",
-    "value": "Przetestowane, zalecane wydania z GitHuba."
-  },
-  "Amuseic.Settings.Updates.ChannelNightlyDesc": {
-    "description": "Description shown when the Nightly release channel is selected.",
-    "value": "Najnowsze automatyczne kompilacje z nowościami; mogą być niestabilne."
-  },
-  "Amuseic.Settings.Updates.AutoCheckTitle": {
-    "description": "Toggle title for automatically checking for updates on startup.",
-    "value": "Sprawdzaj automatycznie"
-  },
-  "Amuseic.Settings.Updates.AutoCheckDesc": {
-    "description": "Toggle description explaining automatic update checks on startup.",
-    "value": "Sprawdzaj GitHub Releases przy uruchomieniu AMuseic."
-  },
-  "Amuseic.Settings.Updates.CheckFailed": {
-    "description": "Status heading shown when checking GitHub Releases fails.",
-    "value": "Sprawdzanie aktualizacji nie powiodło się"
-  },
-  "Amuseic.Settings.Updates.UpdateAvailableTitle": {
-    "description": "Status heading shown when a newer release (@@version@@) is available.",
-    "value": "Dostępna aktualizacja: @@version@@"
-  },
-  "Amuseic.Settings.Updates.UpToDateTitle": {
-    "description": "Status heading shown when the installed build is already the latest version.",
-    "value": "Masz najnowszą wersję"
-  },
-  "Amuseic.Settings.Updates.CurrentVersionTitle": {
-    "description": "Status heading showing the currently installed AMuseic version (@@version@@) before a check runs.",
-    "value": "AMuseic @@version@@"
-  },
-  "Amuseic.Settings.Updates.InstalledVersionInfo": {
-    "description": "Subtitle displaying the currently installed version (@@version@@) and build channel (@@channel@@).",
-    "value": "Zainstalowano: @@version@@ (@@channel@@)"
-  },
-  "Amuseic.Settings.Updates.DownloadBtn": {
-    "description": "Primary button label to download the matched release asset for this platform.",
-    "value": "Pobierz"
-  },
-  "Amuseic.Settings.Updates.CheckNowBtn": {
-    "description": "Button label to manually trigger an update check.",
-    "value": "Sprawdź teraz"
-  },
-  "Amuseic.Settings.Updates.ViewReleaseBtn": {
-    "description": "Button label to open the selected GitHub release page in the browser.",
-    "value": "Zobacz wydanie"
-  },
-  "Amuseic.Settings.Updates.AllReleasesBtn": {
-    "description": "Button label to open the GitHub Releases overview page in the browser.",
-    "value": "Wszystkie wydania"
-  },
-  "Amuseic.Settings.Updates.ReleaseNotes": {
-    "description": "Section heading above the release notes for the fetched GitHub release.",
-    "value": "Informacje o wydaniu"
-  },
-  "Amuseic.Settings.Updates.InstallAndRestartBtn": {
-    "description": "Primary button label to download, replace the current app bundle, and restart.",
-    "value": "Zainstaluj i uruchom ponownie"
-  },
-  "Amuseic.Settings.Updates.DownloadingStage": {
-    "description": "Status shown while downloading the update package with percentage progress.",
-    "value": "Pobieranie aktualizacji (@@percent@@)..."
-  },
-  "Amuseic.Settings.Updates.ExtractingStage": {
-    "description": "Status shown while extracting the downloaded update archive.",
-    "value": "Rozpakowywanie aktualizacji..."
-  },
-  "Amuseic.Settings.Updates.InstallingStage": {
-    "description": "Status shown right before replacing the installed app bundle and relaunching.",
-    "value": "Instalowanie aktualizacji i ponowne uruchamianie..."
-  },
-  "Amuseic.Settings.Updates.AppBundleRequiredNote": {
-    "description": "Note shown when running outside a packaged bundle or when in-place auto-update is unavailable.",
-    "value": "Automatyczna aktualizacja nie jest dostępna dla Twojej instalacji"
-  },
-  "Amuseic.SongUpload.Button": {
-    "description": "Button on the Songs page, and title of the file picker, for uploading song files to the user's library.",
-    "value": "Prześlij utwory…"
-  },
-  "Amuseic.SongUpload.CoverFailed": {
-    "description": "Reason shown after a file name when the song was uploaded but its cover was not.",
-    "value": "Przesłano bez okładki."
-  },
-  "Amuseic.SongUpload.Drop": {
-    "description": "Shown over the Songs or Recently Added page while files or folders are dragged onto it.",
-    "value": "Upuść utwory lub foldery, aby je przesłać"
-  },
-  "Amuseic.SongUpload.EmptyFolder": {
-    "description": "Reason shown after a folder name when it holds no songs to upload.",
-    "value": "W tym folderze nie ma utworów."
-  },
-  "Amuseic.SongUpload.Failed": {
-    "description": "Reason shown after a file name when Apple Music did not take the song.",
-    "value": "Nie udało się przesłać tego utworu."
-  },
-  "Amuseic.SongUpload.Folder": {
-    "description": "Button on the Songs page, and title of the folder picker, for uploading every song in a folder to the user's library.",
-    "value": "Prześlij folder…"
-  },
-  "Amuseic.SongUpload.Progress": {
-    "description": "Label of the upload button, and a short message on other pages, while songs are uploading.",
-    "value": "Przesyłanie @@current@@ z @@total@@…"
-  },
-  "Amuseic.SongUpload.TooLarge": {
-    "description": "Reason shown after a file name when the song is over Apple's limit.",
-    "value": "Nie można przesłać utworów większych niż 200 MB lub dłuższych niż 2 godziny."
-  },
-  "Amuseic.SongUpload.Unreadable": {
-    "description": "Reason shown after a file name when the file is damaged or can't be opened.",
-    "value": "Nie udało się odczytać tego pliku."
-  },
-  "Amuseic.SongUpload.UnreadableFolder": {
-    "description": "Reason shown after a folder name when the folder can't be opened.",
-    "value": "Nie udało się odczytać tego folderu."
-  },
-  "Amuseic.SongUpload.Unsupported": {
-    "description": "Reason shown after a file name when its format can't be uploaded.",
-    "value": "Ten format audio nie jest obsługiwany lub nie udało się go skonwertować."
   }
 }

@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import "../../qml/chrome" as Chrome
 import "../../qml/pages" as Pages
 import "../../qml/singletons"
 
@@ -15,11 +16,24 @@ Item {
         viewportHeight: host.height
     }
 
+    Chrome.LibraryBarOverlay {
+        id: overlay
+        width: host.width
+        libraryPage: page
+    }
+
+    Chrome.NavigationSidebar {
+        id: sidebar
+        width: 260
+        height: host.height
+        isAuthenticated: true
+    }
+
     SignalSpy { id: findSpy; target: page; signalName: "findSongsRequested" }
     SignalSpy { id: playSpy; target: page; signalName: "playTrackListRequested" }
     SignalSpy { id: moreSpy; target: page; signalName: "loadMoreSongsRequested" }
     SignalSpy { id: sortSpy; target: page; signalName: "sortSongsRequested" }
-    SignalSpy { id: dismissSpy; target: page; signalName: "uploadErrorsDismissed" }
+    SignalSpy { id: dismissSpy; target: sidebar; signalName: "dismissUploadErrorsRequested" }
     SignalSpy { id: uploadSpy; target: page; signalName: "uploadSongsRequested" }
     SignalSpy { id: uploadFolderSpy; target: page; signalName: "uploadFolderRequested" }
 
@@ -196,80 +210,94 @@ Item {
 
         function test_upload_needs_an_apple_account_but_no_songs() {
             page.tracks = []
-            verify(!findText(page, "Amuseic.SongUpload.Button"))
+            verify(!page.hasFilterControls)
+            page.sortMenuOpen = true
+            verify(!findText(overlay, "Amuseic.SongUpload.Button"))
             page.canUploadSongs = true
-            verify(findText(page, "Amuseic.SongUpload.Button"))
-            page.uploadTotal = 2
-            verify(findText(page, "Amuseic.SongUpload.Progress"))
-            page.uploadTotal = 0
+            verify(page.hasFilterControls)
+            verify(!findText(page, "Amuseic.SongUpload.Button"))
+            tryVerify(() => findText(overlay, "Amuseic.SongUpload.Button"))
+            tryVerify(() => findText(overlay, "Amuseic.SongUpload.Folder"))
+            page.sortMenuOpen = false
             page.canUploadSongs = false
         }
 
-        function test_upload_button_asks_for_songs_once_at_a_time() {
+        function test_upload_menu_asks_for_songs_once_at_a_time() {
             page.canUploadSongs = true
+            page.sortMenuOpen = true
+            tryVerify(() => findText(overlay, "Amuseic.SongUpload.Button"))
             wait(50)
-            const label = findText(page, "Amuseic.SongUpload.Button")
+            const label = findText(overlay, "Amuseic.SongUpload.Button")
             uploadSpy.clear()
             mouseClick(label)
             compare(uploadSpy.count, 1)
+            compare(page.sortMenuOpen, false)
             page.uploadTotal = 2
-            mouseClick(label)
+            page.sortMenuOpen = true
+            tryVerify(() => findText(overlay, "Amuseic.SongUpload.Button"))
+            wait(50)
+            mouseClick(findText(overlay, "Amuseic.SongUpload.Button"))
             compare(uploadSpy.count, 1)
+            page.sortMenuOpen = false
             page.uploadTotal = 0
             page.canUploadSongs = false
         }
 
-        function findNamed(item, name) {
-            if (item.visible && item.Accessible.name === name) return item
-            for (const child of item.children) {
-                const found = findNamed(child, name)
-                if (found) return found
-            }
-            return null
-        }
-
-        function test_folder_button_asks_for_a_folder_and_hides_during_an_upload() {
+        function test_folder_menu_asks_for_a_folder_and_disables_during_an_upload() {
             page.canUploadSongs = true
+            page.sortMenuOpen = true
+            tryVerify(() => findText(overlay, "Amuseic.SongUpload.Folder"))
             wait(50)
             uploadSpy.clear()
             uploadFolderSpy.clear()
-            const button = findNamed(page, "Amuseic.SongUpload.Folder")
-            verify(button)
-            mouseClick(button)
+            mouseClick(findText(overlay, "Amuseic.SongUpload.Folder"))
             compare(uploadFolderSpy.count, 1)
             compare(uploadSpy.count, 0)
             page.uploadTotal = 2
-            verify(!findNamed(page, "Amuseic.SongUpload.Folder"))
+            page.sortMenuOpen = true
+            tryVerify(() => findText(overlay, "Amuseic.SongUpload.Folder"))
+            wait(50)
+            mouseClick(findText(overlay, "Amuseic.SongUpload.Folder"))
+            compare(uploadFolderSpy.count, 1)
+            page.sortMenuOpen = false
             page.uploadTotal = 0
             page.canUploadSongs = false
         }
 
-        function test_recently_added_takes_uploads_without_a_button() {
+        function test_recently_added_takes_uploads() {
             const path = page.currentPath
             page.currentPath = "/library/recently-added"
             verify(!page.takesSongUploads)
             page.canUploadSongs = true
             verify(page.takesSongUploads)
-            verify(!findText(page, "Amuseic.SongUpload.Button"))
-            page.uploadErrors = [{ file: "a.flac", key: "Amuseic.SongUpload.Unsupported" }]
-            tryVerify(() => findText(page, "a.flac: Amuseic.SongUpload.Unsupported"))
             page.currentPath = "/library/albums"
             verify(!page.takesSongUploads)
-            page.uploadErrors = []
             page.canUploadSongs = false
             page.currentPath = path
         }
 
-        function test_failed_uploads_stay_listed_until_dismissed() {
-            page.canUploadSongs = true
-            page.uploadErrors = [{ file: "a.flac", key: "Amuseic.SongUpload.Unsupported" }]
-            tryVerify(() => findText(page, "a.flac: Amuseic.SongUpload.Unsupported"))
+        function test_sidebar_shows_upload_progress_and_dismissable_errors() {
+            verify(!findText(sidebar, "Amuseic.SongUpload.Uploading"))
+            sidebar.songUploadCurrent = 1
+            sidebar.songUploadTotal = 2
+            tryVerify(() => findText(sidebar, "Amuseic.SongUpload.Uploading"))
             wait(50)
-            const ok = findText(page, "ASE.Web.Music.OK")
+            const statusLabel = findText(sidebar, "Amuseic.SongUpload.Uploading")
+            mouseClick(statusLabel, statusLabel.width / 2, statusLabel.height / 2)
+            tryVerify(() => findText(sidebar, "Amuseic.SongUpload.ActivityTitle"))
+            tryVerify(() => findText(sidebar, "1/2"))
+            sidebar.songUploadCurrent = 0
+            sidebar.songUploadTotal = 0
+            sidebar.songUploadErrors = [{ file: "a.flac", key: "Amuseic.SongUpload.Unsupported" }]
+            tryVerify(() => findText(sidebar, "Amuseic.SongUpload.Error"))
+            sidebar.uploadPopoverOpen = true
+            tryVerify(() => findText(sidebar, "a.flac: Amuseic.SongUpload.Unsupported"))
+            wait(50)
+            dismissSpy.clear()
+            const ok = findText(sidebar, "ASE.Web.Music.OK")
             mouseClick(ok, ok.width / 2, ok.height / 2)
             compare(dismissSpy.count, 1)
-            page.canUploadSongs = false
-            page.uploadErrors = []
+            sidebar.songUploadErrors = []
         }
     }
 }
