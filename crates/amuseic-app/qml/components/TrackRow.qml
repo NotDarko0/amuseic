@@ -204,7 +204,7 @@ Rectangle {
         target: null
         dragThreshold: 8
         grabPermissions: PointerHandler.CanTakeOverFromAnything | PointerHandler.ApprovesCancellation
-        enabled: root.selection !== null && root.selection.dragEnabled
+        enabled: !Theme.fullScreenModalOpen && root.selection !== null && root.selection.dragEnabled
         onActiveChanged: {
             if (!root.selection) return
             if (active) {
@@ -238,6 +238,7 @@ Rectangle {
 
     HoverHandler {
         id: rowHoverHandler
+        enabled: !Theme.fullScreenModalOpen
     }
 
     MouseArea {

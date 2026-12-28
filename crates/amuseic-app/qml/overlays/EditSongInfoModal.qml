@@ -502,8 +502,14 @@ Item {
         }
     }
 
+    HoverHandler {
+        blocking: true
+    }
+
     MouseArea {
         anchors.fill: parent
+        hoverEnabled: true
+        preventStealing: true
         acceptedButtons: Qt.AllButtons
         onWheel: wheel => wheel.accepted = true
     }
@@ -793,6 +799,7 @@ Item {
                 anchors.fill: parent
                 visible: modal.activeTab === "details"
                 contentHeight: detailsForm.implicitHeight + 8
+                interactive: contentHeight > height
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 onContentYChanged: modal.hideSuggestions()
