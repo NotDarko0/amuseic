@@ -103,7 +103,7 @@ fn songs_to_upload(urls: &[String]) -> (Vec<PathBuf>, Vec<serde_json::Value>) {
         songs.extend(found.songs);
     }
     let mut seen = HashSet::new();
-    songs.retain(|song| seen.insert(song.clone()));
+    songs.retain(|song| seen.insert(song.canonicalize().unwrap_or_else(|_| song.clone())));
     (songs, errors)
 }
 
