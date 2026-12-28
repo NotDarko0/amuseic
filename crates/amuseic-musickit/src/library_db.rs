@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use crate::library_store::{LibraryDetailKind, LibrarySyncMeta};
 
 pub const ML3_SCHEMA_VERSION: u32 = 1;
+const ARTIST_NAMES_RESTORED: &str = "artist_names_restored";
 const SOURCE_ID_CLOUD: i64 = 1;
 
 const ENTITY_TYPE_ITEM: i64 = 0;
@@ -111,7 +112,8 @@ CREATE TABLE IF NOT EXISTS item_extra (
     artwork_joe_colors TEXT NOT NULL DEFAULT '',
     date_downloaded INTEGER NOT NULL DEFAULT 0,
     is_vocal_attenuation_allowed INTEGER NOT NULL DEFAULT 0,
-    optimistically_available INTEGER NOT NULL DEFAULT 0
+    optimistically_available INTEGER NOT NULL DEFAULT 0,
+    artist_name TEXT
 );
 
 CREATE TABLE IF NOT EXISTS item_store (
@@ -698,6 +700,17 @@ impl LibraryDb {
         tx.commit()
     }
 
+    /// Whether opening this library restored artist names since the last call. Albums and artists
+    /// saved before that still have the wrong ones.
+    pub fn take_artist_names_restored(&self) -> rusqlite::Result<bool> {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let removed = conn.execute(
+            "DELETE FROM library_property WHERE source_id = ?1 AND key = ?2",
+            params![SOURCE_ID_CLOUD, ARTIST_NAMES_RESTORED],
+        )?;
+        Ok(removed > 0)
+    }
+
     pub fn load_sync_meta(&self) -> Option<LibrarySyncMeta> {
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let raw: Option<String> = conn
@@ -1014,16 +1027,6 @@ impl LibraryDb {
             };
             delete_entity_artwork_tx(&tx, item_pid, ENTITY_TYPE_ITEM)?;
             upsert_item_tx(&tx, track, daap_id, 8, title_order)?;
-            // An artist row otherwise keeps its first name.
-            tx.execute(
-                "UPDATE item_artist SET item_artist = ?1, sort_item_artist = ?2
-                 WHERE item_artist_pid = (SELECT item_artist_pid FROM item WHERE item_pid = ?3)",
-                params![
-                    track.artist_name,
-                    track.artist_name.to_lowercase(),
-                    item_pid
-                ],
-            )?;
         }
         tx.commit()
     }
@@ -1983,7 +1986,32 @@ fn init_connection(conn: &Connection) -> rusqlite::Result<()> {
             params![SOURCE_ID_CLOUD],
         )?;
     }
-    Ok(())
+    add_song_artist_names(conn)
+}
+
+/// Adds `item_extra.artist_name` to an older library and fills it from the song tags. Songs
+/// without tags stay NULL and show the name of their `item_artist` row.
+fn add_song_artist_names(conn: &Connection) -> rusqlite::Result<()> {
+    let has_column: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM pragma_table_info('item_extra') WHERE name = 'artist_name')",
+        [],
+        |row| row.get(0),
+    )?;
+    if has_column {
+        return Ok(());
+    }
+    let tx = conn.unchecked_transaction()?;
+    tx.execute("ALTER TABLE item_extra ADD COLUMN artist_name TEXT", [])?;
+    let restored = tx.execute(
+        "UPDATE item_extra SET artist_name = t.tags_json ->> 'artist'
+         FROM item_store s JOIN amuseic_song_tags t ON t.daap_id = s.sync_id
+         WHERE s.item_pid = item_extra.item_pid AND s.sync_id > 0 AND json_valid(t.tags_json)",
+        [],
+    )?;
+    if restored > 0 {
+        set_property_tx(&tx, ARTIST_NAMES_RESTORED, "1")?;
+    }
+    tx.commit()
 }
 
 fn set_property_tx(tx: &Transaction<'_>, key: &str, value: &str) -> rusqlite::Result<()> {
@@ -2385,8 +2413,8 @@ fn upsert_item_tx(
     tx.execute(
         "INSERT OR REPLACE INTO item_extra (
             item_pid, title, sort_title, total_time_ms, media_kind,
-            content_rating, grouping, collection_description, artwork_joe_colors
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            content_rating, grouping, collection_description, artwork_joe_colors, artist_name
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             item_pid,
             track.title,
@@ -2397,6 +2425,7 @@ fn upsert_item_tx(
             genres_grouping,
             track.album_name,
             colors_json,
+            track.artist_name,
         ],
     )?;
 
@@ -2525,7 +2554,7 @@ impl SongFilter<'_> {
                 name.to_owned(),
             ),
             Self::ArtistName(name) => (
-                "+i.media_type = ?5 AND ia.item_artist = ?6",
+                "+i.media_type = ?5 AND COALESCE(e.artist_name, ia.item_artist) = ?6",
                 name.to_owned(),
             ),
         }
@@ -2625,7 +2654,7 @@ fn query_items(
             i.track_number,
             i.disc_number,
             e.title,
-            COALESCE(ia.item_artist, ''),
+            COALESCE(e.artist_name, ia.item_artist, ''),
             COALESCE(e.collection_description, ''),
             e.total_time_ms,
             e.content_rating,
@@ -2990,5 +3019,68 @@ mod tests {
             writes
         };
         assert_eq!(writes_for_library_of(3), writes_for_library_of(300));
+    }
+
+    fn songs_of_one_library_artist() -> [TrackItem; 2] {
+        [("i.1", "Xiu Xiu"), ("i.2", "Jasper Byrne")].map(|(id, artist)| TrackItem {
+            id: id.into(),
+            title: format!("Song {id}"),
+            artist_name: artist.into(),
+            artist_id: "r.various".into(),
+            ..Default::default()
+        })
+    }
+
+    fn save_with_daap_ids(db: &LibraryDb, songs: &[TrackItem]) {
+        let id_map = (1..).zip(songs.iter().map(|t| t.id.clone())).collect();
+        db.save_songs(&songs.iter().cloned().collect(), &id_map)
+            .expect("save songs");
+    }
+
+    fn artist_names(db: &LibraryDb) -> Vec<String> {
+        let songs = db.find_songs(SongFilter::All).expect("find songs");
+        songs.into_iter().map(|t| t.artist_name).collect()
+    }
+
+    #[test]
+    fn songs_of_one_library_artist_keep_their_own_artist_names() {
+        let db = LibraryDb::open(None).expect("open in-memory ML3 db");
+        let [first, mut second] = songs_of_one_library_artist();
+        save_with_daap_ids(&db, &[first, second.clone()]);
+        assert_eq!(artist_names(&db), ["Xiu Xiu", "Jasper Byrne"]);
+
+        second.artist_name = "Scattle".into();
+        db.update_songs(&[second]).expect("update songs");
+        assert_eq!(artist_names(&db), ["Xiu Xiu", "Scattle"]);
+
+        let found = db
+            .find_songs(SongFilter::ArtistName("Scattle"))
+            .expect("find songs");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].id, "i.2");
+    }
+
+    #[test]
+    fn opening_an_older_library_restores_artist_names_from_the_tags() {
+        let dir = std::env::temp_dir().join(format!("amuseic-artist-names-{}", std::process::id()));
+        let db = LibraryDb::open(Some(&dir)).expect("open db");
+        assert!(!db.take_artist_names_restored().expect("read property"));
+        save_with_daap_ids(&db, &songs_of_one_library_artist());
+        db.conn
+            .lock()
+            .unwrap()
+            .execute_batch(
+                r#"INSERT INTO amuseic_song_tags (daap_id, tags_json) VALUES (2, '{"artist":"Jasper Byrne"}');
+                   ALTER TABLE item_extra DROP COLUMN artist_name;"#,
+            )
+            .expect("go back to the older schema");
+        drop(db);
+
+        let db = LibraryDb::open(Some(&dir)).expect("reopen db");
+        assert_eq!(artist_names(&db), ["Xiu Xiu", "Jasper Byrne"]);
+        assert!(db.take_artist_names_restored().expect("read property"));
+        assert!(!db.take_artist_names_restored().expect("read property"));
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

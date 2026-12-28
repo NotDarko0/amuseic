@@ -1454,6 +1454,23 @@ impl LibraryStore {
         }
     }
 
+    /// Rebuilds albums and artists once after an older library got its artist names back.
+    /// Returns whether it did.
+    pub fn rebuild_after_artist_names_restored(&self) -> bool {
+        match self.with_existing_db(|db| db.take_artist_names_restored()) {
+            Some(Ok(true)) => {}
+            Some(Err(err)) => {
+                eprintln!("[amuseic-library] could not check restored artist names: {err}");
+                return false;
+            }
+            Some(Ok(false)) | None => return false,
+        }
+        self.rebuild_daap_derived_collections();
+        self.invalidate_details_of_kind(LibraryDetailKind::Album);
+        self.invalidate_details_of_kind(LibraryDetailKind::Artist);
+        true
+    }
+
     /// Derives `albums`, `artists`, and `recently_added` locally from cached DAAP
     /// `songs` and `playlists`, preserving any previously cached artwork URLs.
     pub fn rebuild_daap_derived_collections(&self) {
