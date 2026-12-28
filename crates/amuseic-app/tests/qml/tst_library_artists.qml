@@ -32,6 +32,12 @@ Item {
         }
         function test_a_long_name_takes_the_room_of_shuffle_and_favorite() {
             const text = show("Spider Compass Good Crime Band")
+            const row = text.parent
+            const header = row.parent
+            const button = findChild(page, "artistDetailShuffle").width + header.spacing
+            // Fonts differ per platform, so leave the measured name room for three of the four buttons.
+            host.width += Math.ceil(text.implicitWidth + row.spacing + row.children[1].width + 3 * button - header.width)
+            wait(50)
             compare(buttonsShown(), [false, false])
             verify(!text.truncated)
             host.width = 1200
