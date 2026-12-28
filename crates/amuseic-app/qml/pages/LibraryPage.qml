@@ -1115,11 +1115,20 @@ ColumnLayout {
                                 is_favorited: !!(root.parsedSelectedArtist && root.parsedSelectedArtist.is_favorited)
                             })
 
+                            // Shuffle and favorite are also in the more menu, so they give way to a long name.
+                            readonly property bool compact: artistName.implicitWidth + artistNameRow.spacing + artistNameChevron.width
+                                > width - 4 * (artMoreBtn.width + spacing)
+
                             Row {
+                                id: artistNameRow
                                 spacing: 4
                                 Layout.fillWidth: true
 
                                 Text {
+                                    id: artistName
+                                    objectName: "artistDetailName"
+                                    width: Math.min(implicitWidth, artistNameRow.width - artistNameChevron.width - artistNameRow.spacing)
+                                    elide: Text.ElideRight
                                     text: artistDetailHeaderRow.curTitle
                                     font.family: Typography.fontFamily
                                     font.pixelSize: 22
@@ -1141,6 +1150,7 @@ ColumnLayout {
                                 }
 
                                 SvgIcon {
+                                    id: artistNameChevron
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 12
                                     height: 12
@@ -1177,6 +1187,8 @@ ColumnLayout {
                             }
 
                             Rectangle {
+                                objectName: "artistDetailShuffle"
+                                visible: !artistDetailHeaderRow.compact
                                 width: 32
                                 height: 32
                                 radius: 16
@@ -1201,6 +1213,8 @@ ColumnLayout {
                             }
 
                             Rectangle {
+                                objectName: "artistDetailFavorite"
+                                visible: !artistDetailHeaderRow.compact
                                 width: 32
                                 height: 32
                                 radius: 16
