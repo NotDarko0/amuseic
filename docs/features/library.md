@@ -92,7 +92,7 @@ select only those songs and change **Disc** under **Details**.
 
 | Tool | What it does |
 |---|---|
-| Number from Title | Moves a leading number from the title to the track number |
+| Number from Title | Moves a leading number from the title to the track number. For a song with no track number, a number of up to 3 digits at the end is copied instead, and the title stays the same |
 | Title Case | Capitalizes titles |
 | Remove Download ID | Removes a number of 8 or more digits from the end |
 | Find and Replace, Remove Word, Add to End | Change the text of every title |

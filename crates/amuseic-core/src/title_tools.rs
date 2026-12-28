@@ -16,7 +16,8 @@ pub struct SongTitle {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "tool", rename_all = "snake_case")]
 pub enum TitleTool {
-    /// `01. Song` becomes `Song` with track number 1.
+    /// `01. Song` becomes `Song` with track number 1. Without a leading number, `Song 10`
+    /// keeps its title and gets track number 10 if it had none.
     NumberFromTitle,
     TitleCase,
     /// Drops a number of eight or more digits from the end.
@@ -75,6 +76,7 @@ macro_rules! pattern {
 }
 pattern!(SPACES, r" {2,}");
 pattern!(PREFIX, r"(?s)^\s*([0-9]+)(?:\s*[.)\-–—]\s*|\s+)(\S.*)$");
+pattern!(TRAILING_NUMBER, r"\s([0-9]{1,3})\s*$");
 pattern!(TRAILING_ID, r"\s+\p{Nd}{8,}$");
 pattern!(NUMBER_ONLY, r"^\s*([0-9]{1,3})\s*[.)]?\s*$");
 pattern!(NUMBERED, r"^\s*([0-9]{1,3})\s*(?:[.)]|[-–—])\s+(.+?)\s*$");
@@ -108,6 +110,10 @@ pub fn apply(tool: &TitleTool, songs: &[SongTitle]) -> Result<ToolResult, Trackl
                         title,
                         track_number,
                     },
+                    None if song.track_number == 0 => SongTitle {
+                        track_number: trailing_number(&song.title).unwrap_or(0),
+                        ..song.clone()
+                    },
                     None => song.clone(),
                 })
                 .collect(),
@@ -137,6 +143,11 @@ fn split_number(title: &str) -> Option<(u16, String)> {
     let found = PREFIX.captures(title)?;
     let number = found[1].parse().ok().filter(|n| *n <= MAX_TRACK_NUMBER)?;
     Some((number, clean_spaces(&found[2])))
+}
+
+/// The number of up to three digits that ends `title`, so a year does not count.
+fn trailing_number(title: &str) -> Option<u16> {
+    TRAILING_NUMBER.captures(title)?[1].parse().ok()
 }
 
 fn remove_download_id(title: &str) -> String {
@@ -446,6 +457,26 @@ mod tests {
     #[test]
     fn a_leading_number_too_long_for_a_track_stays_in_the_title() {
         assert_eq!(split_number("20240101 Song"), None);
+    }
+
+    #[test]
+    fn a_number_at_the_end_fills_a_missing_track_number() {
+        let number = |title: &str, track_number| {
+            let song = SongTitle {
+                title: title.into(),
+                track_number,
+            };
+            let result = apply(&TitleTool::NumberFromTitle, &[song]).unwrap();
+            let [song] = &result.songs[..] else {
+                panic!("one song in, one song out")
+            };
+            (song.title.clone(), song.track_number)
+        };
+        assert_eq!(number("Pony Rink 10", 0), ("Pony Rink 10".into(), 10));
+        assert_eq!(number("01. Summer of 69", 0), ("Summer of 69".into(), 1));
+        assert_eq!(number("Summer of 69", 1), ("Summer of 69".into(), 1));
+        assert_eq!(number("Live 2024", 0), ("Live 2024".into(), 0));
+        assert_eq!(number("U2", 0), ("U2".into(), 0));
     }
 
     #[test]
