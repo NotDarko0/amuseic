@@ -820,7 +820,7 @@ impl qobject::AuthBridge {
                 });
                 if added > 0 {
                     queue_library_toast(&qt_thread, "Amuseic.Library.Added");
-                    queue_library_mutated(qt_thread, "Added to Library (DAAP)".into());
+                    log_info("library", "Added to Library (DAAP)");
                     super::library_sync::spawn_library_sync_after_change();
                 }
                 return;
@@ -828,7 +828,7 @@ impl qobject::AuthBridge {
             match endpoints::add_to_library(&client, &lang, &kind_s, &id_s).await {
                 Ok(()) => {
                     queue_library_toast(&qt_thread, "Amuseic.Library.Added");
-                    queue_library_mutated(qt_thread, "Added to Library".into());
+                    log_info("library", "Added to Library");
                     super::library_sync::spawn_library_sync_after_change();
                 }
                 Err(e) => log_error("library", &format!("Could not add to Library: {e}")),
@@ -964,37 +964,42 @@ impl qobject::AuthBridge {
                 queue_library_toast(&qt_thread, "Amuseic.Library.Removed");
             }
             queue_library_mutated(qt_thread, "Removed from Library".into());
-            super::library_sync::spawn_library_sync(false);
+            super::library_sync::spawn_library_sync_after_change();
         });
     }
 
     pub fn toggle_favorite(self: Pin<&mut Self>, kind: &QString, id: &QString, favorited: bool) {
         let kind_s = kind.to_string();
         let id_s = id.to_string();
-        let qt_thread = self.qt_thread();
+        let (_, lang) = current_locale();
+        let liked_state = if favorited { 2i64 } else { 1i64 };
+        let revert_state = if favorited { 1i64 } else { 2i64 };
+        // Optimistic local SQLite write (Android MediaLibraryCore style): persists immediately
+        // without triggering a full-page reload since QML already updated the star in-place.
+        super::state::shared_library_store().set_item_liked_state_locally(
+            &kind_s,
+            &id_s,
+            liked_state,
+            &lang,
+        );
         let client = Arc::clone(shared_client());
         shared_runtime().spawn(async move {
-            let (_, lang) = current_locale();
             let apple_store = Arc::clone(shared_hls_backend().apple_store());
             if apple_store.is_signed_in() {
-                let liked_state = if favorited { 2u8 } else { 1u8 };
                 let daap_res =
-                    set_daap_liked_state(&apple_store, &kind_s, &id_s, &lang, liked_state).await;
+                    set_daap_liked_state(&apple_store, &kind_s, &id_s, &lang, liked_state as u8)
+                        .await;
                 match daap_res {
                     Ok(Ok(_)) => {
-                        super::state::shared_library_store()
-                            .invalidate_detail(LibraryDetailKind::Album, &id_s);
-                        super::state::shared_library_store()
-                            .invalidate_detail(LibraryDetailKind::Playlist, &id_s);
-                        queue_library_mutated(
-                            qt_thread,
+                        log_info(
+                            "library",
                             if favorited {
-                                "Favourited (DAAP)".into()
+                                "Favourited (DAAP)"
                             } else {
-                                "Removed Favourite (DAAP)".into()
+                                "Removed Favourite (DAAP)"
                             },
                         );
-                        super::library_sync::spawn_library_sync(false);
+                        super::library_sync::spawn_library_sync_after_change();
                         return;
                     }
                     Ok(Err(e)) => {
@@ -1004,24 +1009,34 @@ impl qobject::AuthBridge {
                         log_error("library", &format!("DAAP favorite task panicked: {e}"));
                     }
                 }
+                super::state::shared_library_store().set_item_liked_state_locally(
+                    &kind_s,
+                    &id_s,
+                    revert_state,
+                    &lang,
+                );
                 return;
             }
             match endpoints::set_favorite(&client, &lang, &kind_s, &id_s, favorited).await {
                 Ok(()) => {
-                    super::state::shared_library_store()
-                        .invalidate_detail(LibraryDetailKind::Album, &id_s);
-                    super::state::shared_library_store()
-                        .invalidate_detail(LibraryDetailKind::Playlist, &id_s);
-                    queue_library_mutated(
-                        qt_thread,
+                    log_info(
+                        "library",
                         if favorited {
-                            "Favourited".into()
+                            "Favourited"
                         } else {
-                            "Removed Favourite".into()
+                            "Removed Favourite"
                         },
                     );
                 }
-                Err(e) => log_error("library", &format!("Favourite update failed: {e}")),
+                Err(e) => {
+                    super::state::shared_library_store().set_item_liked_state_locally(
+                        &kind_s,
+                        &id_s,
+                        revert_state,
+                        &lang,
+                    );
+                    log_error("library", &format!("Favourite update failed: {e}"));
+                }
             }
         });
     }
@@ -1034,10 +1049,18 @@ impl qobject::AuthBridge {
     ) {
         let kind_s = kind.to_string();
         let id_s = id.to_string();
+        let (_, lang) = current_locale();
+        let liked_state = if suggest_less { 3i64 } else { 1i64 };
+        let revert_state = if suggest_less { 1i64 } else { 3i64 };
+        super::state::shared_library_store().set_item_liked_state_locally(
+            &kind_s,
+            &id_s,
+            liked_state,
+            &lang,
+        );
         let qt_thread = self.qt_thread();
         let client = Arc::clone(shared_client());
         shared_runtime().spawn(async move {
-            let (_, lang) = current_locale();
             let done = if suggest_less {
                 "Updated preference: suggest less like this"
             } else {
@@ -1048,7 +1071,7 @@ impl qobject::AuthBridge {
                 let value = suggest_less.then_some(-1);
                 match endpoints::set_rating(&client, &lang, &kind_s, &id_s, value).await {
                     Ok(()) => {
-                        queue_library_mutated(qt_thread, done.into());
+                        log_info("ratings", done);
                         return;
                     }
                     Err(e) => log_error("ratings", &format!("Could not update suggest less: {e}")),
@@ -1056,11 +1079,12 @@ impl qobject::AuthBridge {
             }
             let apple_store = Arc::clone(shared_hls_backend().apple_store());
             if apple_store.is_signed_in() {
-                let liked_state = if suggest_less { 3 } else { 1 };
-                match set_daap_liked_state(&apple_store, &kind_s, &id_s, &lang, liked_state).await {
+                match set_daap_liked_state(&apple_store, &kind_s, &id_s, &lang, liked_state as u8)
+                    .await
+                {
                     Ok(Ok(_)) => {
-                        queue_library_mutated(qt_thread, format!("{done} (DAAP)"));
-                        super::library_sync::spawn_library_sync(false);
+                        log_info("ratings", &format!("{done} (DAAP)"));
+                        super::library_sync::spawn_library_sync_after_change();
                         return;
                     }
                     Ok(Err(e)) => {
@@ -1071,6 +1095,12 @@ impl qobject::AuthBridge {
                     }
                 }
             }
+            super::state::shared_library_store().set_item_liked_state_locally(
+                &kind_s,
+                &id_s,
+                revert_state,
+                &lang,
+            );
             let _ = qt_thread.queue(move |mut qobj| {
                 qobj.as_mut().suggest_less_failed(QString::from(&id_s));
             });
@@ -1128,6 +1158,12 @@ impl qobject::AuthBridge {
             let _guard = guard;
             let (_, lang) = current_locale();
             let meta = resolve_playlist_collab_meta(&pid, &lang);
+            // Optimistically append to local container_item + playlist detail cache immediately.
+            super::state::shared_library_store().add_playlist_tracks_locally(
+                &pid,
+                &id_strings,
+                &lang,
+            );
             let store = Arc::clone(shared_hls_backend().apple_store());
             if store.is_signed_in() {
                 let adam_ids =
@@ -1154,11 +1190,12 @@ impl qobject::AuthBridge {
                         });
                         match daap_res {
                             Ok(_) => {
-                                invalidate_playlist_caches(&client, &pid).await;
+                                invalidate_amp_playlist_caches(&client, &pid).await;
                                 queue_library_mutated(
                                     qt_thread,
                                     "Added to collaborative playlist".into(),
                                 );
+                                super::library_sync::spawn_library_sync_after_change();
                                 return;
                             }
                             Err(e) => {
@@ -1188,12 +1225,12 @@ impl qobject::AuthBridge {
                             });
                             match daap_res {
                                 Ok(_) => {
-                                    invalidate_playlist_caches(&client, &pid).await;
+                                    invalidate_amp_playlist_caches(&client, &pid).await;
                                     queue_library_mutated(
                                         qt_thread,
                                         "Added to Playlist (DAAP)".into(),
                                     );
-                                    super::library_sync::spawn_library_sync(false);
+                                    super::library_sync::spawn_library_sync_after_change();
                                     return;
                                 }
                                 Err(e) => {
@@ -1217,22 +1254,37 @@ impl qobject::AuthBridge {
                         .await;
                         match daap_collab_res {
                             Ok(Ok(_)) => {
-                                invalidate_playlist_caches(&client, &pid).await;
+                                invalidate_amp_playlist_caches(&client, &pid).await;
                                 queue_library_mutated(
                                     qt_thread,
                                     "Added to collaborative playlist".into(),
                                 );
-                                super::library_sync::spawn_library_sync(false);
+                                super::library_sync::spawn_library_sync_after_change();
                             }
                             Ok(Err(e)) => {
+                                super::state::shared_library_store().remove_playlist_tracks_locally(
+                                    &pid,
+                                    &id_strings,
+                                    &lang,
+                                );
                                 log_error("library", &format!("DAAP add to playlist failed: {e}"));
                             }
                             Err(e) => {
+                                super::state::shared_library_store().remove_playlist_tracks_locally(
+                                    &pid,
+                                    &id_strings,
+                                    &lang,
+                                );
                                 log_error("library", &format!("DAAP add task panicked: {e}"));
                             }
                         }
                     }
                 } else {
+                    super::state::shared_library_store().remove_playlist_tracks_locally(
+                        &pid,
+                        &id_strings,
+                        &lang,
+                    );
                     log_error(
                         "library",
                         "DAAP add to playlist failed: could not resolve numeric Adam IDs",
@@ -1244,10 +1296,15 @@ impl qobject::AuthBridge {
             let ids: Vec<&str> = id_strings.iter().map(String::as_str).collect();
             match endpoints::add_to_playlist(&client, &lang, &pid, &ids, &tkind).await {
                 Ok(()) => {
-                    invalidate_playlist_caches(&client, &pid).await;
+                    invalidate_amp_playlist_caches(&client, &pid).await;
                     queue_library_mutated(qt_thread, "Added to Playlist".into());
                 }
                 Err(amp_err) => {
+                    super::state::shared_library_store().remove_playlist_tracks_locally(
+                        &pid,
+                        &id_strings,
+                        &lang,
+                    );
                     log_error("library", &format!("Add to Playlist failed: {amp_err}"));
                 }
             }
@@ -1362,9 +1419,17 @@ impl qobject::AuthBridge {
         }
         let qt_thread = self.qt_thread();
         let client = Arc::clone(shared_client());
+        let _ = qt_thread;
         shared_runtime().spawn(async move {
             let (_, lang) = current_locale();
             let meta = resolve_playlist_collab_meta(&pid, &lang);
+            // Optimistically remove from local container_item + playlist detail cache immediately;
+            // QML already updated the visible track list in-place so no full-page reload is needed.
+            super::state::shared_library_store().remove_playlist_tracks_locally(
+                &pid,
+                &id_strings,
+                &lang,
+            );
             let store = Arc::clone(shared_hls_backend().apple_store());
             if store.is_signed_in() {
                 if meta.is_collaborative {
@@ -1381,11 +1446,9 @@ impl qobject::AuthBridge {
                     .await;
                     match daap_res {
                         Ok(Ok(())) => {
-                            invalidate_playlist_caches(&client, &pid).await;
-                            queue_library_mutated(
-                                qt_thread,
-                                "Removed track(s) from collaborative playlist".into(),
-                            );
+                            invalidate_amp_playlist_caches(&client, &pid).await;
+                            log_info("library", "Removed track(s) from collaborative playlist");
+                            super::library_sync::spawn_library_sync_after_change();
                             return;
                         }
                         Ok(Err(e)) => log_error(
@@ -1420,12 +1483,9 @@ impl qobject::AuthBridge {
                                 .await;
                                 match daap_res {
                                     Ok(Ok(_)) => {
-                                        invalidate_playlist_caches(&client, &pid).await;
-                                        queue_library_mutated(
-                                            qt_thread,
-                                            "Removed track(s) from playlist (DAAP)".into(),
-                                        );
-                                        super::library_sync::spawn_library_sync(false);
+                                        invalidate_amp_playlist_caches(&client, &pid).await;
+                                        log_info("library", "Removed track(s) from playlist (DAAP)");
+                                        super::library_sync::spawn_library_sync_after_change();
                                         return;
                                     }
                                     Ok(Err(e)) => log_error(
@@ -1455,12 +1515,9 @@ impl qobject::AuthBridge {
                     .await;
                     match daap_res {
                         Ok(Ok(())) => {
-                            invalidate_playlist_caches(&client, &pid).await;
-                            queue_library_mutated(
-                                qt_thread,
-                                "Removed track(s) from collaborative playlist".into(),
-                            );
-                            super::library_sync::spawn_library_sync(false);
+                            invalidate_amp_playlist_caches(&client, &pid).await;
+                            log_info("library", "Removed track(s) from collaborative playlist");
+                            super::library_sync::spawn_library_sync_after_change();
                         }
                         Ok(Err(e)) => log_error(
                             "library",
@@ -1479,8 +1536,8 @@ impl qobject::AuthBridge {
             .await
             {
                 Ok(()) => {
-                    invalidate_playlist_caches(&client, &pid).await;
-                    queue_library_mutated(qt_thread, "Removed track(s) from playlist".into());
+                    invalidate_amp_playlist_caches(&client, &pid).await;
+                    log_info("library", "Removed track(s) from playlist");
                 }
                 Err(amp_err) => {
                     log_error(
@@ -4245,8 +4302,7 @@ async fn resolve_numeric_adam_ids(
     out
 }
 
-async fn invalidate_playlist_caches(client: &AmpClient, pid: &str) {
-    super::state::shared_library_store().invalidate_detail(LibraryDetailKind::Playlist, pid);
+async fn invalidate_amp_playlist_caches(client: &AmpClient, pid: &str) {
     client
         .invalidate_cache_containing("/me/library/playlist-folders")
         .await;
@@ -4254,6 +4310,11 @@ async fn invalidate_playlist_caches(client: &AmpClient, pid: &str) {
         .invalidate_cache_containing("/me/library/playlists")
         .await;
     client.invalidate_cache_containing(pid).await;
+}
+
+async fn invalidate_playlist_caches(client: &AmpClient, pid: &str) {
+    super::state::shared_library_store().invalidate_detail(LibraryDetailKind::Playlist, pid);
+    invalidate_amp_playlist_caches(client, pid).await;
 }
 
 async fn refresh_playlists_after_mutation(

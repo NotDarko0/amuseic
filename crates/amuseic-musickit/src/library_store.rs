@@ -4490,8 +4490,12 @@ impl LibraryStore {
             || videos_to_write.is_some()
         {
             let meta = self.read_meta();
+            let removed_vec: Vec<String> = removed_songs.iter().cloned().collect();
             let _ = self.with_db(|db| {
                 let _ = db.change_songs(&removed_songs, &[]);
+                if !removed_vec.is_empty() {
+                    let _ = db.remove_item_from_all_containers(&removed_vec);
+                }
                 if let Some(items) = albums_to_write {
                     let _ = db.save_albums(&items);
                 }
@@ -4508,6 +4512,153 @@ impl LibraryStore {
                     let _ = db.save_music_videos(&items, &tracks, &meta.daap_item_id_map);
                 }
             });
+            if !removed_songs.is_empty() {
+                self.rebuild_daap_derived_collections();
+            }
+        }
+    }
+
+    pub fn set_item_liked_state_locally(&self, kind: &str, id: &str, liked_state: i64, lang: &str) {
+        let trimmed = id.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        let _ = self.with_existing_db(|db| {
+            let _ = db.update_liked_state_local(kind, trimmed, liked_state);
+        });
+        let favorited = liked_state == 2;
+        let kind_lower = kind.to_ascii_lowercase();
+        if kind_lower.contains("playlist")
+            || trimmed.starts_with("p.")
+            || trimmed.starts_with("pl.")
+            || trimmed.starts_with("daap.pl.")
+        {
+            if let Some(mut page) = self.get_detail(LibraryDetailKind::Playlist, trimmed, lang) {
+                page.is_favorited = favorited;
+                self.save_detail(LibraryDetailKind::Playlist, trimmed, lang, page);
+            }
+            return;
+        }
+        if kind_lower.contains("album") {
+            if let Some(mut page) = self.get_detail(LibraryDetailKind::Album, trimmed, lang) {
+                page.is_favorited = favorited;
+                self.save_detail(LibraryDetailKind::Album, trimmed, lang, page);
+            }
+            return;
+        }
+        // For songs, invalidate only the Favourite Songs smart playlist cache so opening it
+        // reflects the new star immediately without wiping any other playlist/album cache.
+        if let Some(playlists) = self.read_playlists() {
+            for pl in &playlists {
+                if pl.is_favorite_songs && !pl.id.is_empty() {
+                    self.invalidate_detail(LibraryDetailKind::Playlist, &pl.id);
+                }
+            }
+        }
+    }
+
+    pub fn add_playlist_tracks_locally(&self, playlist_id: &str, track_ids: &[String], lang: &str) {
+        let pid = playlist_id.trim();
+        if pid.is_empty() || track_ids.is_empty() {
+            return;
+        }
+        let wanted: HashSet<String> = track_ids
+            .iter()
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect();
+        if wanted.is_empty() {
+            return;
+        }
+        let mut by_key: HashMap<String, TrackItem> = HashMap::new();
+        for song in self.find_songs(SongFilter::LibraryOrCatalogIds(&wanted)) {
+            if !song.id.is_empty() {
+                by_key.insert(song.id.clone(), song.clone());
+            }
+            if !song.catalog_id.is_empty() {
+                by_key.insert(song.catalog_id.clone(), song);
+            }
+        }
+        let subscribed = self
+            .with_existing_db(|db| db.load_subscribed_playlist_songs())
+            .unwrap_or_default();
+        let meta = self.read_meta();
+        let reverse_item_map: HashMap<&str, u32> = meta
+            .daap_item_id_map
+            .iter()
+            .map(|(&daap_id, lib_id)| (lib_id.as_str(), daap_id))
+            .collect();
+
+        let mut resolved_tracks = Vec::with_capacity(track_ids.len());
+        let mut membership_inputs = Vec::with_capacity(track_ids.len());
+        for raw_id in track_ids {
+            let tid = raw_id.trim();
+            if tid.is_empty() {
+                continue;
+            }
+            let track = by_key
+                .get(tid)
+                .cloned()
+                .or_else(|| subscribed.get(tid).cloned())
+                .unwrap_or_else(|| TrackItem {
+                    id: tid.to_owned(),
+                    catalog_id: if tid.bytes().all(|b| b.is_ascii_digit()) {
+                        tid.to_owned()
+                    } else {
+                        String::new()
+                    },
+                    ..Default::default()
+                });
+            let daap_id = track
+                .id
+                .strip_prefix("daap.")
+                .and_then(|s| s.parse::<u32>().ok())
+                .or_else(|| reverse_item_map.get(track.id.as_str()).copied())
+                .unwrap_or(0);
+            membership_inputs.push(ContainerItemInput {
+                track: track.clone(),
+                daap_id,
+            });
+            resolved_tracks.push(track);
+        }
+
+        if let Some(container_daap_id) = self.find_daap_container_id(pid) {
+            let _ = self.with_db(|db| {
+                let _ = db.append_container_items(i64::from(container_daap_id), &membership_inputs);
+            });
+        }
+        if let Some(mut cached) = self.get_detail(LibraryDetailKind::Playlist, pid, lang) {
+            cached.tracks.extend(resolved_tracks);
+            self.save_detail(LibraryDetailKind::Playlist, pid, lang, cached);
+        }
+    }
+
+    pub fn remove_playlist_tracks_locally(
+        &self,
+        playlist_id: &str,
+        track_ids: &[String],
+        lang: &str,
+    ) {
+        let pid = playlist_id.trim();
+        if pid.is_empty() || track_ids.is_empty() {
+            return;
+        }
+        if let Some(container_daap_id) = self.find_daap_container_id(pid) {
+            let _ = self.with_existing_db(|db| {
+                let _ = db.remove_container_items(i64::from(container_daap_id), track_ids);
+            });
+        }
+        let remove_set: HashSet<&str> = track_ids.iter().map(|s| s.trim()).collect();
+        if let Some(mut cached) = self.get_detail(LibraryDetailKind::Playlist, pid, lang) {
+            let before = cached.tracks.len();
+            cached.tracks.retain(|t| {
+                !remove_set.contains(t.id.as_str())
+                    && (t.catalog_id.is_empty() || !remove_set.contains(t.catalog_id.as_str()))
+            });
+            if cached.tracks.len() != before {
+                self.save_detail(LibraryDetailKind::Playlist, pid, lang, cached);
+            }
         }
     }
 

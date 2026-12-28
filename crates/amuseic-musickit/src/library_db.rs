@@ -1906,6 +1906,197 @@ impl LibraryDb {
         Ok((tracks, collaborators))
     }
 
+    pub fn update_liked_state_local(
+        &self,
+        kind: &str,
+        id: &str,
+        liked_state: i64,
+    ) -> rusqlite::Result<usize> {
+        let trimmed = id.trim();
+        if trimmed.is_empty() {
+            return Ok(0);
+        }
+        let user_rating = match liked_state {
+            2 => 1i64,
+            3 => -1i64,
+            _ => 0i64,
+        };
+        let numeric_id = trimmed.parse::<i64>().unwrap_or(0);
+        let daap_pid = trimmed
+            .strip_prefix("daap.pl.")
+            .or_else(|| trimmed.strip_prefix("daap."))
+            .and_then(|s| s.parse::<i64>().ok())
+            .unwrap_or(0);
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let kind_lower = kind.to_ascii_lowercase();
+
+        if kind_lower.contains("playlist")
+            || trimmed.starts_with("p.")
+            || trimmed.starts_with("pl.")
+            || trimmed.starts_with("daap.pl.")
+        {
+            return conn.execute(
+                "UPDATE container SET liked_state = ?1
+                 WHERE cloud_library_universal_id = ?2
+                    OR cloud_global_id = ?2
+                    OR (container_pid > 0 AND container_pid = ?3)",
+                params![liked_state, trimmed, daap_pid],
+            );
+        }
+        if kind_lower.contains("album") {
+            return conn.execute(
+                "UPDATE album SET liked_state = ?1
+                 WHERE cloud_library_id = ?2
+                    OR catalog_id_text = ?2
+                    OR (?3 > 0 AND store_id = ?3)",
+                params![liked_state, trimmed, numeric_id],
+            );
+        }
+        if kind_lower.contains("artist") {
+            return conn.execute(
+                "UPDATE album_artist SET liked_state = ?1
+                 WHERE cloud_library_id = ?2
+                    OR (?3 > 0 AND store_id = ?3)",
+                params![liked_state, trimmed, numeric_id],
+            );
+        }
+
+        conn.execute(
+            "UPDATE item_stats SET liked_state = ?1, user_rating = ?2
+             WHERE (?3 > 0 AND item_pid = ?3)
+                OR item_pid IN (
+                    SELECT item_pid FROM item_store
+                    WHERE cloud_library_universal_id = ?4
+                       OR catalog_id_text = ?4
+                       OR (?5 > 0 AND (store_item_id = ?5 OR subscription_store_item_id = ?5))
+                )",
+            params![liked_state, user_rating, daap_pid, trimmed, numeric_id],
+        )
+    }
+
+    pub fn append_container_items(
+        &self,
+        container_pid: i64,
+        tracks: &[ContainerItemInput],
+    ) -> rusqlite::Result<()> {
+        if container_pid <= 0 || tracks.is_empty() {
+            return Ok(());
+        }
+        let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let tx = conn.transaction()?;
+        let start_pos: i64 = tx
+            .query_row(
+                "SELECT COALESCE(MAX(position), -1) + 1 FROM container_item WHERE container_pid = ?1",
+                params![container_pid],
+                |row| row.get(0),
+            )
+            .unwrap_or(0);
+        for (offset, entry) in tracks.iter().enumerate() {
+            let pos = start_pos + offset as i64;
+            let item_pid = if entry.daap_id > 0 {
+                i64::from(entry.daap_id)
+            } else {
+                stable_pid("item", &entry.track.id)
+            };
+            let ci_pid = stable_pid(
+                "container_item",
+                &format!("{container_pid}:{pos}:{item_pid}"),
+            );
+            tx.execute(
+                "INSERT OR REPLACE INTO container_item (
+                    container_item_pid, container_pid, item_pid, position, item_uuid
+                 ) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![ci_pid, container_pid, item_pid, pos, entry.track.id],
+            )?;
+        }
+        tx.commit()
+    }
+
+    pub fn remove_container_items(
+        &self,
+        container_pid: i64,
+        track_ids: &[String],
+    ) -> rusqlite::Result<usize> {
+        if container_pid <= 0 || track_ids.is_empty() {
+            return Ok(0);
+        }
+        let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let tx = conn.transaction()?;
+        let mut removed = 0usize;
+        for raw_id in track_ids {
+            let trimmed = raw_id.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let daap_pid = trimmed
+                .strip_prefix("daap.")
+                .and_then(|s| s.parse::<i64>().ok())
+                .unwrap_or(0);
+            removed += tx.execute(
+                "DELETE FROM container_item
+                 WHERE container_pid = ?1
+                   AND (item_uuid = ?2 OR (?3 > 0 AND item_pid = ?3))",
+                params![container_pid, trimmed, daap_pid],
+            )?;
+        }
+        if removed > 0 {
+            tx.execute(
+                "DELETE FROM container_item_person
+                 WHERE container_item_pid NOT IN (SELECT container_item_pid FROM container_item)",
+                [],
+            )?;
+            tx.execute(
+                "DELETE FROM container_item_reaction
+                 WHERE container_item_pid NOT IN (SELECT container_item_pid FROM container_item)",
+                [],
+            )?;
+            let remaining: Vec<i64> = {
+                let mut stmt = tx.prepare(
+                    "SELECT container_item_pid FROM container_item
+                     WHERE container_pid = ?1
+                     ORDER BY position ASC, container_item_pid ASC",
+                )?;
+                stmt.query_map(params![container_pid], |row| row.get(0))?
+                    .flatten()
+                    .collect()
+            };
+            for (pos, ci_pid) in remaining.into_iter().enumerate() {
+                tx.execute(
+                    "UPDATE container_item SET position = ?1 WHERE container_item_pid = ?2",
+                    params![pos as i64, ci_pid],
+                )?;
+            }
+        }
+        tx.commit()?;
+        Ok(removed)
+    }
+
+    pub fn remove_item_from_all_containers(&self, item_ids: &[String]) -> rusqlite::Result<usize> {
+        if item_ids.is_empty() {
+            return Ok(0);
+        }
+        let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let tx = conn.transaction()?;
+        let mut removed = 0usize;
+        for raw_id in item_ids {
+            let trimmed = raw_id.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let daap_pid = trimmed
+                .strip_prefix("daap.")
+                .and_then(|s| s.parse::<i64>().ok())
+                .unwrap_or(0);
+            removed += tx.execute(
+                "DELETE FROM container_item
+                 WHERE item_uuid = ?1 OR (?2 > 0 AND item_pid = ?2)",
+                params![trimmed, daap_pid],
+            )?;
+        }
+        tx.commit()?;
+        Ok(removed)
+    }
+
     pub fn save_pins(&self, pins: &[StoredPin]) -> rusqlite::Result<()> {
         let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let tx = conn.transaction()?;

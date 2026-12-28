@@ -25,6 +25,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 static LIBRARY_SYNC_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+static LIBRARY_SYNC_PENDING: AtomicBool = AtomicBool::new(false);
+static LIBRARY_SYNC_PENDING_FULL: AtomicBool = AtomicBool::new(false);
 static LIBRARY_SYNC_PERIODIC_STARTED: AtomicBool = AtomicBool::new(false);
 static DAAP_ARTWORK_HYDRATION_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 
@@ -52,6 +54,8 @@ pub(crate) fn library_sync_state() -> &'static str {
 pub(super) fn reset_library_sync() {
     LIBRARY_SYNC_EPOCH.fetch_add(1, Ordering::AcqRel);
     LIBRARY_SYNC_IN_FLIGHT.store(false, Ordering::Release);
+    LIBRARY_SYNC_PENDING.store(false, Ordering::Release);
+    LIBRARY_SYNC_PENDING_FULL.store(false, Ordering::Release);
     LIBRARY_SYNC_PERIODIC_STARTED.store(false, Ordering::Release);
     DAAP_ARTWORK_HYDRATION_IN_FLIGHT.store(false, Ordering::Release);
     shared_library_store().clear_all();
@@ -61,14 +65,33 @@ pub(super) fn reset_library_sync() {
 
 pub(super) fn spawn_library_sync(force_full: bool) {
     if LIBRARY_SYNC_IN_FLIGHT.swap(true, Ordering::AcqRel) {
+        if force_full {
+            LIBRARY_SYNC_PENDING_FULL.store(true, Ordering::Release);
+        }
+        LIBRARY_SYNC_PENDING.store(true, Ordering::Release);
         return;
     }
     let epoch = LIBRARY_SYNC_EPOCH.load(Ordering::Acquire);
     ensure_periodic_sync(epoch);
     shared_runtime().spawn(async move {
-        run_library_sync(epoch, force_full).await;
-        if is_current_epoch(epoch) {
+        let mut next_full = force_full;
+        loop {
+            run_library_sync(epoch, next_full).await;
+            if !is_current_epoch(epoch) {
+                return;
+            }
+            if LIBRARY_SYNC_PENDING.swap(false, Ordering::AcqRel) {
+                next_full = LIBRARY_SYNC_PENDING_FULL.swap(false, Ordering::AcqRel);
+                continue;
+            }
             LIBRARY_SYNC_IN_FLIGHT.store(false, Ordering::Release);
+            if LIBRARY_SYNC_PENDING.swap(false, Ordering::AcqRel)
+                && !LIBRARY_SYNC_IN_FLIGHT.swap(true, Ordering::AcqRel)
+            {
+                next_full = LIBRARY_SYNC_PENDING_FULL.swap(false, Ordering::AcqRel);
+                continue;
+            }
+            break;
         }
     });
 }
