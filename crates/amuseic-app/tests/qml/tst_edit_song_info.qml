@@ -166,6 +166,54 @@ Item {
             compare(tracklist.text, "")
         }
 
+        function test_aCoverIsPastedFromTheClipboard() {
+            form.tagsJson = fromLibrary
+            form.pasteCover()
+            compare(form.nothingToPaste, true)
+            compare(form.pickedCover, "")
+            form.clipboardCover = () => "file:///tmp/cover.png"
+            form.pasteCover()
+            compare(form.nothingToPaste, false)
+            form.save()
+            compare(saveSpy.signalArguments[0][1], "file:///tmp/cover.png")
+        }
+
+        function test_onlyOneImageFileCanBeDropped_data() {
+            return [
+                { tag: "png", urls: ["file:///a/cover.png"], taken: true },
+                { tag: "upper case jpeg", urls: ["file:///a/COVER.JPEG"], taken: true },
+                { tag: "song", urls: ["file:///a/song.mp3"], taken: false },
+                { tag: "two images", urls: ["file:///a.png", "file:///b.png"], taken: false },
+                { tag: "web address", urls: ["https://example.com/a.png"], taken: false }
+            ]
+        }
+
+        function test_onlyOneImageFileCanBeDropped(data) {
+            compare(form.isCoverFile(data.urls), data.taken)
+        }
+
+        function test_aToolIsChosenFromTheSongsMenu() {
+            form.titleTool = (tool, songs) => JSON.stringify({ songs: JSON.parse(songs).map(song => Object.assign(song, { title: song.title + "!" })), unmatched: [], listed: 2 })
+            form.tagsJson = fromLibrary
+            tryCompare(form, "opacity", 1)
+            const more = descendants(form, item => item.Accessible.name === "ASE.Web.Music.Shared.Truncate.More")[0]
+            const menu = more.data.find(child => child.popup !== undefined)
+            const flick = descendants(form, item => item.contentY !== undefined && item.contentHeight > 300)[0]
+            flick.contentY = Math.max(0, flick.contentHeight - flick.height)
+            mouseClick(more)
+            tryCompare(menu, "opened", true)
+            form.requestClose()
+            tryCompare(menu, "visible", false)
+            compare(form.isOpen, true)
+            mouseClick(more)
+            tryCompare(menu, "opened", true)
+            mouseClick(menu.itemAt(1))
+            inputShowing("Eraser!")
+            tryCompare(menu, "visible", false)
+            menu.itemAt(5).triggered()
+            compare(form.openTool, "add_to_end")
+        }
+
         function test_aTracklistOfAnotherLengthIsReported() {
             form.titleTool = (tool, songs) => JSON.stringify({ songs: JSON.parse(songs), unmatched: [], listed: 3 })
             form.tagsJson = fromLibrary

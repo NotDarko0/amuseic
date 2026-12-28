@@ -133,6 +133,9 @@ pub mod qobject {
         -> QString;
 
         #[qinvokable]
+        fn clipboard_cover(self: &AppBridge) -> QString;
+
+        #[qinvokable]
         fn publish_selection(self: Pin<&mut AppBridge>, ids_json: &QString);
 
         #[qinvokable]

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import "../singletons"
@@ -28,6 +29,8 @@ Item {
     property var suggest: (field, typed) => []
     // (toolJson, songsJson) => JSON of AppBridge.apply_title_tool
     property var titleTool: (tool, songs) => "{}"
+    // () => file URL of the image on the clipboard, empty without one
+    property var clipboardCover: () => ""
 
     readonly property var songs: tagsJson.length > 0 ? JSON.parse(tagsJson) : []
     readonly property bool loaded: songs.length > 0
@@ -38,6 +41,8 @@ Item {
     property bool compilationEdited: false
     // The new cover: a local image, or catalogCover to go back to it.
     property string pickedCover: ""
+    property bool nothingToPaste: false
+    onPickedCoverChanged: nothingToPaste = false
     readonly property bool restoresCover: pickedCover.length > 0 && pickedCover === catalogCover
 
     readonly property var lyrics: lyricsJson.length > 0 ? JSON.parse(lyricsJson) : null
@@ -84,6 +89,7 @@ Item {
 
     function reset() {
         pickedCover = ""
+        nothingToPaste = false
         lyricsOpen = false
         lyricsAsked = false
         lyricsField.clear()
@@ -118,6 +124,7 @@ Item {
 
     readonly property var textFields: [titleField, artistField, albumField, albumArtistField, composerField, genreField, commentField]
     readonly property var numberFields: [yearField, trackNumberField, trackCountField, discNumberField, discCountField]
+    readonly property string openToolLabel: (tools.find(tool => tool.id === openTool) || { label: "" }).label
     readonly property var tools: [
         { id: "number_from_title", label: Strings.t("Amuseic.EditInfo.Tool.NumberFromTitle") },
         { id: "title_case", label: Strings.t("Amuseic.EditInfo.Tool.TitleCase") },
@@ -147,6 +154,7 @@ Item {
     function close() {
         for (const field of textFields.concat(numberFields)) field.input.focus = false
         hideSuggestions()
+        toolMenu.close()
         lyricsOpen = false
         isOpen = false
         closed()
@@ -154,7 +162,8 @@ Item {
 
     // Escape closes the topmost popup.
     function requestClose() {
-        if (lyricsOpen) cancelLyrics()
+        if (toolMenu.visible) toolMenu.close()
+        else if (lyricsOpen) cancelLyrics()
         else close()
     }
 
@@ -261,6 +270,16 @@ Item {
     function cancelLyrics() {
         lyricsInput.text = lyricsBefore
         lyricsOpen = false
+    }
+
+    function isCoverFile(urls) {
+        return urls.length === 1 && /^file:.*\.(png|jpe?g)$/i.test(String(urls[0]))
+    }
+
+    function pasteCover() {
+        const cover = clipboardCover()
+        nothingToPaste = cover.length === 0
+        if (!nothingToPaste) pickedCover = cover
     }
 
     function pickCover() {
@@ -495,6 +514,19 @@ Item {
         color: "#66000000"
     }
 
+    // Takes an image dropped anywhere on the form.
+    DropArea {
+        id: coverDrop
+        anchors.fill: dialogCard
+        enabled: modal.loaded && !modal.busy && !modal.lyricsOpen
+        onEntered: drag => { drag.accepted = modal.isCoverFile(drag.urls) }
+        onDropped: drop => {
+            if (!modal.isCoverFile(drop.urls)) return
+            drop.accept(Qt.CopyAction)
+            modal.pickedCover = String(drop.urls[0])
+        }
+    }
+
     DialogCard {
         id: dialogCard
         anchors.centerIn: parent
@@ -557,6 +589,14 @@ Item {
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
                         }
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: coverDrop.containsDrag
+                            color: "transparent"
+                            radius: 8
+                            border.width: 3
+                            border.color: Theme.accentColor
+                        }
                     }
                     ColumnLayout {
                         spacing: 8
@@ -567,16 +607,28 @@ Item {
                             onClicked: modal.pickCover()
                         }
                         DialogButton {
+                            label: Strings.t("Amuseic.EditInfo.PasteCover")
+                            enabled: !modal.busy
+                            onClicked: modal.pasteCover()
+                        }
+                        DialogButton {
                             label: Strings.t("Amuseic.EditInfo.RevertCover")
                             visible: modal.catalogCover.length > 0 && !modal.restoresCover
                             enabled: !modal.busy
                             onClicked: modal.pickedCover = modal.catalogCover
                         }
+                        Text {
+                            visible: modal.nothingToPaste
+                            text: Strings.t("Amuseic.EditInfo.NoImageToPaste")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.bodySize
+                            color: Theme.systemRed
+                        }
                     }
                     Item { Layout.fillWidth: true }
                     DialogButton {
                         label: Strings.t("ASE.Web.Music.MediaComponents.Lyrics.Header")
-                        icon: "qrc:/icons/library/songs.svg"
+                        icon: "qrc:/icons/player/lyrics.svg"
                         visible: !modal.several
                         enabled: !modal.busy
                         onClicked: modal.openLyrics()
@@ -690,6 +742,81 @@ Item {
                             font.weight: Font.Bold
                             color: Theme.systemPrimary
                         }
+                        DialogButton {
+                            id: toolButton
+                            label: Strings.t("ASE.Web.Music.Shared.Truncate.More")
+                            icon: "qrc:/icons/actions/more.svg"
+                            enabled: !modal.busy
+                            onClicked: toolMenu.open()
+
+                            Menu {
+                                id: toolMenu
+                                y: toolButton.height + 4
+                                width: 220
+                                padding: 6
+
+                                background: Rectangle {
+                                    id: toolMenuBg
+                                    // @style-prop ContextMenu borderRadius
+                                    radius: 10
+                                    // @style-prop ContextMenu background
+                                    color: Theme.isDark ? "#2c2c30" : "#ffffff"
+                                    // @style-prop ContextMenu borderWidth
+                                    border.width: 1
+                                    // @style-prop ContextMenu borderColor
+                                    border.color: Theme.glassMaterialInnerStroke
+
+                                    // @style ContextMenu kind=shadow keep-radius
+                                    RectShadow {
+                                        anchors.fill: parent
+                                        radius: toolMenuBg.radius
+                                        hollow: true
+                                        offsetY: 6
+                                        blur: 20
+                                        spread: 0
+                                        color: Theme.isDark ? "#66000000" : "#22000000"
+                                    }
+                                }
+
+                                Repeater {
+                                    model: modal.tools
+                                    MenuItem {
+                                        id: toolItem
+                                        required property var modelData
+                                        implicitWidth: toolMenu.availableWidth
+                                        implicitHeight: 32
+                                        padding: 0
+                                        text: modelData.label
+                                        onTriggered: modal.chooseTool(modelData)
+
+                                        background: Rectangle {
+                                            // @style-prop "ContextMenu > .item" borderRadius
+                                            radius: 6
+                                            color: toolItem.highlighted
+                                                ? Theme.styleColor("ContextMenu > .item:hover", "background", Theme.systemQuinary)
+                                                : "transparent"
+                                        }
+
+                                        contentItem: Text {
+                                            leftPadding: 10
+                                            rightPadding: 10
+                                            verticalAlignment: Text.AlignVCenter
+                                            text: toolItem.text
+                                            elide: Text.ElideRight
+                                            font.family: Typography.fontFamily
+                                            font.pixelSize: Typography.bodySize
+                                            color: Theme.styleColor("ContextMenu > .item", "color", Theme.systemPrimary)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        DialogButton {
+                            label: Strings.t("Amuseic.PlaylistEditor.Undo")
+                            visible: modal.undoStack.length > 0
+                            enabled: !modal.busy
+                            onClicked: modal.undoTool()
+                        }
                         Spinner {
                             visible: modal.loading
                             running: visible
@@ -705,26 +832,10 @@ Item {
                         }
                     }
 
-                    Flow {
-                        Layout.fillWidth: true
-                        spacing: 8
-
-                        Repeater {
-                            model: modal.tools
-                            DialogButton {
-                                required property var modelData
-                                label: modelData.label
-                                primary: modal.openTool === modelData.id
-                                enabled: !modal.busy
-                                onClicked: modal.chooseTool(modelData)
-                            }
-                        }
-                        DialogButton {
-                            label: Strings.t("Amuseic.PlaylistEditor.Undo")
-                            visible: modal.undoStack.length > 0
-                            enabled: !modal.busy
-                            onClicked: modal.undoTool()
-                        }
+                    FieldLabel {
+                        Layout.alignment: Qt.AlignLeft
+                        visible: modal.openTool.length > 0
+                        text: modal.openToolLabel
                     }
 
                     RowLayout {
@@ -733,7 +844,7 @@ Item {
 
                         LineField {
                             id: toolText
-                            label: (modal.tools.find(tool => tool.id === modal.openTool) || { label: "" }).label
+                            label: modal.openToolLabel
                             submit: modal.applyTextTool
                         }
                         FieldLabel {

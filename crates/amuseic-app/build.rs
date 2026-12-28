@@ -489,6 +489,7 @@ fn main() {
     println!("cargo::rerun-if-changed=src/tinted_icon.h");
     println!("cargo::rerun-if-changed=src/tinted_icon.cpp");
     println!("cargo::rerun-if-changed=src/image_decode.cpp");
+    println!("cargo::rerun-if-changed=src/clipboard_cover.cpp");
     println!("cargo::rerun-if-changed=src/youly_rhi_bkg.h");
     println!("cargo::rerun-if-changed=src/youly_rhi_bkg.cpp");
     println!("cargo::rerun-if-changed=src/macos_window.h");
@@ -598,6 +599,7 @@ fn main() {
                 .file("src/cast_tv_encoder.cpp")
                 .file("src/debug_input.cpp")
                 .file("src/image_decode.cpp")
+                .file("src/clipboard_cover.cpp")
                 .file(&moc_cast_out)
                 .file("src/tinted_icon.cpp")
                 .file(&moc_icon_out)

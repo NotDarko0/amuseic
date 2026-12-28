@@ -66,10 +66,13 @@ after updating AMuseic reads the whole library once to collect them. Until it fi
 album artist, comment and the track and disc counts show **…** while they load from Apple. You
 can edit and save before that.
 
+To change the cover, choose **Change Cover…**, drop a PNG or JPEG file on the form, or copy an
+image and choose **Paste Cover**.
+
 A cover you set can be replaced but not removed. For a song from Apple Music,
 **Restore Original Cover** uploads Apple Music's own cover in its place.
 
-The note button to the right of the cover opens the song's lyrics in their own window, where
+The lyrics button to the right of the cover opens the song's lyrics in their own window, where
 you can edit them or paste new ones. **Done** keeps the text, and **Save** in Edit Info saves
 it with the other changes. For a song from Apple Music it starts with Apple
 Music's own lyrics, and your version is saved to your library alongside them. To remove
@@ -79,8 +82,8 @@ your version, delete all the text and save. The player shows
 To edit several songs at once, select them and press `Ctrl+I` (`⌘I` on macOS),
 or choose **Edit Info** on an album. A
 field that differs between the songs shows **Mixed** and stays as it is unless you type
-in it. Under **Songs** you can edit each title and track number, or use a tool on all
-of them. The old title stays visible under the new one until you save, and **Undo**
+in it. Under **Songs** you can edit each title and track number, or choose a tool
+for all of them from the **⋯** menu next to the heading. The old title stays visible under the new one until you save, and **Undo**
 takes back the last tool.
 
 | Tool | What it does |

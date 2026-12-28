@@ -655,6 +655,10 @@
     "description": "Placeholder in a field where the open songs have different values.",
     "value": "多個值"
   },
+  "Amuseic.EditInfo.NoImageToPaste": {
+    "description": "Shown when Paste Cover finds no image on the clipboard.",
+    "value": "剪貼簿中沒有影像。"
+  },
   "Amuseic.EditInfo.NoLyrics": {
     "description": "Placeholder of the empty lyrics box in the song info form, for a song without lyrics.",
     "value": "沒有歌詞。請在此貼上。"
@@ -662,6 +666,10 @@
   "Amuseic.EditInfo.PartlySaved": {
     "description": "Error shown when saving stopped partway through several songs.",
     "value": "已儲存 @@done@@ 首歌曲，共 @@total@@ 首。其餘歌曲無法儲存。"
+  },
+  "Amuseic.EditInfo.PasteCover": {
+    "description": "Button that takes the image on the clipboard as the new cover of the song or album.",
+    "value": "貼上封面"
   },
   "Amuseic.EditInfo.RevertCover": {
     "description": "Button that puts Apple Music's own cover back on a song or album whose cover was changed.",
