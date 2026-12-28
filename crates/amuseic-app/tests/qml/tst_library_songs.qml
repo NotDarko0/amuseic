@@ -21,6 +21,7 @@ Item {
     SignalSpy { id: sortSpy; target: page; signalName: "sortSongsRequested" }
     SignalSpy { id: dismissSpy; target: page; signalName: "uploadErrorsDismissed" }
     SignalSpy { id: uploadSpy; target: page; signalName: "uploadSongsRequested" }
+    SignalSpy { id: uploadFolderSpy; target: page; signalName: "uploadFolderRequested" }
 
     TestCase {
         name: "LibrarySongs"
@@ -214,6 +215,31 @@ Item {
             page.uploadTotal = 2
             mouseClick(label)
             compare(uploadSpy.count, 1)
+            page.uploadTotal = 0
+            page.canUploadSongs = false
+        }
+
+        function findNamed(item, name) {
+            if (item.visible && item.Accessible.name === name) return item
+            for (const child of item.children) {
+                const found = findNamed(child, name)
+                if (found) return found
+            }
+            return null
+        }
+
+        function test_folder_button_asks_for_a_folder_and_hides_during_an_upload() {
+            page.canUploadSongs = true
+            wait(50)
+            uploadSpy.clear()
+            uploadFolderSpy.clear()
+            const button = findNamed(page, "Amuseic.SongUpload.Folder")
+            verify(button)
+            mouseClick(button)
+            compare(uploadFolderSpy.count, 1)
+            compare(uploadSpy.count, 0)
+            page.uploadTotal = 2
+            verify(!findNamed(page, "Amuseic.SongUpload.Folder"))
             page.uploadTotal = 0
             page.canUploadSongs = false
         }

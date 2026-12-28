@@ -657,7 +657,9 @@ ApplicationWindow {
                 exportLibraryDialog.active = true
             }
         } else if (actionId === "upload_songs") {
-            root.pickSongsToUpload()
+            root.pickSongsToUpload(uploadSongsDialog)
+        } else if (actionId === "upload_folder") {
+            root.pickSongsToUpload(uploadFolderDialog)
         } else if (actionId === "focus_search" || actionId === "nav_search") {
             if (!Router.currentPath.startsWith("/search")) {
                 Router.navigate("/search", pageFlickable.contentY)
@@ -2638,7 +2640,8 @@ ApplicationWindow {
                                 uploadCurrent: authBridge.song_upload_current
                                 uploadTotal: authBridge.song_upload_total
                                 uploadErrors: authBridge.song_upload_errors.length > 0 ? JSON.parse(authBridge.song_upload_errors) : []
-                                onUploadSongsRequested: root.pickSongsToUpload()
+                                onUploadSongsRequested: root.pickSongsToUpload(uploadSongsDialog)
+                                onUploadFolderRequested: root.pickSongsToUpload(uploadFolderDialog)
                                 onUploadErrorsDismissed: authBridge.song_upload_errors = ""
                                 onShuffleSongsRequested: root.playLibrarySongsShuffled(pageModel.title.length > 0 ? pageModel.title : root.routeTitleFor(entryHost.routePath))
                                 onContextMenuRequested: (payload, gx, gy) => contextMenu.build().openAt(payload, gx, gy)
@@ -3558,6 +3561,20 @@ ApplicationWindow {
                     uploadSongsDialog.active = false
                 }
                 onRejected: uploadSongsDialog.active = false
+            }
+            onLoaded: item.open()
+        }
+
+        Loader {
+            id: uploadFolderDialog
+            active: false
+            sourceComponent: FolderDialog {
+                title: Strings.t("Amuseic.SongUpload.Folder")
+                onAccepted: {
+                    root.uploadSongs([selectedFolder])
+                    uploadFolderDialog.active = false
+                }
+                onRejected: uploadFolderDialog.active = false
             }
             onLoaded: item.open()
         }
@@ -4994,13 +5011,13 @@ ApplicationWindow {
         root.explicitDialogOpen = true
     }
 
-    function pickSongsToUpload() {
+    function pickSongsToUpload(dialog) {
         if (!playerBridge.apple_store_signed_in) {
             authModal.open()
         } else if (authBridge.song_upload_total > 0) {
             root.showSongUploadProgress()
         } else {
-            uploadSongsDialog.active = true
+            dialog.active = true
         }
     }
 

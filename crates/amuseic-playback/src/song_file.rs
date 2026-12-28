@@ -2,7 +2,7 @@
 
 use amuseic_apple_auth::{SongUpload, SongUploadFormat};
 use std::io::Cursor;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use symphonia::core::codecs::CodecParameters;
 use symphonia::core::codecs::audio::AudioDecoderOptions;
 use symphonia::core::codecs::audio::well_known::{CODEC_ID_AAC, CODEC_ID_MP3};
@@ -19,6 +19,10 @@ use symphonia::core::meta::{
 const MAX_BYTES: u64 = 200_000_000;
 const MAX_DURATION_MS: u64 = 2 * 60 * 60 * 1000;
 
+const SONG_EXTENSIONS: [&str; 12] = [
+    "mp3", "m4a", "flac", "wav", "aiff", "aif", "ogg", "opus", "wma", "aac", "alac", "caf",
+];
+
 #[derive(Debug, thiserror::Error)]
 pub enum SongFileError {
     #[error("unsupported audio format or FFmpeg is unavailable to convert it")]
@@ -33,6 +37,59 @@ pub struct SongFile {
     pub upload: SongUpload,
     /// The embedded cover, which Apple takes separately from the song.
     pub cover: Option<Vec<u8>>,
+}
+
+#[derive(Default)]
+pub struct FolderSongs {
+    pub songs: Vec<PathBuf>,
+    pub unreadable: Vec<(PathBuf, std::io::Error)>,
+}
+
+/// Lists the songs in a folder and its subfolders by path, recognized by their extension.
+pub fn find_song_files(folder: &Path) -> FolderSongs {
+    let mut found = FolderSongs::default();
+    collect_song_files(folder, &mut found);
+    found.songs.sort();
+    found
+}
+
+fn collect_song_files(folder: &Path, found: &mut FolderSongs) {
+    let entries = match std::fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(err) => {
+            found.unreadable.push((folder.to_path_buf(), err));
+            return;
+        }
+    };
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(err) => {
+                found.unreadable.push((folder.to_path_buf(), err));
+                return;
+            }
+        };
+        // Also skips the `._` companions macOS writes next to files on other file systems.
+        if entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        match entry.file_type() {
+            // False for a link to a folder, which could lead back here.
+            Ok(kind) if kind.is_dir() => collect_song_files(&path, found),
+            Ok(_) if has_song_extension(&path) && !path.is_dir() => found.songs.push(path),
+            Ok(_) => {}
+            Err(err) => found.unreadable.push((path, err)),
+        }
+    }
+}
+
+fn has_song_extension(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| {
+        SONG_EXTENSIONS
+            .iter()
+            .any(|song| ext.eq_ignore_ascii_case(song))
+    })
 }
 
 pub fn read_song_file(path: &Path) -> Result<SongFile, SongFileError> {
@@ -822,6 +879,40 @@ mod tests {
         assert_eq!(song.format, SongUploadFormat::M4a);
         assert!(song.file_name.ends_with(".m4a"));
         assert!((400..=700).contains(&song.duration_ms));
+    }
+
+    #[test]
+    fn finds_the_songs_of_a_folder_and_its_subfolders_in_order() {
+        let root = std::env::temp_dir().join(format!("amuseic-test-{}-folder", std::process::id()));
+        std::fs::create_dir_all(root.join("Disc 2")).unwrap();
+        std::fs::create_dir_all(root.join("Disc 1")).unwrap();
+        for file in [
+            "Disc 2/01.flac",
+            "Disc 1/02.mp3",
+            "Disc 1/01.M4A",
+            "Disc 1/._01.M4A",
+            "Disc 1/cover.jpg",
+            "notes.txt",
+        ] {
+            std::fs::write(root.join(file), b"").unwrap();
+        }
+
+        let found = find_song_files(&root);
+        std::fs::remove_dir_all(&root).unwrap();
+
+        assert_eq!(
+            found.songs,
+            ["Disc 1/01.M4A", "Disc 1/02.mp3", "Disc 2/01.flac"].map(|file| root.join(file))
+        );
+        assert!(found.unreadable.is_empty());
+    }
+
+    #[test]
+    fn reports_a_folder_that_cannot_be_read() {
+        let missing = std::env::temp_dir().join("amuseic-test-no-such-folder");
+        let found = find_song_files(&missing);
+        assert!(found.songs.is_empty());
+        assert_eq!(found.unreadable[0].0, missing);
     }
 
     fn temp_file(name: &str) -> TempFileGuard {

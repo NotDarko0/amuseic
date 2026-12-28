@@ -28,8 +28,10 @@ until your library has all of its songs.
 ## Uploading songs
 
 When you are signed in with an Apple Account, choose **Upload Songs…** on the Songs page, or
-drop files on the Songs or Recently Added page, to add your own audio files to your iCloud
-Music Library. On macOS, **Upload Songs…** is also in the File menu. The title, artist, album,
+drop files or folders on the Songs or Recently Added page, to add your own audio files to your
+iCloud Music Library. The folder button next to **Upload Songs…** uploads every song in a folder
+and its subfolders; other files and hidden files in it are skipped. On macOS, **Upload Songs…**
+and **Upload Folder…** are also in the File menu. The title, artist, album,
 other tags and cover come from the file. A song without a title is named after its file.
 
 Songs upload one at a time. The button on the Songs page shows which one is uploading, and
