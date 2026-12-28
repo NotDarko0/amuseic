@@ -58,6 +58,9 @@ Music Library in the background. If Apple rejects the save, the songs go back to
 they were and the form opens again with what you typed. Other apps, including Music,
 can take several minutes to show the edit.
 
+A song that you give the album and album artist of another album in your library joins that album
+right away, also when the song has other guest artists.
+
 The form opens with every tag filled in, because the library sync stores them. The first sync
 after updating AMuseic reads the whole library once to collect them. Until it finishes, year,
 album artist, comment and the track and disc counts show **…** while they load from Apple. You

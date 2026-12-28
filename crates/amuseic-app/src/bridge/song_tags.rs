@@ -555,7 +555,11 @@ fn show(
             track.artwork_colors.clear();
         }
     }
-    library.regroup_edited_songs(&mut tracks);
+    let album_artists = songs
+        .iter()
+        .map(|song| (song.id.clone(), song.tags.album_artist.clone()))
+        .collect();
+    library.regroup_edited_songs(&mut tracks, &album_artists);
     library.put_songs(&tracks);
     update_player(tracks);
 }

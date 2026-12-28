@@ -806,6 +806,7 @@ ApplicationWindow {
         function onSong_tags_revisionChanged() {
             root._tagEditAwaitingSync = true
             if (!pageModel.loading && /^\/library(\/(?!songs)|$)/.test(Router.currentPath)) pageModel.load_route(Router.currentPath)
+            scrollViewportContainer.reloadLibraryLists()
         }
         function onSong_list_updated() {
             if (!pageModel.loading && Router.currentPath.startsWith("/library/songs")) pageModel.load_route(Router.currentPath)
@@ -1196,6 +1197,7 @@ ApplicationWindow {
             }
             const tagsEdited = root._tagEditAwaitingSync
             root._tagEditAwaitingSync = false
+            if (tagsEdited) scrollViewportContainer.reloadLibraryLists()
             if (!pageModel.loading && (
                 pageModel.route_kind === "library"
                 || (pageModel.route_kind === "playlist" && pageModel.resource_id.startsWith("p."))
@@ -1578,6 +1580,16 @@ ApplicationWindow {
                 })
                 if (obj) obj.initForPath(path)
                 return obj
+            }
+
+            // Library searches, and the library pages that going back or forward shows again.
+            function reloadLibraryLists() {
+                for (const entry of _backEntries.concat(_forwardEntries)) {
+                    const path = entry.routePath
+                    if (/^\/search\?.*\bscope=library\b/.test(path) || (!entry.isActive && /^\/library(\/|$)/.test(path))) {
+                        entry.model.load_route(path)
+                    }
+                }
             }
 
             function resetStack(path) {
