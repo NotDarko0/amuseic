@@ -10,10 +10,8 @@ use super::state::{
 use amuseic_api::endpoints::fetch_catalog_songs_by_ids;
 use amuseic_api::extended_endpoints::search_songs_for_playlist;
 use amuseic_core::models::TrackItem;
-use amuseic_musickit::media_item::MediaItem;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::sync::Arc;
 use tokio::sync::Mutex;
 
 /// Versions of a song on different albums differ by less than this.
@@ -21,8 +19,8 @@ const DURATION_TOLERANCE_MS: u64 = 3_000;
 
 #[derive(Default)]
 struct Transfer {
-    /// The next song goes after this one. `None` until a song is found.
-    last_id: Option<String>,
+    /// The queue's generation and the last song in it. `None` until a song is found.
+    queue: Option<(u64, String)>,
     moved: usize,
 }
 
@@ -72,31 +70,25 @@ async fn add(body: &[u8]) -> Result<Value, String> {
         return Ok(json!({ "moved": transfer.moved, "missing": missing }));
     };
     let controller = shared_controller();
-    let id = track.id.clone();
-    if let Some(last_id) = &transfer.last_id {
-        let snapshot = controller.snapshot().await;
-        let slot = slot_after(&snapshot.queue, snapshot.current_index, last_id)
-            .ok_or("The queue in AMuseic was replaced.")?;
-        controller.insert_tracks_at(vec![track], slot).await;
+    let generation = if let Some((generation, last_id)) = &transfer.queue {
+        let continued = controller
+            .continue_queue(*generation, last_id, &track)
+            .await;
+        if !continued.map_err(|e| e.to_string())? {
+            return Err("The queue in AMuseic was replaced.".to_owned());
+        }
+        *generation
     } else {
         let (storefront, lang) = current_locale();
         controller.set_locale(&storefront, &lang).await;
         controller
             .play_track_from(&track, position_ms)
             .await
-            .map_err(|e| e.to_string())?;
-    }
-    transfer.last_id = Some(id);
+            .map_err(|e| e.to_string())?
+    };
+    transfer.queue = Some((generation, track.id));
     transfer.moved += 1;
     Ok(json!({ "moved": transfer.moved }))
-}
-
-/// Where the next song goes: before any Autoplay songs, and never among the played ones.
-/// `None` if the user started something else.
-fn slot_after(queue: &[Arc<MediaItem>], current_index: i32, last_id: &str) -> Option<usize> {
-    let last = queue.iter().rposition(|item| item.id == last_id)?;
-    let current = usize::try_from(current_index).unwrap_or(0);
-    Some(last.max(current) + 1)
 }
 
 /// The library first, because it has uploads and the titles the user edited.
@@ -259,20 +251,5 @@ mod tests {
     fn names_without_letters_are_compared_as_written() {
         assert!(same_name("???", " ???"));
         assert!(!same_name("???", "!!!"));
-    }
-
-    #[test]
-    fn songs_go_before_autoplay_and_after_the_current_song() {
-        let queue: Vec<Arc<MediaItem>> = ["1", "2", "auto1", "auto2"]
-            .map(|id| {
-                Arc::new(MediaItem {
-                    id: id.to_owned(),
-                    ..MediaItem::default()
-                })
-            })
-            .to_vec();
-        assert_eq!(slot_after(&queue, 0, "2"), Some(2));
-        assert_eq!(slot_after(&queue, 2, "2"), Some(3));
-        assert_eq!(slot_after(&queue, 0, "replaced"), None);
     }
 }

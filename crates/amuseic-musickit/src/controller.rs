@@ -982,15 +982,17 @@ impl MusicKitController {
             context_title,
             None,
         )
-        .await
+        .await?;
+        Ok(())
     }
 
-    /// Replaces the queue with one song that starts at `position_ms`.
+    /// Replaces the queue with one song that starts at `position_ms`. Returns the queue's
+    /// generation, for [`Self::continue_queue`].
     pub async fn play_track_from(
         &self,
         track: &TrackItem,
         position_ms: u64,
-    ) -> Result<(), ControllerError> {
+    ) -> Result<u64, ControllerError> {
         let item = MediaItem::from_track_item(track, None);
         self.play_media_items_from(vec![item], 0, false, None, None, Some(position_ms))
             .await
@@ -1004,7 +1006,7 @@ impl MusicKitController {
         container_id: Option<String>,
         context_title: Option<String>,
         position_ms: Option<u64>,
-    ) -> Result<(), ControllerError> {
+    ) -> Result<u64, ControllerError> {
         if items.is_empty() {
             return Err(ControllerError::Playback(
                 "No playable tracks in selection".into(),
@@ -1038,7 +1040,7 @@ impl MusicKitController {
             .as_ref()
             .filter(|cid| cid.starts_with("ra."))
             .cloned();
-        let queue_len = {
+        let (queue_len, generation) = {
             let mut g = self.inner.write().await;
             g.pending_resume_position_ms = position_ms;
             g.queue
@@ -1047,11 +1049,12 @@ impl MusicKitController {
             if let Some(sid) = station_seed_id {
                 g.queue.continuous_station_id = Some(sid);
             }
-            g.queue.items.len()
+            (g.queue.items.len(), g.queue.generation)
         };
         self.instance
             .emit(MusicKitEvent::QueueItemsDidChange { len: queue_len });
-        self.start_current_item().await
+        self.start_current_item().await?;
+        Ok(generation)
     }
 
     pub async fn play_container(
@@ -1134,14 +1137,45 @@ impl MusicKitController {
             g.queue.play_at(slot, items);
             empty
         };
+        self.announce_queue_change().await;
+        if was_empty {
+            let _ = self.start_current_item().await;
+        }
+    }
+
+    async fn announce_queue_change(&self) {
         self.clear_prepared_next().await;
         let len = self.inner.read().await.queue.items.len();
         self.instance
             .emit(MusicKitEvent::QueueItemsDidChange { len });
         self.emit_snapshot().await;
-        if was_empty {
-            let _ = self.start_current_item().await;
+    }
+
+    /// Queues a song after `last_id`, and plays it if the queue already ran out. Returns false
+    /// if something else was started since [`Self::play_track_from`] returned `generation`.
+    pub async fn continue_queue(
+        &self,
+        generation: u64,
+        last_id: &str,
+        track: &TrackItem,
+    ) -> Result<bool, ControllerError> {
+        let ran_out = {
+            let mut g = self.inner.write().await;
+            let item = MediaItem::from_track_item(track, None);
+            let Some(slot) = g.queue.insert_after(generation, last_id, item) else {
+                return Ok(false);
+            };
+            let ran_out = matches!(g.state, PlaybackStates::Ended | PlaybackStates::Completed);
+            if ran_out {
+                g.queue.current_index = Some(slot);
+            }
+            ran_out
+        };
+        self.announce_queue_change().await;
+        if ran_out {
+            self.start_current_item().await?;
         }
+        Ok(true)
     }
 
     pub async fn set_crossfade_config(&self, config: CrossfadeConfig) {

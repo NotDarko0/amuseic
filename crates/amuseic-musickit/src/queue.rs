@@ -58,6 +58,8 @@ pub struct QueueManager {
     pub continuous_station_id: Option<String>,
     pub context_container_id: Option<String>,
     pub context_title: Option<String>,
+    /// Changes each time something else starts playing.
+    pub generation: u64,
 }
 
 impl Default for QueueManager {
@@ -73,6 +75,7 @@ impl Default for QueueManager {
             continuous_station_id: None,
             context_container_id: None,
             context_title: None,
+            generation: 0,
         }
     }
 }
@@ -141,6 +144,7 @@ impl QueueManager {
         container_id: Option<String>,
     ) -> Option<MediaItem> {
         self.record_current_in_history();
+        self.generation += 1;
         let new_items = Arc::new(shared(new_items));
         self.unshuffled_items = Arc::clone(&new_items);
         self.continuous_station_id = None;
@@ -214,6 +218,23 @@ impl QueueManager {
             return;
         }
         self.insert_at(self.items.len(), self.unshuffled_items.len(), new_items);
+    }
+
+    /// Inserts after the song `last_id`, but never among the played ones, and returns the new
+    /// item's index. `None` if `generation` is no longer playing or the song was removed.
+    pub fn insert_after(
+        &mut self,
+        generation: u64,
+        last_id: &str,
+        item: MediaItem,
+    ) -> Option<usize> {
+        if self.generation != generation {
+            return None;
+        }
+        let last = self.items.iter().rposition(|x| x.id == last_id)?;
+        let slot = last.max(self.current_index.unwrap_or(0)) + 1;
+        self.play_at(slot, vec![item]);
+        Some(slot)
     }
 
     pub fn play_at(&mut self, index: usize, new_items: Vec<MediaItem>) {
@@ -890,5 +911,25 @@ mod tests {
         assert_eq!(before.len(), 2);
         assert_eq!(before[0].title, "a");
         assert_eq!(q.items[0].title, "changed");
+    }
+
+    #[test]
+    fn insert_after_goes_before_autoplay_and_only_into_the_same_queue() {
+        let song = |id: &str| MediaItem {
+            id: id.to_owned(),
+            ..MediaItem::default()
+        };
+        let mut q = QueueManager::default();
+        let start = |q: &mut QueueManager| {
+            q.replace_queue(vec![song("1"), song("auto")], 0, None, None, None);
+            q.generation
+        };
+        let generation = start(&mut q);
+        assert_eq!(q.insert_after(generation, "1", song("2")), Some(1));
+        q.current_index = Some(2);
+        assert_eq!(q.insert_after(generation, "2", song("3")), Some(3));
+        assert_eq!(q.insert_after(generation, "removed", song("4")), None);
+        start(&mut q);
+        assert_eq!(q.insert_after(generation, "1", song("4")), None);
     }
 }

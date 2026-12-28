@@ -484,10 +484,25 @@ async fn controller_plays_emits_activity_and_manages_playback() {
     );
 
     let resumed = sample_track("1", &wav1.to_string_lossy());
-    ctrl.play_track_from(&resumed, 200).await.unwrap();
+    let queue = ctrl.play_track_from(&resumed, 200).await.unwrap();
     let snap = ctrl.snapshot().await;
     assert_eq!((snap.track_id.as_str(), snap.queue.len()), ("1", 1));
     assert!(snap.is_playing && snap.position_ms >= 200);
+
+    ctrl.toggle_autoplay().await;
+    let ended = PlaybackStates::Completed as i32;
+    for _ in 0..100 {
+        if ctrl.snapshot().await.playback_state == ended {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(ctrl.snapshot().await.playback_state, ended);
+    let next = sample_track("2", &wav2.to_string_lossy());
+    assert!(ctrl.continue_queue(queue, "1", &next).await.unwrap());
+    let snap = ctrl.snapshot().await;
+    assert_eq!((snap.track_id.as_str(), snap.queue.len()), ("2", 2));
+    assert!(snap.is_playing);
 
     for _ in 0..20 {
         if hit_count.load(Ordering::SeqCst) >= 2 {
