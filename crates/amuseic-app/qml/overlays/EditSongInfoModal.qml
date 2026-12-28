@@ -994,6 +994,9 @@ Item {
 
             // ARTWORK TAB
             Item {
+                id: artworkTab
+                // Leaves room for the buttons and a line of error text.
+                readonly property real coverSize: Math.min(width - 32, height - 80)
                 anchors.fill: parent
                 visible: modal.activeTab === "artwork"
 
@@ -1003,8 +1006,8 @@ Item {
 
                     Item {
                         Layout.alignment: Qt.AlignHCenter
-                        Layout.preferredWidth: 224
-                        Layout.preferredHeight: 224
+                        Layout.preferredWidth: artworkTab.coverSize
+                        Layout.preferredHeight: artworkTab.coverSize
 
                         RectShadow {
                             anchors.fill: parent
