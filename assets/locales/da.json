@@ -747,6 +747,14 @@
     "description": "Text above the Add Shortcut button in the cast picker on macOS.",
     "value": "Genvejen tilføjes på denne Mac, og iCloud synkroniserer den til din iPhone."
   },
+  "Amuseic.Handoff.AddToAmuseic": {
+    "description": "Button in the cast picker on macOS that adds the shortcut for moving playback from an iPhone to AMuseic. The quoted text is the shortcut's name.",
+    "value": "Tilføj “Fortsæt på AMuseic”"
+  },
+  "Amuseic.Handoff.AddToAmuseicHint": {
+    "description": "Text above the button that adds the Continue on AMuseic shortcut.",
+    "value": "Tilføjer endnu en genvej, der flytter op til 25 sange fra din iPhone til AMuseic. Den læser køen på din iPhone ved at springe gennem sangene, så din iPhone mister sin plads i køen."
+  },
   "Amuseic.Handoff.AddressHint": {
     "description": "Text above the computer address in the cast picker, shown while Continue on iPhone is on.",
     "value": "Genvejen beder om denne adresse, når du tilføjer den. Klik for at kopiere."

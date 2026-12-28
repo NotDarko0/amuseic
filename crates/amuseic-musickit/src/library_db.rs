@@ -2466,6 +2466,7 @@ pub enum SongFilter<'a> {
     Reference(&'a str),
     AlbumId(&'a str),
     ArtistId(&'a str),
+    Title(&'a str),
     AlbumName(&'a str),
     ArtistName(&'a str),
 }
@@ -2500,6 +2501,7 @@ impl SongFilter<'_> {
                 "+i.media_type = ?5 AND i.item_artist_pid = CAST(?6 AS INTEGER)",
                 stable_pid("artist", id).to_string(),
             ),
+            Self::Title(name) => ("+i.media_type = ?5 AND e.title = ?6", name.to_owned()),
             Self::AlbumName(name) => (
                 "+i.media_type = ?5 AND e.collection_description = ?6",
                 name.to_owned(),

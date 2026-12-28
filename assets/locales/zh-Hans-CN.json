@@ -747,6 +747,14 @@
     "description": "Text above the Add Shortcut button in the cast picker on macOS.",
     "value": "快捷指令会添加到这台 Mac，并通过 iCloud 同步到 iPhone。"
   },
+  "Amuseic.Handoff.AddToAmuseic": {
+    "description": "Button in the cast picker on macOS that adds the shortcut for moving playback from an iPhone to AMuseic. The quoted text is the shortcut's name.",
+    "value": "添加“在 AMuseic 上继续播放”"
+  },
+  "Amuseic.Handoff.AddToAmuseicHint": {
+    "description": "Text above the button that adds the Continue on AMuseic shortcut.",
+    "value": "添加第二个快捷指令，可将最多 25 首歌曲从 iPhone 转到 AMuseic。它通过逐首跳过歌曲来读取 iPhone 的播放队列，因此 iPhone 会失去原来的播放位置。"
+  },
   "Amuseic.Handoff.AddressHint": {
     "description": "Text above the computer address in the cast picker, shown while Continue on iPhone is on.",
     "value": "添加快捷指令时会要求输入此地址。点按即可拷贝。"

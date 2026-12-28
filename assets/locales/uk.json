@@ -747,6 +747,14 @@
     "description": "Text above the Add Shortcut button in the cast picker on macOS.",
     "value": "Її буде додано на цьому Mac, а iCloud синхронізує її з iPhone."
   },
+  "Amuseic.Handoff.AddToAmuseic": {
+    "description": "Button in the cast picker on macOS that adds the shortcut for moving playback from an iPhone to AMuseic. The quoted text is the shortcut's name.",
+    "value": "Додати «Продовжити в AMuseic»"
+  },
+  "Amuseic.Handoff.AddToAmuseicHint": {
+    "description": "Text above the button that adds the Continue on AMuseic shortcut.",
+    "value": "Додає другу швидку команду, яка переносить до 25 пісень з iPhone в AMuseic. Вона читає чергу на iPhone, перемикаючи пісні одну за одною, тому iPhone втрачає своє місце в черзі."
+  },
   "Amuseic.Handoff.AddressHint": {
     "description": "Text above the computer address in the cast picker, shown while Continue on iPhone is on.",
     "value": "Швидка команда запитує цю адресу під час додавання. Натисніть, щоб скопіювати."

@@ -747,6 +747,14 @@
     "description": "Text above the Add Shortcut button in the cast picker on macOS.",
     "value": "Viene aggiunto su questo Mac e iCloud lo sincronizza con iPhone."
   },
+  "Amuseic.Handoff.AddToAmuseic": {
+    "description": "Button in the cast picker on macOS that adds the shortcut for moving playback from an iPhone to AMuseic. The quoted text is the shortcut's name.",
+    "value": "Aggiungi “Continua su AMuseic”"
+  },
+  "Amuseic.Handoff.AddToAmuseicHint": {
+    "description": "Text above the button that adds the Continue on AMuseic shortcut.",
+    "value": "Aggiunge un secondo comando rapido che sposta fino a 25 brani da iPhone ad AMuseic. Legge la coda di iPhone saltando da un brano all’altro, quindi iPhone perde la posizione in cui si trovava."
+  },
   "Amuseic.Handoff.AddressHint": {
     "description": "Text above the computer address in the cast picker, shown while Continue on iPhone is on.",
     "value": "Il comando rapido chiede questo indirizzo quando lo aggiungi. Fai clic per copiarlo."

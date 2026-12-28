@@ -747,6 +747,14 @@
     "description": "Text above the Add Shortcut button in the cast picker on macOS.",
     "value": "Phím tắt được thêm trên máy Mac này và iCloud đồng bộ sang iPhone của bạn."
   },
+  "Amuseic.Handoff.AddToAmuseic": {
+    "description": "Button in the cast picker on macOS that adds the shortcut for moving playback from an iPhone to AMuseic. The quoted text is the shortcut's name.",
+    "value": "Thêm “Tiếp tục trên AMuseic”"
+  },
+  "Amuseic.Handoff.AddToAmuseicHint": {
+    "description": "Text above the button that adds the Continue on AMuseic shortcut.",
+    "value": "Thêm phím tắt thứ hai để chuyển tối đa 25 bài hát từ iPhone sang AMuseic. Phím tắt đọc hàng đợi của iPhone bằng cách chuyển qua từng bài, nên iPhone sẽ mất vị trí đang phát."
+  },
   "Amuseic.Handoff.AddressHint": {
     "description": "Text above the computer address in the cast picker, shown while Continue on iPhone is on.",
     "value": "Phím tắt sẽ hỏi địa chỉ này khi bạn thêm. Bấm để sao chép."

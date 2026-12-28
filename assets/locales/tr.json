@@ -747,6 +747,14 @@
     "description": "Text above the Add Shortcut button in the cast picker on macOS.",
     "value": "Kestirme bu Mac’e eklenir, iCloud da iPhone’unuzla eşzamanlar."
   },
+  "Amuseic.Handoff.AddToAmuseic": {
+    "description": "Button in the cast picker on macOS that adds the shortcut for moving playback from an iPhone to AMuseic. The quoted text is the shortcut's name.",
+    "value": "“AMuseic’te Devam Et”i Ekle"
+  },
+  "Amuseic.Handoff.AddToAmuseicHint": {
+    "description": "Text above the button that adds the Continue on AMuseic shortcut.",
+    "value": "iPhone’unuzdan AMuseic’e en fazla 25 şarkı taşıyan ikinci bir kestirme ekler. iPhone’un sırasını şarkıları atlayarak okur, bu yüzden iPhone sıradaki yerini kaybeder."
+  },
   "Amuseic.Handoff.AddressHint": {
     "description": "Text above the computer address in the cast picker, shown while Continue on iPhone is on.",
     "value": "Kestirme, eklerken bu adresi sorar. Kopyalamak için tıklayın."

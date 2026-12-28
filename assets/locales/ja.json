@@ -747,6 +747,14 @@
     "description": "Text above the Add Shortcut button in the cast picker on macOS.",
     "value": "このMacに追加され、iCloudでiPhoneに同期されます。"
   },
+  "Amuseic.Handoff.AddToAmuseic": {
+    "description": "Button in the cast picker on macOS that adds the shortcut for moving playback from an iPhone to AMuseic. The quoted text is the shortcut's name.",
+    "value": "「AMuseicで続ける」を追加"
+  },
+  "Amuseic.Handoff.AddToAmuseicHint": {
+    "description": "Text above the button that adds the Continue on AMuseic shortcut.",
+    "value": "iPhoneからAMuseicに最大25曲を移す、2つ目のショートカットを追加します。iPhoneのキューを曲送りしながら読み取るため、iPhone側の再生位置は失われます。"
+  },
   "Amuseic.Handoff.AddressHint": {
     "description": "Text above the computer address in the cast picker, shown while Continue on iPhone is on.",
     "value": "ショートカットを追加するときにこのアドレスを入力します。クリックしてコピーできます。"

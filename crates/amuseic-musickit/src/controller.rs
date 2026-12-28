@@ -974,6 +974,37 @@ impl MusicKitController {
         container_id: Option<String>,
         context_title: Option<String>,
     ) -> Result<(), ControllerError> {
+        self.play_media_items_from(
+            items,
+            start_index,
+            shuffled,
+            container_id,
+            context_title,
+            None,
+        )
+        .await
+    }
+
+    /// Replaces the queue with one song that starts at `position_ms`.
+    pub async fn play_track_from(
+        &self,
+        track: &TrackItem,
+        position_ms: u64,
+    ) -> Result<(), ControllerError> {
+        let item = MediaItem::from_track_item(track, None);
+        self.play_media_items_from(vec![item], 0, false, None, None, Some(position_ms))
+            .await
+    }
+
+    async fn play_media_items_from(
+        &self,
+        items: Vec<MediaItem>,
+        start_index: usize,
+        shuffled: bool,
+        container_id: Option<String>,
+        context_title: Option<String>,
+        position_ms: Option<u64>,
+    ) -> Result<(), ControllerError> {
         if items.is_empty() {
             return Err(ControllerError::Playback(
                 "No playable tracks in selection".into(),
@@ -1009,7 +1040,7 @@ impl MusicKitController {
             .cloned();
         let queue_len = {
             let mut g = self.inner.write().await;
-            g.pending_resume_position_ms = None;
+            g.pending_resume_position_ms = position_ms;
             g.queue
                 .replace_queue(items, start_index, shuffle_override, None, container_id);
             g.queue.set_context_title(context_title);

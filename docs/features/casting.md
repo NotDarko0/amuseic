@@ -35,9 +35,30 @@ is looked up in the iPhone's library, so Apple Music songs that are not in your
 library are skipped. The shortcut lists the songs it could not find.
 
 While the switch is on, AMuseic listens on port 47811. Anyone on your network who
-has the address can read the queue and pause playback, so keep it private.
+has the address can read the queue, pause playback and play songs, so keep it
+private.
 
-`scripts/build-handoff-shortcut.py` builds both versions of the shortcut.
+## Continue on AMuseic
+
+Move the current song, position and queue from Apple Music on your iPhone to
+AMuseic. Adding this shortcut needs a Mac for now.
+
+1. Open **Speakers & TVs** and turn on **Continue on iPhone**. Both shortcuts use
+   the same switch.
+2. Click **Add "Continue on AMuseic"** and confirm in the Shortcuts app. iCloud
+   syncs it to your iPhone.
+3. Keep AMuseic open and run the shortcut. The first song starts in AMuseic, and
+   the others are added while the shortcut runs.
+
+Shortcuts can't read the queue, so this one skips through it, which takes a few
+seconds per song. The iPhone loses its place in the queue. Up to 25 songs are moved,
+and the transfer ends early at a song that is in the queue twice.
+
+Songs are matched by title, artist, album and duration, first in your library and
+then in Apple Music. The shortcut lists the songs it could not find. If you play
+something else in AMuseic during the transfer, the transfer stops.
+
+`scripts/build-handoff-shortcut.py` builds both shortcuts.
 
 ## Requirements
 
