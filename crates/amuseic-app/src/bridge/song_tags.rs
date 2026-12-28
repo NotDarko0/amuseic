@@ -26,6 +26,7 @@ const LOAD_FAILED: &str = "Amuseic.EditInfo.LoadFailed";
 const SAVE_FAILED: &str = "Amuseic.EditInfo.SaveFailed";
 const PARTLY_SAVED: &str = "Amuseic.EditInfo.PartlySaved";
 const COVER_FAILED: &str = "Amuseic.EditInfo.CoverFailed";
+const NO_IMAGE_TO_PASTE: &str = "Amuseic.EditInfo.NoImageToPaste";
 const LYRICS_LOAD_FAILED: &str = "Amuseic.EditInfo.LyricsLoadFailed";
 const LYRICS_FAILED: &str = "Amuseic.EditInfo.LyricsFailed";
 /// Edge in pixels of an Apple Music cover that is put back.
@@ -180,7 +181,7 @@ impl qobject::AppBridge {
         QString::from(&reply.to_string())
     }
 
-    /// The file URL of the image on the clipboard, or an empty string when there is none.
+    /// `{cover}` with the file URL of the image on the clipboard, or `{error}` with a string key.
     pub fn clipboard_cover(&self) -> QString {
         unsafe extern "C" {
             fn amuseic_clipboard_cover(cover: *mut QString) -> bool;
@@ -188,8 +189,14 @@ impl qobject::AppBridge {
         let mut cover = QString::default();
         if !unsafe { amuseic_clipboard_cover(&mut cover) } {
             log_error("library", "Could not write the pasted cover to a file");
+            return QString::from(&json!({ "error": COVER_FAILED }).to_string());
         }
-        cover
+        let reply = if cover.is_empty() {
+            json!({ "error": NO_IMAGE_TO_PASTE })
+        } else {
+            json!({ "cover": cover.to_string() })
+        };
+        QString::from(&reply.to_string())
     }
 }
 

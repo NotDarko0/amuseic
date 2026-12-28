@@ -168,12 +168,12 @@ Item {
 
         function test_aCoverIsPastedFromTheClipboard() {
             form.tagsJson = fromLibrary
+            form.clipboardCover = () => JSON.stringify({ cover: "file:///tmp/cover.png" })
             form.pasteCover()
-            compare(form.nothingToPaste, true)
-            compare(form.pickedCover, "")
-            form.clipboardCover = () => "file:///tmp/cover.png"
+            form.clipboardCover = () => JSON.stringify({ error: "Amuseic.EditInfo.NoImageToPaste" })
             form.pasteCover()
-            compare(form.nothingToPaste, false)
+            compare(form.pasteErrorKey, "Amuseic.EditInfo.NoImageToPaste")
+            compare(form.pickedCover, "file:///tmp/cover.png")
             form.save()
             compare(saveSpy.signalArguments[0][1], "file:///tmp/cover.png")
         }
