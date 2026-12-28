@@ -86,6 +86,10 @@ in it. Under **Songs** you can edit each title and track number, or choose a too
 for all of them from the **⋯** menu next to the heading. The old title stays visible under the new one until you save, and **Undo**
 takes back the last tool.
 
+The songs open in track order, with songs that have no track number last. If they are
+on more than one disc, each disc has its own heading. To move songs to another disc,
+select only those songs and change **Disc** under **Details**.
+
 | Tool | What it does |
 |---|---|
 | Number from Title | Moves a leading number from the title to the track number |
