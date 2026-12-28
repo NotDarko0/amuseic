@@ -1111,6 +1111,11 @@ ApplicationWindow {
         onActivated: root.editSelectedSongs()
     }
     Shortcut {
+        sequences: [StandardKey.SelectAll]
+        enabled: root.playbackShortcutsEnabled
+        onActivated: Router.selectAllTracks()
+    }
+    Shortcut {
         sequences: [StandardKey.Find]
         onActivated: {
             if (!Router.currentPath.startsWith("/search")) {

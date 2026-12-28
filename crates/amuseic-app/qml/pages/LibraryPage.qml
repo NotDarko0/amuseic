@@ -1642,6 +1642,7 @@ ColumnLayout {
 
             TrackSelection {
                 id: songsSelection
+                isPageList: true
                 tracks: root.sortedTracks
             }
 

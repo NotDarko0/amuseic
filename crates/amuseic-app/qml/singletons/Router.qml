@@ -5,12 +5,21 @@ QtObject {
     property var bridge: null
     // The TrackSelection whose songs the command line sees.
     property var selectionOwner: null
+    // The TrackSelections that are the main list of a loaded page.
+    property var pageSelections: []
     property string currentPath: "/new"
     property var backStack: []
     property var forwardStack: []
     property var scrollMemory: ({})
     readonly property int maxBackStack: 32
     readonly property int maxScrollMemory: 64
+
+    // Selects the list that has a selection, or else the main list of the page.
+    function selectAllTracks() {
+        const clicked = selectionOwner && selectionOwner.indices.length > 0 ? [selectionOwner] : []
+        const target = clicked.concat(pageSelections).find(s => s.onScreen)
+        if (target) target.selectAll()
+    }
 
     function _saveScroll(path, scrollY) {
         const mem = Object.assign({}, scrollMemory)

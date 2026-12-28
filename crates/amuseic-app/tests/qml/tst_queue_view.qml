@@ -23,6 +23,13 @@ Item {
         function play_queue_index(index) { calls = calls.concat([["play", index]]) }
     }
 
+    Shortcut {
+        id: pageSelectAll
+        property int count: 0
+        sequences: [StandardKey.SelectAll]
+        onActivated: count++
+    }
+
     Components.AppleQueueView {
         id: view
         anchors.fill: parent
@@ -121,6 +128,14 @@ Item {
             compare(source.queueIndex, 2)
             for (let i = 302; i < 310; i++) verify(row(i), "row " + i + " is rendered")
             view.cancelDrag()
+        }
+
+        function test_select_all_takes_the_queue_after_a_click_in_it() {
+            show(4, 2, 2, false)
+            mouseClick(row(2), 100, 20)
+            keySequence(StandardKey.SelectAll)
+            compare(view.selectedQueueIndices, [1, 2, 3, 4, 5, 6])
+            compare(pageSelectAll.count, 0)
         }
 
         function test_selection_drops_tracks_that_left_the_queue() {

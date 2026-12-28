@@ -212,6 +212,11 @@ Item {
         root.selectedQueueIndices = list.slice(lo, hi + 1)
     }
 
+    function selectAll() {
+        root.selectedQueueIndices = root.selectableQueueIndices()
+        if (root.selectionAnchor < 0 && root.selectedQueueIndices.length > 0) root.selectionAnchor = root.selectedQueueIndices[0]
+    }
+
     function clearSelection() {
         root.selectedQueueIndices = []
         root.selectionAnchor = -1
@@ -240,9 +245,15 @@ Item {
         }
     }
 
+    // Keeps the page's Select All shortcut from taking the key.
+    Keys.onShortcutOverride: (event) => event.accepted = event.matches(StandardKey.SelectAll)
+
     Keys.onPressed: (event) => {
         if (event.key === Qt.Key_Backspace) {
             root.deleteSelection()
+            event.accepted = true
+        } else if (event.matches(StandardKey.SelectAll)) {
+            root.selectAll()
             event.accepted = true
         }
     }

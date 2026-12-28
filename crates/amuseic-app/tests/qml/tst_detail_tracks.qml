@@ -1,11 +1,20 @@
 import QtQuick
 import QtTest
 import "../../qml/pages" as Pages
+import "../../qml/singletons"
 
 Item {
     id: host
     width: 1200
     height: 800
+
+    QtObject {
+        id: bridge
+        property var published: []
+        function publish_selection(json) { published = JSON.parse(json) }
+    }
+
+    TextInput { id: otherField }
 
     Pages.DetailPage {
         id: page
@@ -18,6 +27,8 @@ Item {
     TestCase {
         name: "DetailTracks"
         when: windowShown
+
+        function initTestCase() { Router.bridge = bridge }
 
         function tracks(count, discs) {
             const out = []
@@ -49,6 +60,28 @@ Item {
             page.scrollY = 0
             page.tracks = list
             wait(50)
+        }
+
+        function test_select_all_takes_every_track_of_the_page() {
+            show("album", tracks(300, 1))
+            Router.selectAllTracks()
+            compare(bridge.published.length, 300)
+            compare(bridge.published[299], "i.299")
+            page.visible = false
+            Router.selectionOwner.clear()
+            Router.selectAllTracks()
+            page.visible = true
+            compare(bridge.published, [])
+        }
+
+        function test_clicking_a_track_takes_focus_from_a_text_field() {
+            show("album", tracks(5, 1))
+            otherField.forceActiveFocus()
+            verify(otherField.activeFocus)
+            mouseClick(rows().find(r => r.rowIndex === 1), 300, 20)
+            verify(!otherField.activeFocus)
+            compare(bridge.published, ["i.1"])
+            Router.selectionOwner.clear()
         }
 
         function test_playlist_rows_are_evenly_spaced() {

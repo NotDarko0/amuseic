@@ -253,6 +253,7 @@ Rectangle {
             }
         }
         onClicked: (mouse) => {
+            if (root.selection !== null) root.forceActiveFocus()
             if (mouse.button === Qt.RightButton) {
                 const pt = rowMouse.mapToGlobal(mouse.x, mouse.y)
                 const payload = root.selection ? root.selection.contextPayload(root.rowIndex, root.trackData) : root.trackData
