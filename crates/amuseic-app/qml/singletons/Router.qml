@@ -14,10 +14,9 @@ QtObject {
     readonly property int maxBackStack: 32
     readonly property int maxScrollMemory: 64
 
-    // Selects the list that has a selection, or else the main list of the page.
+    // Selects the last clicked list if it is on screen, or else the main list of the page.
     function selectAllTracks() {
-        const clicked = selectionOwner && selectionOwner.indices.length > 0 ? [selectionOwner] : []
-        const target = clicked.concat(pageSelections).find(s => s.onScreen)
+        const target = [selectionOwner].concat(pageSelections).find(s => s && s.onScreen)
         if (target) target.selectAll()
     }
 
