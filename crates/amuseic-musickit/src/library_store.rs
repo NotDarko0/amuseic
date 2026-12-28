@@ -2407,16 +2407,16 @@ impl LibraryStore {
             }
             None => old_album_artist(song),
         };
-        // Songs edited together often share the old and the new name.
-        let mut album_ids: HashMap<[String; 3], String> = HashMap::new();
-        let mut artist_ids: HashMap<[String; 2], String> = HashMap::new();
+        // Songs that get the same new names end up together, wherever they were.
+        let mut album_ids: HashMap<[String; 2], String> = HashMap::new();
+        let mut artist_ids: HashMap<String, String> = HashMap::new();
         for track in tracks {
             let Some(old) = old.get(track.id.as_str()) else {
                 continue;
             };
             let artist = new_album_artist(old);
             if track.album_name != old.album_name || artist != old_album_artist(old) {
-                let names = [&old.album_id, &track.album_name, &artist].map(String::clone);
+                let names = [&track.album_name, &artist].map(String::clone);
                 let id = album_ids.entry(names).or_insert_with(|| {
                     let mut songs = self.find_songs(SongFilter::AlbumName(&track.album_name));
                     songs.retain(|song| {
@@ -2453,33 +2453,34 @@ impl LibraryStore {
             }
             if track.artist_name != old.artist_name {
                 track.artists.clear();
-                let names = [&old.artist_id, &track.artist_name].map(String::clone);
-                let id = artist_ids.entry(names).or_insert_with(|| {
-                    let existing = self
-                        .find_songs(SongFilter::ArtistName(&track.artist_name))
-                        .into_iter()
-                        .find(|song| {
-                            edited
-                                .get(&song.id)
-                                .is_none_or(|song| song.artist_name == track.artist_name)
-                        });
-                    if let Some(song) = existing {
-                        return song.artist_id;
-                    }
-                    let renamed = !old.artist_id.is_empty()
-                        && self
-                            .find_songs(SongFilter::ArtistId(&old.artist_id))
-                            .iter()
-                            .all(|song| {
+                let id = artist_ids
+                    .entry(track.artist_name.clone())
+                    .or_insert_with(|| {
+                        let existing = self
+                            .find_songs(SongFilter::ArtistName(&track.artist_name))
+                            .into_iter()
+                            .find(|song| {
                                 edited
                                     .get(&song.id)
-                                    .is_some_and(|other| other.artist_name == track.artist_name)
+                                    .is_none_or(|song| song.artist_name == track.artist_name)
                             });
-                    if renamed {
-                        return old.artist_id.clone();
-                    }
-                    String::new()
-                });
+                        if let Some(song) = existing {
+                            return song.artist_id;
+                        }
+                        let renamed = !old.artist_id.is_empty()
+                            && self
+                                .find_songs(SongFilter::ArtistId(&old.artist_id))
+                                .iter()
+                                .all(|song| {
+                                    edited
+                                        .get(&song.id)
+                                        .is_some_and(|other| other.artist_name == track.artist_name)
+                                });
+                        if renamed {
+                            return old.artist_id.clone();
+                        }
+                        String::new()
+                    });
                 if *id != old.artist_id {
                     track.artist_catalog_id.clear();
                 }
@@ -7185,6 +7186,8 @@ mod tests {
             ("i.other", "Divide", guest, "Both"),
         ];
         assert_eq!(album_ids(&both_new).split(' ').count(), 1);
+        let new_name = both_new.map(|(id, _, artist, name)| (id, "New", artist, name));
+        assert_eq!(album_ids(&new_name).split(' ').count(), 1);
         assert_eq!(album_ids(&[("i.untagged", "Divide", "Ed", "")]), "l.divide");
         assert_eq!(
             album_ids(&[("i.untagged", "Divide", guest, "Ed")]),
