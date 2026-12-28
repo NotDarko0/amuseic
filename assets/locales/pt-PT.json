@@ -655,6 +655,10 @@
     "description": "Placeholder in a field where the open songs have different values.",
     "value": "Vários"
   },
+  "Amuseic.EditInfo.NoImageToPaste": {
+    "description": "Shown when Paste Cover finds no image on the clipboard.",
+    "value": "Não há nenhuma imagem na área de transferência."
+  },
   "Amuseic.EditInfo.NoLyrics": {
     "description": "Placeholder of the empty lyrics box in the song info form, for a song without lyrics.",
     "value": "Sem letra. Cole-a aqui."
@@ -662,6 +666,10 @@
   "Amuseic.EditInfo.PartlySaved": {
     "description": "Error shown when saving stopped partway through several songs.",
     "value": "@@done@@ de @@total@@ músicas guardadas. Não foi possível guardar as restantes."
+  },
+  "Amuseic.EditInfo.PasteCover": {
+    "description": "Button that takes the image on the clipboard as the new cover of the song or album.",
+    "value": "Colar capa"
   },
   "Amuseic.EditInfo.RevertCover": {
     "description": "Button that puts Apple Music's own cover back on a song or album whose cover was changed.",

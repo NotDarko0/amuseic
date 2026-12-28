@@ -2957,6 +2957,7 @@ ApplicationWindow {
             z: Theme.zPlayerBar
             enabled: scrollViewportContainer.visible
                      && root.songUploadPageOpen
+                     && !editSongInfoModal.isOpen
                      && authBridge.song_upload_total === 0
             onSongsDropped: (urls) => root.uploadSongs(urls)
         }
@@ -4578,6 +4579,7 @@ ApplicationWindow {
             progressTotal: authBridge.song_tags_total
             suggest: (field, typed) => root.safeJsonArray(bridge.tag_suggestions(field, typed))
             titleTool: (tool, songs) => bridge.apply_title_tool(tool, songs)
+            clipboardCover: () => bridge.clipboard_cover()
             onSaveRequested: (editedJson, cover, lyrics) => authBridge.save_song_tags(editedJson, cover, lyrics)
             onLyricsRequested: authBridge.load_song_lyrics()
             onClosed: authBridge.cancel_song_tags_load()

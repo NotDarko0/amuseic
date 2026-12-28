@@ -655,6 +655,10 @@
     "description": "Placeholder in a field where the open songs have different values.",
     "value": "Verschillend"
   },
+  "Amuseic.EditInfo.NoImageToPaste": {
+    "description": "Shown when Paste Cover finds no image on the clipboard.",
+    "value": "Geen afbeelding op het klembord."
+  },
   "Amuseic.EditInfo.NoLyrics": {
     "description": "Placeholder of the empty lyrics box in the song info form, for a song without lyrics.",
     "value": "Geen songtekst. Plak hem hier."
@@ -662,6 +666,10 @@
   "Amuseic.EditInfo.PartlySaved": {
     "description": "Error shown when saving stopped partway through several songs.",
     "value": "@@done@@ van @@total@@ nummers bewaard. De rest kon niet worden bewaard."
+  },
+  "Amuseic.EditInfo.PasteCover": {
+    "description": "Button that takes the image on the clipboard as the new cover of the song or album.",
+    "value": "Plak hoes"
   },
   "Amuseic.EditInfo.RevertCover": {
     "description": "Button that puts Apple Music's own cover back on a song or album whose cover was changed.",

@@ -179,6 +179,18 @@ impl qobject::AppBridge {
         };
         QString::from(&reply.to_string())
     }
+
+    /// The file URL of the image on the clipboard, or an empty string when there is none.
+    pub fn clipboard_cover(&self) -> QString {
+        unsafe extern "C" {
+            fn amuseic_clipboard_cover(cover: *mut QString) -> bool;
+        }
+        let mut cover = QString::default();
+        if !unsafe { amuseic_clipboard_cover(&mut cover) } {
+            log_error("library", "Could not write the pasted cover to a file");
+        }
+        cover
+    }
 }
 
 impl qobject::AuthBridge {
