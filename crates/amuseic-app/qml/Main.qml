@@ -45,6 +45,8 @@ ApplicationWindow {
     minimumHeight: 480
     visible: true
     readonly property string windowChromeMode: bridge.window_chrome_mode()
+    readonly property bool amuseicDarkAppearance: Theme.isDark
+    onAmuseicDarkAppearanceChanged: if (isWindowsExpandedChrome && visible) bridge.configure_window()
     readonly property bool isMacChrome: windowChromeMode === "macos"
     property bool nativeMacFullScreen: false
     readonly property bool showMacTrafficLights: isMacChrome && !nativeMacFullScreen

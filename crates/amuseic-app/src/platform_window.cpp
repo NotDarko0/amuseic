@@ -440,6 +440,11 @@ static void amuseic_apply_windows_dwm() {
 
     constexpr DWORD kDwmwaUseImmersiveDarkMode = 20;
     constexpr DWORD kDwmwaUseImmersiveDarkModeBefore20H1 = 19;
+    constexpr DWORD kDwmwaWindowCornerPreference = 33;
+    constexpr DWORD kDwmwaBorderColor = 34;
+    constexpr DWORD kDwmwaCaptionColor = 35;
+    constexpr DWORD kDwmwcpRound = 2;
+    constexpr DWORD kDwmwaColorDefault = 0xFFFFFFFFu;
     constexpr int kWtaNonClient = 1;
     constexpr DWORD kWtncaNoDrawCaption = 0x00000001u;
     constexpr DWORD kWtncaNoDrawIcon = 0x00000002u;
@@ -467,6 +472,15 @@ static void amuseic_apply_windows_dwm() {
             : ((darkMode || win->property("amuseicForceDarkChrome").toBool()) ? TRUE : FALSE);
         if (setAttr && FAILED(setAttr(hwnd, kDwmwaUseImmersiveDarkMode, &winDarkMode, sizeof(winDarkMode)))) {
             setAttr(hwnd, kDwmwaUseImmersiveDarkModeBefore20H1, &winDarkMode, sizeof(winDarkMode));
+        }
+        if (setAttr && !(win->flags() & Qt::FramelessWindowHint)) {
+            const DWORD cornerPref = kDwmwcpRound;
+            setAttr(hwnd, kDwmwaWindowCornerPreference, &cornerPref, sizeof(cornerPref));
+            // COLORREF is BGR: #2c2c2e border and #1f1f21 caption in dark mode.
+            const DWORD borderColor = (winDarkMode == TRUE) ? RGB(0x2c, 0x2c, 0x2e) : kDwmwaColorDefault;
+            const DWORD captionColor = (winDarkMode == TRUE) ? RGB(0x1f, 0x1f, 0x21) : kDwmwaColorDefault;
+            setAttr(hwnd, kDwmwaBorderColor, &borderColor, sizeof(borderColor));
+            setAttr(hwnd, kDwmwaCaptionColor, &captionColor, sizeof(captionColor));
         }
         if (amuseic_is_miniplayer_window(win)) {
             amuseic_apply_windows_miniplayer_blur(hwnd, winDarkMode == TRUE);
