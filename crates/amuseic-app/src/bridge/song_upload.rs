@@ -5,6 +5,7 @@ use amuseic_playback::{SongFileError, find_song_files, read_song_file};
 use cxx_qt::Threading;
 use cxx_qt_lib::QString;
 use serde_json::json;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 
@@ -80,7 +81,8 @@ impl qobject::AuthBridge {
     }
 }
 
-/// Replaces each folder with the songs in it, and lists the folders that gave none.
+/// Replaces each folder with the songs in it, each song once, and lists the folders that
+/// were empty or unreadable.
 fn songs_to_upload(urls: &[String]) -> (Vec<PathBuf>, Vec<serde_json::Value>) {
     let mut songs = Vec::new();
     let mut errors = Vec::new();
@@ -100,6 +102,8 @@ fn songs_to_upload(urls: &[String]) -> (Vec<PathBuf>, Vec<serde_json::Value>) {
         }
         songs.extend(found.songs);
     }
+    let mut seen = HashSet::new();
+    songs.retain(|song| seen.insert(song.clone()));
     (songs, errors)
 }
 
@@ -140,4 +144,25 @@ fn upload(path: &Path, account_id: Option<&str>) -> Result<(), &'static str> {
             .map_err(|err| fail(COVER_FAILED, &err))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn uploads_a_song_once_when_its_folder_is_dropped_too() {
+        let folder = std::env::temp_dir().join(format!("amuseic-test-{}-drop", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let [first, second] = ["1.mp3", "2.mp3"].map(|name| folder.join(name));
+        std::fs::write(&first, b"").unwrap();
+        std::fs::write(&second, b"").unwrap();
+        let urls = [&second, &folder].map(|path| url::Url::from_file_path(path).unwrap().into());
+
+        let (songs, errors) = songs_to_upload(&urls);
+        std::fs::remove_dir_all(&folder).unwrap();
+
+        assert_eq!(songs, [second, first]);
+        assert!(errors.is_empty());
+    }
 }
