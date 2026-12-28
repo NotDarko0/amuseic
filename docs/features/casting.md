@@ -51,8 +51,9 @@ AMuseic. Adding this shortcut needs a Mac for now.
    the others are added while the shortcut runs.
 
 Shortcuts can't read the queue, so this one skips through it, which takes a few
-seconds per song. The iPhone loses its place in the queue. Up to 25 songs are moved,
-and the transfer ends early at a song that is in the queue twice.
+seconds per song. The iPhone is muted while it does this, and loses its place in the
+queue. If you cancel the shortcut, turn the volume back up yourself. Up to 25 songs are
+moved, and the transfer ends early at a song that is in the queue twice.
 
 Songs are matched by title, artist, album and duration, first in your library and
 then in Apple Music. The shortcut lists the songs it could not find. If you play
