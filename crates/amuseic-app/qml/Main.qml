@@ -4577,6 +4577,7 @@ ApplicationWindow {
             tagsJson: authBridge.song_tags_json
             currentCover: authBridge.song_tags_cover
             catalogCover: authBridge.song_tags_catalog_cover
+            coverFileJson: authBridge.song_tags_cover_file
             lyricsJson: authBridge.song_tags_lyrics
             errorKey: authBridge.song_tags_error
             progressDone: authBridge.song_tags_done
@@ -4586,6 +4587,7 @@ ApplicationWindow {
             clipboardCover: () => bridge.clipboard_cover()
             onSaveRequested: (editedJson, cover, lyrics) => authBridge.save_song_tags(editedJson, cover, lyrics)
             onLyricsRequested: authBridge.load_song_lyrics()
+            onCoverFileRequested: cover => authBridge.prepare_cover_file(cover)
             onClosed: authBridge.cancel_song_tags_load()
         }
     }

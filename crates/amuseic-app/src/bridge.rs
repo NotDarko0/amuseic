@@ -297,6 +297,7 @@ pub mod qobject {
         #[qproperty(QString, song_tags_json)]
         #[qproperty(QString, song_tags_cover)]
         #[qproperty(QString, song_tags_catalog_cover)]
+        #[qproperty(QString, song_tags_cover_file)]
         #[qproperty(QString, song_tags_lyrics)]
         #[qproperty(QString, song_tags_error)]
         #[qproperty(i32, song_tags_revision)]
@@ -503,6 +504,9 @@ pub mod qobject {
 
         #[qinvokable]
         fn load_song_lyrics(self: Pin<&mut AuthBridge>);
+
+        #[qinvokable]
+        fn prepare_cover_file(self: Pin<&mut AuthBridge>, cover: &QString);
 
         #[qinvokable]
         fn upload_songs(self: Pin<&mut AuthBridge>, urls_json: &QString);

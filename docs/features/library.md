@@ -67,7 +67,7 @@ album artist, comment and the track and disc counts show **…** while they load
 can edit and save before that.
 
 To change the cover, choose **Change Cover…**, drop a PNG or JPEG file on the form, or copy an
-image and choose **Paste Cover**.
+image and choose **Paste Cover**. To save the cover, drag it from the form to a folder.
 
 A cover you set can be replaced but not removed. For a song from Apple Music,
 **Restore Original Cover** uploads Apple Music's own cover in its place.
