@@ -476,23 +476,111 @@ impl qobject::PageModel {
         if let Route::LibraryPlaylist { id } = &route {
             let is_mock = *mock_auth_state().read().unwrap_or_else(|e| e.into_inner());
             if !is_mock {
-                let (_, lang) = current_locale();
-                if let Some(cached) =
-                    shared_library_store().get_detail(LibraryDetailKind::Playlist, id, &lang)
-                    && !cached.tracks.iter().any(|t| t.title.trim().is_empty())
-                    && !(cached.has_collaboration && cached.collaborators.is_empty())
-                    && (!cached.bg_color.is_empty() || cached.artwork_url.is_empty())
-                {
+                let (sf, lang) = current_locale();
+                let is_daap_session = shared_hls_backend().apple_store().is_signed_in();
+                let cached_local = shared_library_store()
+                    .get_detail(LibraryDetailKind::Playlist, id, &lang)
+                    .map(|p| (p, true))
+                    .or_else(|| {
+                        is_daap_session
+                            .then(|| shared_library_store().local_playlist_detail_from_db(id))
+                            .flatten()
+                            .map(|p| (p, false))
+                    });
+                if let Some((local, from_detail_cache)) = cached_local {
                     let shelves =
-                        serde_json::to_string(&cached.shelves).unwrap_or_else(|_| "[]".into());
+                        serde_json::to_string(&local.shelves).unwrap_or_else(|_| "[]".into());
                     let tracks =
-                        serde_json::to_string(&cached.tracks).unwrap_or_else(|_| "[]".into());
-                    apply_page_data_to_qt(self.as_mut(), &cached, &shelves, &tracks);
+                        serde_json::to_string(&local.tracks).unwrap_or_else(|_| "[]".into());
+                    apply_page_data_to_qt(self.as_mut(), &local, &shelves, &tracks);
                     self.as_mut().set_library_more_available(false);
                     self.as_mut().set_loading_more(false);
                     self.as_mut().set_loading(false);
                     super::debug_server::update_page(|page| page.path = path_str);
                     mirror_page(self.as_ref());
+
+                    let needs_enrichment = !from_detail_cache
+                        || local.tracks.iter().any(|t| {
+                            t.title.trim().is_empty() || (!t.in_library && t.artwork_url.is_empty())
+                        })
+                        || (local.has_collaboration && local.collaborators.is_empty());
+                    let needs_bg_refresh = local.bg_color.is_empty();
+
+                    if needs_enrichment || needs_bg_refresh {
+                        let qt_thread = self.qt_thread();
+                        let client = Arc::clone(shared_client());
+                        let pid = id.clone();
+                        let mut catalog_id = local.catalog_id.clone();
+                        let mut artwork_url = local.artwork_url.clone();
+                        let mut current_bg_color = local.bg_color.clone();
+                        shared_runtime().spawn(async move {
+                            wait_for_session_boot().await;
+                            if needs_enrichment
+                                && shared_hls_backend().apple_store().is_signed_in()
+                                && let Ok(enriched) =
+                                    super::library_sync::load_daap_playlist_detail(
+                                        &client, &sf, &lang, &pid,
+                                    )
+                                    .await
+                            {
+                                catalog_id = enriched.catalog_id.clone();
+                                artwork_url = enriched.artwork_url.clone();
+                                current_bg_color = enriched.bg_color.clone();
+                                let shelves = serde_json::to_string(&enriched.shelves)
+                                    .unwrap_or_else(|_| "[]".into());
+                                let tracks = serde_json::to_string(&enriched.tracks)
+                                    .unwrap_or_else(|_| "[]".into());
+                                let _ = qt_thread.queue(move |mut qobj| {
+                                    if qobj.as_ref().active_request_id != next_id {
+                                        return;
+                                    }
+                                    apply_page_data_to_qt(
+                                        qobj.as_mut(),
+                                        &enriched,
+                                        &shelves,
+                                        &tracks,
+                                    );
+                                    mirror_page(qobj.as_ref());
+                                });
+                            }
+
+                            if current_bg_color.is_empty() {
+                                let mut resolved = endpoints::fetch_playlist_bg_color(
+                                    &client,
+                                    &sf,
+                                    &lang,
+                                    &pid,
+                                    &catalog_id,
+                                )
+                                .await;
+                                if resolved.is_none()
+                                    && !artwork_url.is_empty()
+                                    && let Some(hex) =
+                                        crate::artwork_color::extract_dominant_hex_from_url(
+                                            &artwork_url,
+                                        )
+                                        .await
+                                {
+                                    let is_dark =
+                                        amuseic_musickit::library_store::is_hex_color_dark(&hex);
+                                    resolved = Some((hex, is_dark));
+                                }
+                                if let Some((hex, is_dark)) = resolved
+                                    && !hex.eq_ignore_ascii_case(&current_bg_color)
+                                {
+                                    shared_library_store().update_playlist_bg_color(&pid, &hex);
+                                    let _ = qt_thread.queue(move |mut qobj| {
+                                        if qobj.as_ref().active_request_id != next_id {
+                                            return;
+                                        }
+                                        qobj.as_mut().set_bg_color(QString::from(&hex));
+                                        qobj.as_mut().set_is_dark_ambient(is_dark);
+                                        mirror_page(qobj.as_ref());
+                                    });
+                                }
+                            }
+                        });
+                    }
                     return;
                 }
             }

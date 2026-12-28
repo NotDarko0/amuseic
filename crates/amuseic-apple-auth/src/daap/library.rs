@@ -342,6 +342,7 @@ pub(crate) fn sync_library(
             Ok(body) => {
                 let hydrated = parse_subscribed_containers_response(&body);
                 merge_subscribed_containers(&mut upserted_containers, &hydrated);
+                fill_subscribed_songs(&mut upserted_containers, &parse_subscribed_songs(&body));
             }
             Err(err) => {
                 eprintln!("[amuseic-daap] subscribed-containers batch failed: {err}");
@@ -497,15 +498,39 @@ fn parse_subscribed_songs(body: &[u8]) -> Vec<DaapTrack> {
         .collect()
 }
 
-fn fill_subscribed_songs(playlists: &mut [DaapContainer], songs: &[DaapTrack]) {
-    let songs: HashMap<u64, &DaapTrack> = songs.iter().map(|s| (s.adam_id, s)).collect();
-    for item in playlists.iter_mut().flat_map(|p| &mut p.item_tracks) {
-        if item.daap_id == 0
-            && item.title.is_empty()
-            && let Some(song) = songs.get(&item.adam_id)
-        {
-            *item = (*song).clone();
+fn fill_subscribed_track_slice(tracks: &mut [DaapTrack], songs: &[DaapTrack]) {
+    if tracks.is_empty() || songs.is_empty() {
+        return;
+    }
+    let mut by_adam: HashMap<u64, &DaapTrack> = HashMap::with_capacity(songs.len() * 2);
+    for s in songs {
+        if s.adam_id > 0 {
+            by_adam.insert(s.adam_id, s);
         }
+        if s.subscription_adam_id > 0 {
+            by_adam.entry(s.subscription_adam_id).or_insert(s);
+        }
+    }
+    for item in tracks {
+        if item.daap_id == 0 && item.title.is_empty() {
+            let matched = (item.subscription_adam_id > 0)
+                .then(|| by_adam.get(&item.subscription_adam_id).copied())
+                .flatten()
+                .or_else(|| {
+                    (item.adam_id > 0)
+                        .then(|| by_adam.get(&item.adam_id).copied())
+                        .flatten()
+                });
+            if let Some(song) = matched {
+                *item = song.clone();
+            }
+        }
+    }
+}
+
+fn fill_subscribed_songs(playlists: &mut [DaapContainer], songs: &[DaapTrack]) {
+    for playlist in playlists {
+        fill_subscribed_track_slice(&mut playlist.item_tracks, songs);
     }
 }
 
@@ -723,11 +748,13 @@ pub(crate) fn fetch_container_items(
                 fetch_subscribed_containers_raw(&daap, db_id, server_revision, &[resolved_cid])
             {
                 let subs = parse_subscribed_containers_response(&sub_body);
-                if let Some(matched) = subs
+                let songs = parse_subscribed_songs(&sub_body);
+                if let Some(mut matched) = subs
                     .into_iter()
                     .find(|s| s.container.daap_id == resolved_cid || !s.tracks.is_empty())
                     && !matched.tracks.is_empty()
                 {
+                    fill_subscribed_track_slice(&mut matched.tracks, &songs);
                     return Ok(matched.tracks);
                 }
             }
@@ -738,10 +765,12 @@ pub(crate) fn fetch_container_items(
                 fetch_subscribed_containers_raw(&daap, db_id, server_revision, &[resolved_cid])
             {
                 let subs = parse_subscribed_containers_response(&sub_body);
-                if let Some(matched) = subs
+                let songs = parse_subscribed_songs(&sub_body);
+                if let Some(mut matched) = subs
                     .into_iter()
                     .find(|s| s.container.daap_id == resolved_cid || !s.tracks.is_empty())
                 {
+                    fill_subscribed_track_slice(&mut matched.tracks, &songs);
                     return Ok(matched.tracks);
                 }
             }
@@ -3359,5 +3388,45 @@ mod tests {
             parse_items_response(&atom(b"adbs", &atom(b"mlcl", &atom(b"mlit", &track_mlit))));
         assert_eq!(tracks.len(), 1);
         assert_eq!(tracks[0].artwork_colors, vec!["#102030", "#f0e0d0"]);
+    }
+
+    #[test]
+    fn fill_subscribed_songs_matches_adam_id_and_subscription_adam_id() {
+        let mut playlists = vec![DaapContainer {
+            daap_id: 42,
+            name: "Curated".into(),
+            item_tracks: vec![
+                DaapTrack {
+                    adam_id: 111,
+                    ..Default::default()
+                },
+                DaapTrack {
+                    subscription_adam_id: 222,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }];
+        let songs = vec![
+            DaapTrack {
+                adam_id: 111,
+                title: "Track One".into(),
+                artist_name: "Artist A".into(),
+                ..Default::default()
+            },
+            DaapTrack {
+                adam_id: 999,
+                subscription_adam_id: 222,
+                title: "Track Two".into(),
+                artist_name: "Artist B".into(),
+                ..Default::default()
+            },
+        ];
+
+        fill_subscribed_songs(&mut playlists, &songs);
+        assert_eq!(playlists[0].item_tracks[0].title, "Track One");
+        assert_eq!(playlists[0].item_tracks[0].artist_name, "Artist A");
+        assert_eq!(playlists[0].item_tracks[1].title, "Track Two");
+        assert_eq!(playlists[0].item_tracks[1].artist_name, "Artist B");
     }
 }

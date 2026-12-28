@@ -1100,6 +1100,7 @@ async fn try_run_daap_sync(
     let mut daap_container_id_map: Option<std::collections::HashMap<u32, String>> = None;
     let mut synced_collections: Vec<LibraryCollection> = Vec::new();
     let mut prebuilt_playlist_details: Vec<(String, PageData)> = Vec::new();
+    let mut changed_playlist_ids: Vec<String> = Vec::new();
 
     let (final_rev, is_full, containers_changed, delta_summary) = if need_daap_fetch {
         let since_rev = if need_daap_full { 0 } else { prev_rev };
@@ -1281,6 +1282,18 @@ async fn try_run_daap_sync(
                 }
             }
 
+            for &deleted_cid in &daap_res.deleted_container_ids {
+                if let Some(pid) = store.find_playlist_id_by_daap_id(deleted_cid) {
+                    changed_playlist_ids.push(pid);
+                } else if deleted_cid > 0 {
+                    changed_playlist_ids.push(format!("daap.pl.{deleted_cid}"));
+                }
+            }
+            for (_, _, item) in &incoming_containers {
+                if !item.id.is_empty() {
+                    changed_playlist_ids.push(item.id.clone());
+                }
+            }
             let (playlists, cmap) = store.apply_daap_containers_sync(
                 incoming_containers,
                 &daap_res.deleted_container_ids,
@@ -1371,6 +1384,8 @@ async fn try_run_daap_sync(
         }
 
         if is_full || containers_changed {
+            let mut subscribed_tracks: std::collections::HashMap<String, TrackItem> =
+                std::collections::HashMap::new();
             for c in &daap_res.upserted_containers {
                 if c.is_folder
                     || c.is_system_or_smart()
@@ -1384,6 +1399,18 @@ async fn try_run_daap_sync(
                 }
                 let raw_tracks: Vec<TrackItem> =
                     c.item_tracks.iter().map(daap_track_to_track_item).collect();
+                for (dt, track) in c.item_tracks.iter().zip(raw_tracks.iter()) {
+                    if dt.daap_id == 0 && !track.title.trim().is_empty() {
+                        let key = if !track.catalog_id.is_empty() {
+                            track.catalog_id.clone()
+                        } else {
+                            track.id.clone()
+                        };
+                        if !key.is_empty() {
+                            subscribed_tracks.insert(key, track.clone());
+                        }
+                    }
+                }
                 let membership_items: Vec<ContainerItemInput> = c
                     .item_tracks
                     .iter()
@@ -1409,6 +1436,9 @@ async fn try_run_daap_sync(
                     page.share_url = c.collaboration_invite_url.clone();
                 }
                 prebuilt_playlist_details.push((pl_id, page));
+            }
+            if is_full || !subscribed_tracks.is_empty() {
+                store.merge_subscribed_playlist_songs(subscribed_tracks, is_full);
             }
         }
 
@@ -1440,11 +1470,12 @@ async fn try_run_daap_sync(
     };
 
     if !synced_collections.is_empty() {
-        store.invalidate_details_after_sync(
-            &synced_collections,
-            &[],
-            force_full || containers_changed,
-        );
+        store.invalidate_details_after_sync(&synced_collections, &[], force_full || is_full);
+        if !force_full && !is_full && containers_changed {
+            for pid in &changed_playlist_ids {
+                store.invalidate_detail(LibraryDetailKind::Playlist, pid);
+            }
+        }
     }
     for (pl_id, page) in prebuilt_playlist_details {
         store.save_detail(LibraryDetailKind::Playlist, &pl_id, lang, page);
@@ -1647,6 +1678,34 @@ pub(super) async fn load_daap_playlist_detail(
                 if !page.bg_color.is_empty() {
                     store.update_playlist_bg_color(id, &page.bg_color);
                 }
+            }
+            if cid > 0 {
+                let membership_items: Vec<ContainerItemInput> = daap_tracks
+                    .iter()
+                    .zip(page.tracks.iter())
+                    .map(|(dt, track)| ContainerItemInput {
+                        track: track.clone(),
+                        daap_id: dt.daap_id,
+                    })
+                    .collect();
+                store.save_daap_container_membership(cid, &membership_items, &page.collaborators);
+            }
+            let mut non_lib_tracks: std::collections::HashMap<String, TrackItem> =
+                std::collections::HashMap::new();
+            for track in &page.tracks {
+                if !track.in_library && !track.title.trim().is_empty() {
+                    let key = if !track.catalog_id.is_empty() {
+                        track.catalog_id.clone()
+                    } else {
+                        track.id.clone()
+                    };
+                    if !key.is_empty() {
+                        non_lib_tracks.insert(key, track.clone());
+                    }
+                }
+            }
+            if !non_lib_tracks.is_empty() {
+                store.merge_subscribed_playlist_songs(non_lib_tracks, false);
             }
             store.save_detail(LibraryDetailKind::Playlist, id, lang, page.clone());
             Ok(page)

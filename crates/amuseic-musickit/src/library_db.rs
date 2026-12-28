@@ -776,6 +776,32 @@ impl LibraryDb {
         tx.commit()
     }
 
+    pub fn load_subscribed_playlist_songs(&self) -> HashMap<String, TrackItem> {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let raw: Option<String> = conn
+            .query_row(
+                "SELECT value FROM library_property WHERE source_id = ?1 AND key = 'subscribed_playlist_songs_json'",
+                params![SOURCE_ID_CLOUD],
+                |row| row.get(0),
+            )
+            .optional()
+            .ok()
+            .flatten();
+        raw.and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save_subscribed_playlist_songs(
+        &self,
+        songs: &HashMap<String, TrackItem>,
+    ) -> rusqlite::Result<()> {
+        let json = serde_json::to_string(songs).unwrap_or_default();
+        let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let tx = conn.transaction()?;
+        set_property_tx(&tx, "subscribed_playlist_songs_json", &json)?;
+        tx.commit()
+    }
+
     /// JSON of the tags of each of these songs that has any stored.
     pub fn load_song_tags(&self, daap_ids: &[u32]) -> rusqlite::Result<Vec<(u32, String)>> {
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
@@ -1736,6 +1762,148 @@ impl LibraryDb {
         }
 
         tx.commit()
+    }
+
+    pub fn load_container_membership(
+        &self,
+        container_pid: i64,
+    ) -> rusqlite::Result<(Vec<TrackItem>, Vec<PlaylistCollaborator>)> {
+        if container_pid <= 0 {
+            return Ok((Vec::new(), Vec::new()));
+        }
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+
+        let mut collab_stmt = conn.prepare(
+            "SELECT p.cloud_id, p.handle, p.name, p.image_url, cp.person_role
+             FROM container_person cp
+             JOIN person p ON p.person_pid = cp.person_pid
+             WHERE cp.container_pid = ?1
+             ORDER BY cp.container_person_pid ASC",
+        )?;
+        let collaborators: Vec<PlaylistCollaborator> = collab_stmt
+            .query_map(params![container_pid], |row| {
+                let cloud_id: String = row.get(0)?;
+                let handle: String = row.get(1)?;
+                let name: String = row.get(2)?;
+                let image_url: String = row.get(3)?;
+                let person_role: i64 = row.get(4)?;
+                let is_host = person_role == 1;
+                let is_pending = person_role == 3;
+                let role = if is_host {
+                    "Host"
+                } else if is_pending {
+                    "Pending"
+                } else {
+                    "Collaborator"
+                }
+                .to_owned();
+                Ok(PlaylistCollaborator {
+                    id: cloud_id,
+                    name,
+                    handle,
+                    artwork_url: image_url,
+                    social_profile_url: String::new(),
+                    role,
+                    is_host,
+                    is_pending,
+                })
+            })?
+            .filter_map(Result::ok)
+            .collect();
+
+        let mut contrib_stmt = conn.prepare(
+            "SELECT cip.container_item_pid, p.cloud_id, p.handle, p.name, p.image_url
+             FROM container_item_person cip
+             JOIN container_item ci ON ci.container_item_pid = cip.container_item_pid
+             JOIN person p ON p.person_pid = cip.person_pid
+             WHERE ci.container_pid = ?1",
+        )?;
+        let mut contributors: HashMap<i64, (String, String, String, String)> = HashMap::new();
+        for (ci_pid, cloud_id, handle, name, image_url) in contrib_stmt
+            .query_map(params![container_pid], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                ))
+            })?
+            .flatten()
+        {
+            contributors.insert(ci_pid, (cloud_id, handle, name, image_url));
+        }
+
+        let mut react_stmt = conn.prepare(
+            "SELECT cir.container_item_pid, cir.reaction_data
+             FROM container_item_reaction cir
+             JOIN container_item ci ON ci.container_item_pid = cir.container_item_pid
+             WHERE ci.container_pid = ?1 AND cir.is_hidden = 0
+             ORDER BY cir.container_item_reaction_pid ASC",
+        )?;
+        let mut reactions_by_ci: HashMap<i64, Vec<String>> = HashMap::new();
+        for (ci_pid, data) in react_stmt
+            .query_map(params![container_pid], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })?
+            .flatten()
+        {
+            let trimmed = data.trim();
+            if !trimmed.is_empty() {
+                reactions_by_ci
+                    .entry(ci_pid)
+                    .or_default()
+                    .push(trimmed.to_owned());
+            }
+        }
+
+        let mut item_stmt = conn.prepare(
+            "SELECT container_item_pid, item_pid, item_uuid
+             FROM container_item
+             WHERE container_pid = ?1
+             ORDER BY position ASC, container_item_pid ASC",
+        )?;
+        let tracks: Vec<TrackItem> = item_stmt
+            .query_map(params![container_pid], |row| {
+                let ci_pid: i64 = row.get(0)?;
+                let item_pid: i64 = row.get(1)?;
+                let item_uuid: String = row.get(2)?;
+                Ok((ci_pid, item_pid, item_uuid))
+            })?
+            .filter_map(Result::ok)
+            .map(|(ci_pid, item_pid, item_uuid)| {
+                let uuid = item_uuid.trim();
+                let id = if !uuid.is_empty() {
+                    uuid.to_owned()
+                } else if item_pid > 0 {
+                    format!("daap.{item_pid}")
+                } else {
+                    String::new()
+                };
+                let catalog_id = if !uuid.is_empty() && uuid.bytes().all(|b| b.is_ascii_digit()) {
+                    uuid.to_owned()
+                } else {
+                    String::new()
+                };
+                let mut track = TrackItem {
+                    id,
+                    catalog_id,
+                    ..Default::default()
+                };
+                if let Some((cid, handle, name, artwork_url)) = contributors.get(&ci_pid) {
+                    track.contributor_id = cid.clone();
+                    track.contributor_handle = handle.clone();
+                    track.contributor_name = name.clone();
+                    track.contributor_artwork_url = artwork_url.clone();
+                }
+                if let Some(reactions) = reactions_by_ci.remove(&ci_pid) {
+                    track.reactions = reactions;
+                }
+                track
+            })
+            .collect();
+
+        Ok((tracks, collaborators))
     }
 
     pub fn save_pins(&self, pins: &[StoredPin]) -> rusqlite::Result<()> {
@@ -3080,6 +3248,100 @@ mod tests {
         assert_eq!(artist_names(&db), ["Xiu Xiu", "Jasper Byrne"]);
         assert!(db.take_artist_names_restored().expect("read property"));
         assert!(!db.take_artist_names_restored().expect("read property"));
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn container_membership_and_subscribed_songs_round_trip() {
+        let dir = std::env::temp_dir().join(format!(
+            "amuseic-container-membership-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let db = LibraryDb::open(Some(&dir)).expect("open db");
+
+        let tracks = vec![
+            ContainerItemInput {
+                daap_id: 101,
+                track: TrackItem {
+                    id: "i.lib101".into(),
+                    contributor_id: "p.host".into(),
+                    contributor_name: "Alice".into(),
+                    contributor_handle: "@alice".into(),
+                    contributor_artwork_url: "https://example.com/alice.jpg".into(),
+                    reactions: vec!["🔥".into(), "❤️".into()],
+                    ..Default::default()
+                },
+            },
+            ContainerItemInput {
+                daap_id: 0,
+                track: TrackItem {
+                    id: "1440857781".into(),
+                    ..Default::default()
+                },
+            },
+        ];
+        let collaborators = vec![
+            PlaylistCollaborator {
+                id: "p.host".into(),
+                name: "Alice".into(),
+                handle: "@alice".into(),
+                artwork_url: "https://example.com/alice.jpg".into(),
+                social_profile_url: String::new(),
+                role: "Host".into(),
+                is_host: true,
+                is_pending: false,
+            },
+            PlaylistCollaborator {
+                id: "p.guest".into(),
+                name: "Bob".into(),
+                handle: "@bob".into(),
+                artwork_url: String::new(),
+                social_profile_url: String::new(),
+                role: "Pending".into(),
+                is_host: false,
+                is_pending: true,
+            },
+        ];
+
+        db.save_container_membership(77, &tracks, &collaborators)
+            .expect("save membership");
+        let (loaded_tracks, loaded_collabs) =
+            db.load_container_membership(77).expect("load membership");
+
+        assert_eq!(loaded_tracks.len(), 2);
+        assert_eq!(loaded_tracks[0].id, "i.lib101");
+        assert_eq!(loaded_tracks[0].contributor_id, "p.host");
+        assert_eq!(loaded_tracks[0].contributor_name, "Alice");
+        assert_eq!(loaded_tracks[0].reactions, vec!["🔥", "❤️"]);
+        assert_eq!(loaded_tracks[1].id, "1440857781");
+        assert_eq!(loaded_tracks[1].catalog_id, "1440857781");
+
+        assert_eq!(loaded_collabs.len(), 2);
+        assert!(loaded_collabs[0].is_host);
+        assert_eq!(loaded_collabs[0].role, "Host");
+        assert!(loaded_collabs[1].is_pending);
+        assert_eq!(loaded_collabs[1].role, "Pending");
+
+        let mut sub_songs = HashMap::new();
+        sub_songs.insert(
+            "1440857781".to_owned(),
+            TrackItem {
+                id: "1440857781".into(),
+                catalog_id: "1440857781".into(),
+                title: "Subscribed Song".into(),
+                artist_name: "Curated Artist".into(),
+                in_library: false,
+                ..Default::default()
+            },
+        );
+        db.save_subscribed_playlist_songs(&sub_songs)
+            .expect("save subscribed songs");
+        let loaded_sub = db.load_subscribed_playlist_songs();
+        assert_eq!(loaded_sub.len(), 1);
+        assert_eq!(loaded_sub["1440857781"].title, "Subscribed Song");
+
         drop(db);
         let _ = std::fs::remove_dir_all(&dir);
     }

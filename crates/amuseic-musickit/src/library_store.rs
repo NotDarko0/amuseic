@@ -343,6 +343,48 @@ impl LibraryStore {
         });
     }
 
+    pub fn merge_subscribed_playlist_songs(
+        &self,
+        incoming: HashMap<String, TrackItem>,
+        replace_all: bool,
+    ) {
+        if !replace_all && incoming.is_empty() {
+            return;
+        }
+        let _ = self.with_db(|db| {
+            let mut map = if replace_all {
+                HashMap::new()
+            } else {
+                db.load_subscribed_playlist_songs()
+            };
+            for (key, mut track) in incoming {
+                let key = key.trim();
+                if key.is_empty() || track.title.trim().is_empty() {
+                    continue;
+                }
+                if let Some(prev) = map.get(key) {
+                    if track.artwork_url.is_empty() && !prev.artwork_url.is_empty() {
+                        track.artwork_url = prev.artwork_url.clone();
+                    }
+                    if track.artwork_colors.is_empty() && !prev.artwork_colors.is_empty() {
+                        track.artwork_colors = prev.artwork_colors.clone();
+                    }
+                    if track.artist_name.is_empty() && !prev.artist_name.is_empty() {
+                        track.artist_name = prev.artist_name.clone();
+                    }
+                    if track.album_name.is_empty() && !prev.album_name.is_empty() {
+                        track.album_name = prev.album_name.clone();
+                    }
+                    if track.duration_ms == 0 && prev.duration_ms > 0 {
+                        track.duration_ms = prev.duration_ms;
+                    }
+                }
+                map.insert(key.to_owned(), track);
+            }
+            let _ = db.save_subscribed_playlist_songs(&map);
+        });
+    }
+
     pub fn save_daap_pins(&self, pins: &[StoredPin]) {
         let _ = self.with_db(|db| {
             let _ = db.save_pins(pins);
@@ -3140,6 +3182,16 @@ impl LibraryStore {
         })
     }
 
+    pub fn find_playlist_id_by_daap_id(&self, daap_id: u32) -> Option<String> {
+        if daap_id == 0 {
+            return None;
+        }
+        self.read_meta()
+            .daap_container_id_map
+            .get(&daap_id)
+            .cloned()
+    }
+
     pub fn find_daap_container_id(&self, id: &str) -> Option<u32> {
         let trimmed = id.trim();
         if trimmed.is_empty() {
@@ -3319,6 +3371,43 @@ impl LibraryStore {
         self.local_playlist_detail_with_extra(id, fetched_tracks, &HashMap::new())
     }
 
+    pub fn local_playlist_detail_from_db(&self, id: &str) -> Option<PageData> {
+        let trimmed = id.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let playlists = self.read_playlists();
+        let cached_pl = playlists
+            .as_deref()
+            .and_then(|pls| find_playlist_recursive(pls, trimmed));
+
+        if let Some(daap_id) = self.find_daap_container_id(trimmed)
+            && let Some((stub_tracks, collaborators)) = self
+                .with_existing_db(|db| db.load_container_membership(i64::from(daap_id)).ok())
+                .flatten()
+            && !stub_tracks.is_empty()
+        {
+            let mut page = self.local_playlist_detail(trimmed, stub_tracks);
+            if !collaborators.is_empty() {
+                page.collaborators = collaborators;
+            }
+            return Some(page);
+        }
+
+        if cached_pl.is_some_and(|p| p.is_favorite_songs)
+            && let Some(songs) = self.songs_all()
+        {
+            let favs: Vec<TrackItem> = songs
+                .iter()
+                .filter(|s| s.is_favorited())
+                .map(|s| s.to_track())
+                .collect();
+            return Some(self.local_playlist_detail(trimmed, favs));
+        }
+
+        None
+    }
+
     pub fn local_playlist_detail_with_extra(
         &self,
         id: &str,
@@ -3332,9 +3421,23 @@ impl LibraryStore {
             .and_then(|pls| find_playlist_recursive(pls, trimmed));
         let meta = self.read_meta();
         let music_videos = self.read_music_videos();
-        let playlist_only_songs = self
-            .with_db(|db| db.load_playlist_only_songs())
+        let (playlist_only_songs, subscribed_playlist_songs) = self
+            .with_existing_db(|db| {
+                (
+                    db.load_playlist_only_songs(),
+                    db.load_subscribed_playlist_songs(),
+                )
+            })
             .unwrap_or_default();
+        let mut playlist_only_by_key: HashMap<&str, &TrackItem> = HashMap::new();
+        for track in playlist_only_songs.values() {
+            if !track.id.is_empty() {
+                playlist_only_by_key.insert(track.id.as_str(), track);
+            }
+            if !track.catalog_id.is_empty() {
+                playlist_only_by_key.insert(track.catalog_id.as_str(), track);
+            }
+        }
 
         let parse_daap_id = |raw: &str| raw.strip_prefix("daap.")?.parse::<u32>().ok();
         let mapped_id = |raw: &str| {
@@ -3375,17 +3478,37 @@ impl LibraryStore {
         let tracks: Vec<TrackItem> = fetched_tracks
             .into_iter()
             .map(|mut t| {
-                let playlist_only = parse_daap_id(&t.id).and_then(|did| {
-                    extra_by_daap_id
-                        .get(&did)
-                        .or_else(|| playlist_only_songs.get(&did))
-                });
+                let playlist_only = parse_daap_id(&t.id)
+                    .and_then(|did| {
+                        extra_by_daap_id
+                            .get(&did)
+                            .or_else(|| playlist_only_songs.get(&did))
+                    })
+                    .or_else(|| {
+                        (!t.id.is_empty())
+                            .then(|| playlist_only_by_key.get(t.id.as_str()).copied())
+                            .flatten()
+                    })
+                    .or_else(|| {
+                        (!t.catalog_id.is_empty())
+                            .then(|| playlist_only_by_key.get(t.catalog_id.as_str()).copied())
+                            .flatten()
+                    });
+                let subscribed = (!t.catalog_id.is_empty())
+                    .then(|| subscribed_playlist_songs.get(&t.catalog_id))
+                    .flatten()
+                    .or_else(|| {
+                        (!t.id.is_empty())
+                            .then(|| subscribed_playlist_songs.get(&t.id))
+                            .flatten()
+                    });
                 let cached = by_id
                     .get(&t.id)
                     .map(Arc::as_ref)
                     .or_else(|| by_id.get(mapped_id(&t.id)?).map(Arc::as_ref))
                     .or(playlist_only)
-                    .or_else(|| by_cat.get(&t.catalog_id).map(Arc::as_ref));
+                    .or_else(|| by_cat.get(&t.catalog_id).map(Arc::as_ref))
+                    .or(subscribed);
                 if let Some(c) = cached {
                     t.in_library = c.in_library;
                     if (t.id.is_empty() || t.id.starts_with("daap."))
@@ -7570,6 +7693,122 @@ mod tests {
         let (albums, songs) = store.albums_missing_library_artwork();
         assert_eq!(albums, ["l.catalog", "l.none"]);
         assert_eq!(songs, ["i.2", "i.3"]);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn local_playlist_detail_from_db_resolves_library_subscribed_and_favorites_offline() {
+        let base =
+            std::env::temp_dir().join(format!("amuseic-local-playlist-db-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let store = LibraryStore::new(Some(base.clone()));
+
+        let mut fav_song = sample_track("i.fav1");
+        fav_song.title = "Fav Track".into();
+        fav_song.is_favorited = true;
+        fav_song.rating = 1;
+        let mut reg_song = sample_track("i.reg2");
+        reg_song.title = "Regular Track".into();
+        let (_, id_map) = store.apply_daap_songs_sync(
+            vec![(1, fav_song.clone()), (2, reg_song.clone())],
+            &[],
+            true,
+        );
+
+        let pl_normal = LockupItem {
+            id: "p.pl1".into(),
+            title: "My Mix".into(),
+            kind: "library-playlists".into(),
+            ..Default::default()
+        };
+        let pl_fav = LockupItem {
+            id: "p.fav".into(),
+            title: "Favourite Songs".into(),
+            kind: "library-playlists".into(),
+            is_favorite_songs: true,
+            ..Default::default()
+        };
+        let (_, cmap) =
+            store.apply_daap_containers_sync(vec![(10, 0, pl_normal), (11, 0, pl_fav)], &[], true);
+        store.record_daap_commit(5, Some(id_map), Some(cmap), "en-GB", 1_750_000_000, true);
+
+        let mut sub_map = HashMap::new();
+        sub_map.insert(
+            "987654".to_owned(),
+            TrackItem {
+                id: "987654".into(),
+                catalog_id: "987654".into(),
+                title: "Subscribed Track".into(),
+                artist_name: "External Artist".into(),
+                in_library: false,
+                ..Default::default()
+            },
+        );
+        store.merge_subscribed_playlist_songs(sub_map, true);
+
+        // Subscribed songs must never pollute the main Songs tab.
+        let all_songs = store.songs_all().expect("songs present");
+        assert_eq!(all_songs.len(), 2);
+
+        store.save_daap_container_membership(
+            10,
+            &[
+                ContainerItemInput {
+                    daap_id: 1,
+                    track: TrackItem {
+                        id: "i.fav1".into(),
+                        contributor_id: "p.host".into(),
+                        contributor_name: "Host".into(),
+                        reactions: vec!["👍".into()],
+                        ..Default::default()
+                    },
+                },
+                ContainerItemInput {
+                    daap_id: 0,
+                    track: TrackItem {
+                        id: "987654".into(),
+                        ..Default::default()
+                    },
+                },
+            ],
+            &[PlaylistCollaborator {
+                id: "p.host".into(),
+                name: "Host".into(),
+                handle: "@host".into(),
+                artwork_url: String::new(),
+                social_profile_url: String::new(),
+                role: "Host".into(),
+                is_host: true,
+                is_pending: false,
+            }],
+        );
+
+        // Detail cache is empty, yet local_playlist_detail_from_db resolves immediately from DB.
+        assert!(
+            store
+                .get_detail(LibraryDetailKind::Playlist, "p.pl1", "en-GB")
+                .is_none()
+        );
+        let page = store
+            .local_playlist_detail_from_db("p.pl1")
+            .expect("local playlist page");
+        assert_eq!(page.title, "My Mix");
+        assert_eq!(page.tracks.len(), 2);
+        assert_eq!(page.tracks[0].title, "Fav Track");
+        assert_eq!(page.tracks[0].contributor_name, "Host");
+        assert_eq!(page.tracks[0].reactions, vec!["👍"]);
+        assert_eq!(page.tracks[1].title, "Subscribed Track");
+        assert_eq!(page.tracks[1].artist_name, "External Artist");
+        assert!(!page.tracks[1].in_library);
+        assert_eq!(page.collaborators.len(), 1);
+
+        // Favourite Songs smart fallback resolves from favorited songs even with no container_item rows.
+        let fav_page = store
+            .local_playlist_detail_from_db("p.fav")
+            .expect("favourite songs page");
+        assert_eq!(fav_page.tracks.len(), 1);
+        assert_eq!(fav_page.tracks[0].id, "i.fav1");
+
         let _ = std::fs::remove_dir_all(&base);
     }
 }
