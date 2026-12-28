@@ -29,8 +29,8 @@ Item {
     property var suggest: (field, typed) => []
     // (toolJson, songsJson) => JSON of AppBridge.apply_title_tool
     property var titleTool: (tool, songs) => "{}"
-    // () => file URL of the image on the clipboard, empty without one
-    property var clipboardCover: () => ""
+    // () => JSON of AppBridge.clipboard_cover
+    property var clipboardCover: () => "{}"
 
     readonly property var songs: tagsJson.length > 0 ? JSON.parse(tagsJson) : []
     readonly property bool loaded: songs.length > 0
@@ -41,8 +41,8 @@ Item {
     property bool compilationEdited: false
     // The new cover: a local image, or catalogCover to go back to it.
     property string pickedCover: ""
-    property bool nothingToPaste: false
-    onPickedCoverChanged: nothingToPaste = false
+    property string pasteErrorKey: ""
+    onPickedCoverChanged: pasteErrorKey = ""
     readonly property bool restoresCover: pickedCover.length > 0 && pickedCover === catalogCover
 
     readonly property var lyrics: lyricsJson.length > 0 ? JSON.parse(lyricsJson) : null
@@ -89,7 +89,7 @@ Item {
 
     function reset() {
         pickedCover = ""
-        nothingToPaste = false
+        pasteErrorKey = ""
         lyricsOpen = false
         lyricsAsked = false
         lyricsField.clear()
@@ -277,9 +277,9 @@ Item {
     }
 
     function pasteCover() {
-        const cover = clipboardCover()
-        nothingToPaste = cover.length === 0
-        if (!nothingToPaste) pickedCover = cover
+        const result = JSON.parse(clipboardCover())
+        pasteErrorKey = result.error || ""
+        if (result.cover) pickedCover = result.cover
     }
 
     function pickCover() {
@@ -618,8 +618,8 @@ Item {
                             onClicked: modal.pickedCover = modal.catalogCover
                         }
                         Text {
-                            visible: modal.nothingToPaste
-                            text: Strings.t("Amuseic.EditInfo.NoImageToPaste")
+                            visible: modal.pasteErrorKey.length > 0
+                            text: visible ? Strings.t(modal.pasteErrorKey) : ""
                             font.family: Typography.fontFamily
                             font.pixelSize: Typography.bodySize
                             color: Theme.systemRed

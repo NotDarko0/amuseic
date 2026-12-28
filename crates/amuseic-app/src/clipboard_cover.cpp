@@ -1,9 +1,9 @@
 #include <QClipboard>
-#include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
 #include <QMimeData>
+#include <QTemporaryDir>
 #include <QUrl>
 #include <QUuid>
 
@@ -27,9 +27,10 @@ extern "C" bool amuseic_clipboard_cover(QString *cover) {
     if (image.isNull()) {
         return true;
     }
-    const QString path = QDir::temp().filePath(
-        "amuseic-cover-" + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".png");
-    if (!image.save(path, "PNG")) {
+    // Lives until the app quits, because a save reads the image after the form has closed.
+    static const QTemporaryDir dir;
+    const QString path = dir.filePath(QUuid::createUuid().toString(QUuid::WithoutBraces) + ".png");
+    if (!dir.isValid() || !image.save(path, "PNG")) {
         return false;
     }
     *cover = QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded);
