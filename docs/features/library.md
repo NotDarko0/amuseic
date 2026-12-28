@@ -73,7 +73,8 @@ Music's own lyrics, and your version is saved to your library alongside them. To
 your version, delete all the text and save. The player shows
 [your own lyrics first](lyrics.md#your-own-lyrics).
 
-To edit several songs at once, select them, or choose **Edit Info** on an album. A
+To edit several songs at once, select them and press `Ctrl+I` (`⌘I` on macOS),
+or choose **Edit Info** on an album. A
 field that differs between the songs shows **Mixed** and stays as it is unless you type
 in it. Under **Songs** you can edit each title and track number, or use a tool on all
 of them. The old title stays visible under the new one until you save, and **Undo**
