@@ -112,6 +112,12 @@ Item {
         closed()
     }
 
+    // Closes first: an action can rebuild the clicked row, which cuts its click handler short.
+    function trigger(actionId, extra) {
+        close()
+        actionTriggered(actionId, targetItem, extra)
+    }
+
     function buildMenuItems() {
         const it = targetItem || ({})
         const selectedTracks = it.selected_tracks ? Array.from(it.selected_tracks) : []
@@ -436,8 +442,7 @@ Item {
                 root.subMenuOpen = true
                 return
             }
-            root.actionTriggered(entry.id, root.targetItem, null)
-            root.close()
+            root.trigger(entry.id, null)
         }
 
         Rectangle {
@@ -611,8 +616,7 @@ Item {
                                             root.subMenuAnchorY = menuRowItem.mapToItem(root, 0, 0).y
                                             root.subMenuOpen = !root.subMenuOpen
                                         } else {
-                                            root.actionTriggered(modelData.id, root.targetItem, null)
-                                            root.close()
+                                            root.trigger(modelData.id, null)
                                         }
                                     }
                                 }
@@ -749,8 +753,7 @@ Item {
                             anchors.fill: parent
                             hoverEnabled: true
                             onClicked: {
-                                root.actionTriggered("new_playlist", root.targetItem, null)
-                                root.close()
+                                root.trigger("new_playlist", null)
                             }
                         }
                     }
@@ -801,8 +804,7 @@ Item {
                             anchors.fill: parent
                             hoverEnabled: true
                             onClicked: {
-                                root.actionTriggered("move_to_folder", root.targetItem, { id: "p.playlistsroot", title: Strings.t("ASE.Web.Music.AllPlaylists.Pageheader") })
-                                root.close()
+                                root.trigger("move_to_folder", { id: "p.playlistsroot", title: Strings.t("ASE.Web.Music.AllPlaylists.Pageheader") })
                             }
                         }
                     }
@@ -846,8 +848,7 @@ Item {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 onClicked: {
-                                    root.actionTriggered("move_to_folder", root.targetItem, modelData)
-                                    root.close()
+                                    root.trigger("move_to_folder", modelData)
                                 }
                             }
                         }
@@ -905,8 +906,7 @@ Item {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 onClicked: {
-                                    root.actionTriggered("add_to_playlist", root.targetItem, modelData)
-                                    root.close()
+                                    root.trigger("add_to_playlist", modelData)
                                 }
                             }
                         }
