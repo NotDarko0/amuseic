@@ -28,6 +28,8 @@ unsafe extern "C" {
     fn amuseic_free_buffer(buf: *mut std::ffi::c_char);
     fn amuseic_install_image_disk_cache(qml_engine: *mut std::ffi::c_void);
     fn amuseic_install_desktop_flickable_filter();
+    #[cfg(target_os = "macos")]
+    fn amuseic_install_delete_line_filter();
     fn amuseic_qml_has_root_objects() -> i32;
 }
 
@@ -177,6 +179,8 @@ fn main() {
     unsafe {
         amuseic_apply_early_application_icon();
         amuseic_install_desktop_flickable_filter();
+        #[cfg(target_os = "macos")]
+        amuseic_install_delete_line_filter();
     }
     let mut engine = QQmlApplicationEngine::new();
 

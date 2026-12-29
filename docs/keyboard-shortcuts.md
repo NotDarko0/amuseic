@@ -23,6 +23,9 @@ receive keystrokes instead of playback shortcuts.
 | Open or close Settings | System Preferences shortcut; also `Ctrl+,` | The macOS menu uses `⌘,`. |
 | Zoom UI in / out / reset | `Ctrl+` / `Ctrl-` / `Ctrl+0` | Adjusts UI scale (75%–150%); takes effect after restart. |
 
+In text fields on macOS, `⌘⌫` deletes the selected text, or everything from the cursor back to the
+start of the line.
+
 ## macOS menu shortcuts
 
 The native macOS menu adds these bindings:
