@@ -239,6 +239,8 @@ Item {
                             color: Theme.systemPrimary
                             clip: true
                             enabled: !root.busy
+                            activeFocusOnTab: true
+                            KeyNavigation.tab: applePassInput
 
                             Text {
                                 anchors.fill: parent
@@ -271,6 +273,8 @@ Item {
                             color: Theme.systemPrimary
                             clip: true
                             enabled: !root.busy
+                            activeFocusOnTab: true
+                            KeyNavigation.backtab: appleEmailInput
                             onAccepted: if (!root.busy) root.appleAccountSignInRequested(appleEmailInput.text, applePassInput.text, apple2faInput.text)
 
                             Text {
