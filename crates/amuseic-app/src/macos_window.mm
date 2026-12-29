@@ -514,7 +514,7 @@ static bool amuseic_item_can_scroll_left(QQuickItem *item, const QPointF &sceneP
     return false;
 }
 
-// Makes Cmd+Backspace delete to the start of the line in text fields.
+// Makes Cmd+Backspace and Ctrl+Backspace delete to the start of the line in text fields.
 // Qt 6.12 has no key binding for it on macOS.
 class AmuseicDeleteLineFilter final : public QObject {
 public:
@@ -526,8 +526,10 @@ protected:
             return false;
         }
         auto *press = static_cast<QKeyEvent *>(ev);
-        // Qt reports Cmd as ControlModifier on macOS.
-        if (press->key() != Qt::Key_Backspace || press->modifiers() != Qt::ControlModifier) {
+        // Qt reports Cmd as ControlModifier and Ctrl as MetaModifier on macOS.
+        const Qt::KeyboardModifiers modifiers = press->modifiers();
+        const bool isCmdOrCtrl = modifiers == Qt::ControlModifier || modifiers == Qt::MetaModifier;
+        if (press->key() != Qt::Key_Backspace || !isCmdOrCtrl) {
             return false;
         }
         const bool isTextField = obj->inherits("QQuickTextInput") || obj->inherits("QQuickTextEdit");
