@@ -312,3 +312,22 @@ pub struct PageData {
     pub tracks: Vec<TrackItem>,
     pub suggestions: Vec<String>,
 }
+
+impl PageData {
+    /// Drops the credits of a library album that its album artist, the subtitle, does not name.
+    /// They come from the songs, whose artists can differ from it.
+    pub fn keep_album_artist_credits(&mut self) {
+        let is_song_artist = |song: &TrackItem| song.artist_name.trim() == self.subtitle;
+        if self.tracks.first().is_none_or(is_song_artist) {
+            return;
+        }
+        let shown = self.subtitle.to_lowercase();
+        self.artists
+            .retain(|credit| shown.contains(&credit.name.trim().to_lowercase()));
+        self.artist_id = self
+            .artists
+            .first()
+            .map(|credit| credit.id.clone())
+            .unwrap_or_default();
+    }
+}

@@ -1522,7 +1522,7 @@ impl LibraryStore {
             self.read_artists().unwrap_or_default(),
         );
 
-        let albums = album_lockups(&songs, &existing_albums, &self.compilation_album_artists());
+        let albums = album_lockups(&songs, &existing_albums, &self.album_artists_by_song());
         let artists = artist_lockups(&songs, &existing_artists);
 
         // Recently Added: combine albums + non-folder playlists sorted by date_added_unix desc
@@ -1738,7 +1738,7 @@ impl LibraryStore {
             .unwrap_or_default();
         let artist_id = first.artist_id.clone();
         let artists = first.artists.clone();
-        Some(PageData {
+        let mut page = PageData {
             title,
             subtitle,
             artist_id,
@@ -1752,7 +1752,9 @@ impl LibraryStore {
             in_library: true,
             tracks,
             ..Default::default()
-        })
+        };
+        page.keep_album_artist_credits();
+        Some(page)
     }
 
     /// Persists an album's ambient background hex color onto cached album lockups
@@ -2390,7 +2392,7 @@ impl LibraryStore {
         let mut albums = album_lockups(
             &group(keys.flat_map(|key| self.songs_of_album(key)).collect()),
             &existing,
-            &self.compilation_album_artists(),
+            &self.album_artists_by_song(),
         );
         for album in &mut albums {
             if let Some(old) = existing.iter().find(|old| old.id == album.id) {
@@ -2437,8 +2439,8 @@ impl LibraryStore {
         Some(tags.album_artist)
     }
 
-    fn compilation_album_artists(&self) -> HashMap<String, String> {
-        self.with_existing_db(|db| db.compilation_album_artists())
+    fn album_artists_by_song(&self) -> HashMap<String, String> {
+        self.with_existing_db(|db| db.album_artists_by_song())
             .unwrap_or_else(|| Ok(HashMap::new()))
             .unwrap_or_else(|err| {
                 eprintln!("[amuseic-library] could not read album artists: {err}");
@@ -4877,25 +4879,30 @@ fn sort_recently_added(items: &mut Vec<LockupItem>) {
     items.truncate(200);
 }
 
-/// The album artist of a compilation, or without one the artist all its songs share.
-/// A single song says nothing about the rest of the compilation.
-fn compilation_artist<'a>(
-    songs: &[Song<'a>],
-    album_artists: &'a HashMap<String, String>,
-) -> Option<&'a str> {
+/// The album artist that the songs of an album share. Without one, a compilation has the artist
+/// all its songs share, and other albums that of their first song.
+fn album_artist<'a>(songs: &[Song<'a>], album_artists: &'a HashMap<String, String>) -> &'a str {
     let mut names: HashSet<&str> = songs
         .iter()
         .filter_map(|song| album_artists.get(song.id()).map(String::as_str))
         .collect();
-    if names.is_empty() && songs.len() > 1 {
-        names = songs.iter().map(|song| song.artist_name().trim()).collect();
+    let mut artists = songs.iter().map(|song| song.artist_name().trim());
+    if names.len() != 1 && !songs.iter().any(|song| song.is_compilation()) {
+        return artists.find(|name| !name.is_empty()).unwrap_or_default();
     }
-    let name = names.iter().next().copied()?;
-    (names.len() == 1 && !name.is_empty()).then_some(name)
+    // A single song says nothing about the rest of the compilation.
+    if names.is_empty() && songs.len() > 1 {
+        names = artists.collect();
+    }
+    let shared = names.iter().next().filter(|_| names.len() == 1);
+    shared
+        .copied()
+        .filter(|name| !name.is_empty())
+        .unwrap_or("Various Artists")
 }
 
 /// Groups songs into albums, sorted by title. Covers that no song has come from `existing`.
-/// `album_artists` has those of songs on compilations, by song ID.
+/// `album_artists` is by song ID.
 fn album_lockups(
     songs: &SongList,
     existing: &[LockupItem],
@@ -4954,17 +4961,7 @@ fn album_lockups(
             first.title().trim().to_owned()
         };
         let is_compilation = group.iter().any(|t| t.is_compilation());
-        let subtitle = if is_compilation {
-            compilation_artist(&group, album_artists)
-                .unwrap_or("Various Artists")
-                .to_owned()
-        } else {
-            group
-                .iter()
-                .find(|t| !t.artist_name().trim().is_empty())
-                .map(|t| t.artist_name().trim().to_owned())
-                .unwrap_or_default()
-        };
+        let subtitle = album_artist(&group, album_artists).to_owned();
         let cover_song = group
             .iter()
             .filter(|t| !t.artwork_url().is_empty())
@@ -7789,6 +7786,47 @@ mod tests {
         tag(["Edited", "Edited"]);
         store.put_songs(&store.songs_by_ids(&["i.1".to_owned()].into()));
         assert_eq!(shown(), "Edited");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn albums_show_their_album_artist() {
+        let base = temp_base("album-artist");
+        let store = LibraryStore::new(Some(base.clone()));
+        let credit = |name: &str| amuseic_core::models::ArtistCredit {
+            id: format!("id-{name}"),
+            name: name.into(),
+        };
+        let song = |id: &str| TrackItem {
+            id: format!("i.{id}"),
+            title: id.into(),
+            album_id: "l.dozen".into(),
+            album_name: "Dozen".into(),
+            artist_name: "Ann & Bob".into(),
+            artist_id: "r.both".into(),
+            artists: vec![credit("Ann"), credit("Bob")],
+            kind: "library-songs".into(),
+            in_library: true,
+            ..Default::default()
+        };
+        store.apply_daap_songs_sync((1..).zip([song("1"), song("2")]).collect(), &[], true);
+        store.rebuild_daap_derived_collections();
+        let shown_with = |names: [&str; 2]| {
+            let tags = names.map(|name| HashMap::from([("album_artist", name)]));
+            store.save_song_tags((1..).zip(&tags), &[], true);
+            store.put_songs(&store.songs_by_ids(&["i.1".to_owned()].into()));
+            let page = store.local_album_detail("l.dozen").unwrap();
+            assert_eq!(store.read_albums().unwrap()[0].subtitle, page.subtitle);
+            let links: Vec<_> = page.artists.into_iter().map(|credit| credit.name).collect();
+            (page.subtitle, links.join(","), page.artist_id)
+        };
+        let shown = |[name, links, id]: [&str; 3]| (name.into(), links.into(), id.into());
+
+        let both = || shown(["Ann & Bob", "Ann,Bob", "r.both"]);
+        assert_eq!(shown_with(["", ""]), both());
+        assert_eq!(shown_with(["Bob", "Bob"]), shown(["Bob", "Bob", "id-Bob"]));
+        assert_eq!(shown_with(["Bob", "Ann"]), both());
+        assert_eq!(shown_with(["Band", "Band"]), shown(["Band", "", ""]));
         let _ = std::fs::remove_dir_all(&base);
     }
 

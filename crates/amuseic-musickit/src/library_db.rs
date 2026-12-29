@@ -817,15 +817,14 @@ impl LibraryDb {
         Ok(out)
     }
 
-    /// The stored album artists of songs on compilations, by library song ID.
-    pub fn compilation_album_artists(&self) -> rusqlite::Result<HashMap<String, String>> {
+    /// The stored album artists, by library song ID.
+    pub fn album_artists_by_song(&self) -> rusqlite::Result<HashMap<String, String>> {
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let mut stmt = conn.prepare(
             "SELECT s.cloud_library_universal_id, TRIM(t.tags_json ->> 'album_artist') AS name
-             FROM item i
-             JOIN item_store s ON s.item_pid = i.item_pid
+             FROM item_store s
              JOIN amuseic_song_tags t ON t.daap_id = s.sync_id
-             WHERE i.is_compilation = 1 AND name != ''",
+             WHERE name != ''",
         )?;
         stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect()

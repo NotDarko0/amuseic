@@ -2752,6 +2752,7 @@ fn merge_catalog_album_metadata(local: &mut PageData, cat: &PageData) {
             }
         }
     }
+    local.keep_album_artist_credits();
 }
 
 /// Compares album titles, ignoring case and the catalog's " - Single" / " - EP" suffix.
@@ -2913,6 +2914,30 @@ mod tests {
         merge_catalog_album_metadata(&mut local, &catalog);
         assert_eq!(local.artwork_url, catalog.artwork_url);
         assert_eq!(local.video_url, catalog.video_url);
+    }
+
+    #[test]
+    fn catalog_album_metadata_keeps_an_edited_album_artist() {
+        let credit = |name: &str| amuseic_core::models::ArtistCredit {
+            id: format!("id-{name}"),
+            name: name.into(),
+        };
+        let catalog = PageData {
+            artist_id: "id-Ann".into(),
+            artists: vec![credit("Ann"), credit("Bob")],
+            ..Default::default()
+        };
+        let mut local = PageData {
+            subtitle: "Bob".into(),
+            tracks: vec![TrackItem {
+                artist_name: "Ann & Bob".into(),
+                ..song("i.1")
+            }],
+            ..Default::default()
+        };
+        merge_catalog_album_metadata(&mut local, &catalog);
+        assert_eq!(local.artists, [credit("Bob")]);
+        assert_eq!(local.artist_id, "id-Bob");
     }
 
     #[test]
