@@ -8,6 +8,7 @@
 #include <QtCore/QPointer>
 #include <QtCore/QVariant>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QKeyEvent>
 #include <QtGui/QWheelEvent>
 #include <QtGui/QWindow>
 #include <QtQuick/QQuickItem>
@@ -511,6 +512,41 @@ static bool amuseic_item_can_scroll_left(QQuickItem *item, const QPointF &sceneP
         }
     }
     return false;
+}
+
+// Makes Cmd+Backspace delete to the start of the line in text fields.
+// Qt 6.12 has no key binding for it on macOS.
+class AmuseicDeleteLineFilter final : public QObject {
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject *obj, QEvent *ev) override {
+        if (ev->type() != QEvent::KeyPress) {
+            return false;
+        }
+        auto *press = static_cast<QKeyEvent *>(ev);
+        // Qt reports Cmd as ControlModifier on macOS.
+        if (press->key() != Qt::Key_Backspace || press->modifiers() != Qt::ControlModifier) {
+            return false;
+        }
+        const bool isTextField = obj->inherits("QQuickTextInput") || obj->inherits("QQuickTextEdit");
+        if (!isTextField || obj->property("readOnly").toBool()) {
+            return false;
+        }
+        if (obj->property("selectedText").toString().isEmpty()) {
+            QKeyEvent select(QEvent::KeyPress, Qt::Key_Left, Qt::ControlModifier | Qt::ShiftModifier);
+            QCoreApplication::sendEvent(obj, &select);
+        }
+        QKeyEvent backspace(QEvent::KeyPress, Qt::Key_Backspace, Qt::NoModifier);
+        QCoreApplication::sendEvent(obj, &backspace);
+        press->accept();
+        return true;
+    }
+};
+
+extern "C" void amuseic_install_delete_line_filter() {
+    qApp->installEventFilter(new AmuseicDeleteLineFilter(qApp));
 }
 
 class AmuseicSwipeBackFilter : public QObject {
