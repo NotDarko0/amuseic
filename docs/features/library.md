@@ -58,8 +58,8 @@ Music Library in the background. If Apple rejects the save, the songs go back to
 they were and the form opens again with what you typed. Other apps, including Music,
 can take several minutes to show the edit.
 
-An album marked as a compilation shows its album artist. Without one it shows the artist all its
-songs share, or else **Various Artists**.
+An album shows its album artist when all its songs have the same one. Otherwise it shows the artist
+of its songs, or **Various Artists** for a compilation whose songs have different artists.
 
 A song that you give the album and album artist of another album in your library joins that album
 right away, also when the song has other guest artists.
