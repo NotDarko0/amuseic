@@ -323,11 +323,19 @@ impl PageData {
         }
         let shown = self.subtitle.to_lowercase();
         self.artists
-            .retain(|credit| shown.contains(&credit.name.trim().to_lowercase()));
+            .retain(|credit| has_whole_name(&shown, &credit.name.trim().to_lowercase()));
         self.artist_id = self
             .artists
             .first()
             .map(|credit| credit.id.clone())
             .unwrap_or_default();
     }
+}
+
+/// Whether `text` has `name` other than as part of a longer word.
+fn has_whole_name(text: &str, name: &str) -> bool {
+    text.match_indices(name).any(|(start, _)| {
+        !text[..start].ends_with(char::is_alphanumeric)
+            && !text[start + name.len()..].starts_with(char::is_alphanumeric)
+    })
 }

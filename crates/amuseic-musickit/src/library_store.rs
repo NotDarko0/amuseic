@@ -4879,7 +4879,7 @@ fn sort_recently_added(items: &mut Vec<LockupItem>) {
     items.truncate(200);
 }
 
-/// The album artist that the songs of an album share. Without one, a compilation has the artist
+/// The album artist of an album, if its songs name only one. Otherwise a compilation has the artist
 /// all its songs share, and other albums that of their first song.
 fn album_artist<'a>(songs: &[Song<'a>], album_artists: &'a HashMap<String, String>) -> &'a str {
     let mut names: HashSet<&str> = songs
@@ -7826,7 +7826,8 @@ mod tests {
         assert_eq!(shown_with(["", ""]), both());
         assert_eq!(shown_with(["Bob", "Bob"]), shown(["Bob", "Bob", "id-Bob"]));
         assert_eq!(shown_with(["Bob", "Ann"]), both());
-        assert_eq!(shown_with(["Band", "Band"]), shown(["Band", "", ""]));
+        assert_eq!(shown_with(["Bob", ""]), shown(["Bob", "Bob", "id-Bob"]));
+        assert_eq!(shown_with(["Joanne", "Joanne"]), shown(["Joanne", "", ""]));
         let _ = std::fs::remove_dir_all(&base);
     }
 
