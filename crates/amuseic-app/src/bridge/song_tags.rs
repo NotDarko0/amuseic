@@ -485,6 +485,7 @@ impl qobject::AuthBridge {
             }
             let failed = result.is_err();
             if failed {
+                store_tags(&original);
                 shared_library_store().put_songs(&before);
                 show(&before, &original, &songs, cover.as_ref());
             }
@@ -624,6 +625,7 @@ fn show(
         .map(|song| (song.id.clone(), song.tags.album_artist.clone()))
         .collect();
     library.regroup_edited_songs(&mut tracks, &album_artists);
+    store_tags(songs);
     library.put_songs(&tracks);
     update_player(tracks);
 }

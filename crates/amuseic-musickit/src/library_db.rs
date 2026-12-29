@@ -817,6 +817,20 @@ impl LibraryDb {
         Ok(out)
     }
 
+    /// The stored album artists of songs on compilations, by library song ID.
+    pub fn compilation_album_artists(&self) -> rusqlite::Result<HashMap<String, String>> {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = conn.prepare(
+            "SELECT s.cloud_library_universal_id, TRIM(t.tags_json ->> 'album_artist') AS name
+             FROM item i
+             JOIN item_store s ON s.item_pid = i.item_pid
+             JOIN amuseic_song_tags t ON t.daap_id = s.sync_id
+             WHERE i.is_compilation = 1 AND name != ''",
+        )?;
+        stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect()
+    }
+
     /// Deletes the tags of `removed`, or of every song when `replace_all`, then stores `tags`.
     pub fn save_song_tags(
         &self,
