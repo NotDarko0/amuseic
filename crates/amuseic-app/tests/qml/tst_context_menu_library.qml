@@ -36,6 +36,16 @@ Item {
             menu.close()
         }
 
+        function test_menuClosesBeforeItsActionRuns() {
+            let openDuringAction = null
+            const record = () => { openDuringAction = menu.isOpen }
+            menu.actionTriggered.connect(record)
+            menu.openAt(owned, 0, 0)
+            keyClick(Qt.Key_Return)
+            menu.actionTriggered.disconnect(record)
+            compare(openDuringAction, false)
+        }
+
         function test_libraryActions_data() {
             return [
                 { tag: "playlist-only song", item: playlistOnly, expected: ["add_library", "remove_from_playlist"] },
