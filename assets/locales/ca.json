@@ -1495,6 +1495,18 @@
     "description": "",
     "value": "Desactivat pel tema actiu"
   },
+  "Amuseic.Settings.Appearance.Font": {
+    "description": "Row label in Appearance settings for choosing between theme fonts and the system font.",
+    "value": "Tipus de lletra"
+  },
+  "Amuseic.Settings.Appearance.FontFollowThemes": {
+    "description": "Segmented button option in Appearance settings to use the active theme's font (falling back to the default theme font).",
+    "value": "Seguir els temes"
+  },
+  "Amuseic.Settings.Appearance.FontSystem": {
+    "description": "Segmented button option in Appearance settings to override theme fonts with the operating system font.",
+    "value": "Sistema"
+  },
   "Amuseic.Settings.Appearance.GitHubInstallDesc": {
     "description": "Helper description explaining accepted GitHub repository formats for installing a community theme.",
     "value": "Instal·leu un tema de la comunitat des d'un repositori de GitHub (owner/repo, owner/repo@branch o un URL complet de GitHub)."

@@ -208,6 +208,7 @@ fn main() {
     emit_build_metadata(workspace_dir);
     let icons_dir = workspace_dir.join("assets").join("icons");
     let plartwork_dir = workspace_dir.join("assets").join("plartwork");
+    let fonts_dir = workspace_dir.join("assets").join("fonts");
     let qmldir_path = manifest_dir.join("qml").join("singletons").join("qmldir");
 
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
@@ -217,6 +218,7 @@ fn main() {
     println!("cargo::rerun-if-changed=build_qml_preprocess.rs");
     println!("cargo::rerun-if-changed={}", icons_dir.display());
     println!("cargo::rerun-if-changed={}", plartwork_dir.display());
+    println!("cargo::rerun-if-changed={}", fonts_dir.display());
     println!("cargo::rerun-if-changed={}", qmldir_path.display());
 
     let compiled_shaders = compile_shaders(&manifest_dir, &out_dir);
@@ -311,6 +313,30 @@ fn main() {
             .expect("assets/plartwork directory must be readable")
             .filter_map(|e| e.ok())
             .filter(|e| e.path().is_file())
+            .collect();
+        entries.sort_by_key(|e| e.file_name());
+        for entry in entries {
+            let p = entry.path();
+            println!("cargo::rerun-if-changed={}", p.display());
+            let name = p.file_name().unwrap().to_string_lossy();
+            qrc.push_str(&format!(
+                "        <file alias=\"{name}\">{}</file>\n",
+                p.display()
+            ));
+        }
+    }
+    qrc.push_str("    </qresource>\n    <qresource prefix=\"/fonts\">\n");
+    if fonts_dir.exists() {
+        let mut entries: Vec<_> = std::fs::read_dir(&fonts_dir)
+            .expect("failed to read assets/fonts")
+            .filter_map(|e| e.ok())
+            .filter(|e| {
+                e.path()
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .map(|ext| ext.eq_ignore_ascii_case("ttf") || ext.eq_ignore_ascii_case("otf"))
+                    .unwrap_or(false)
+            })
             .collect();
         entries.sort_by_key(|e| e.file_name());
         for entry in entries {

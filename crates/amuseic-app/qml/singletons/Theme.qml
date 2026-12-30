@@ -6,6 +6,7 @@ QtObject {
 
     property string colorMode: "auto"
     property string accentPreset: "blue"
+    property bool useSystemFont: false
     property bool increasedContrast: false
     property bool fullScreenModalOpen: false
     property bool reducedMotion: false
@@ -780,6 +781,7 @@ QtObject {
             if (typeof s.themeDebugEnabled === "boolean") themeDebugEnabled = s.themeDebugEnabled
             if (s.themeConfigs && typeof s.themeConfigs === "object" && !Array.isArray(s.themeConfigs)) themeConfigs = s.themeConfigs
             if (typeof s.accentPreset === "string") accentPreset = s.accentPreset
+            if (typeof s.useSystemFont === "boolean") useSystemFont = s.useSystemFont
             if (typeof s.increasedContrast === "boolean") increasedContrast = s.increasedContrast
             if (typeof s.reducedMotion === "boolean") reducedMotion = s.reducedMotion
             if (typeof s.reducePlayerMotion === "boolean") reducePlayerMotion = s.reducePlayerMotion
@@ -957,6 +959,7 @@ QtObject {
             themeDebugEnabled: themeDebugEnabled,
             themeConfigs: themeConfigs,
             accentPreset: accentPreset,
+            useSystemFont: useSystemFont,
             increasedContrast: increasedContrast,
             reducedMotion: reducedMotion,
             reducePlayerMotion: reducePlayerMotion,
@@ -1117,6 +1120,7 @@ QtObject {
         themeDebugPickerActive = false
         themeConfigs = ({})
         accentPreset = "blue"
+        useSystemFont = false
         increasedContrast = false
         reducedMotion = false
         reducePlayerMotion = false
@@ -1231,6 +1235,7 @@ QtObject {
     }
     onThemeConfigsChanged: saveSettings()
     onAccentPresetChanged: saveSettings()
+    onUseSystemFontChanged: saveSettings()
     onIncreasedContrastChanged: saveSettings()
     onReducedMotionChanged: saveSettings()
     onReducePlayerMotionChanged: saveSettings()

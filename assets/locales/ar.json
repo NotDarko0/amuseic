@@ -1495,6 +1495,18 @@
     "description": "",
     "value": "معطل بواسطة السمة النشطة"
   },
+  "Amuseic.Settings.Appearance.Font": {
+    "description": "Row label in Appearance settings for choosing between theme fonts and the system font.",
+    "value": "الخط"
+  },
+  "Amuseic.Settings.Appearance.FontFollowThemes": {
+    "description": "Segmented button option in Appearance settings to use the active theme's font (falling back to the default theme font).",
+    "value": "اتّباع السمة"
+  },
+  "Amuseic.Settings.Appearance.FontSystem": {
+    "description": "Segmented button option in Appearance settings to override theme fonts with the operating system font.",
+    "value": "النظام"
+  },
   "Amuseic.Settings.Appearance.GitHubInstallDesc": {
     "description": "Helper description explaining accepted GitHub repository formats for installing a community theme.",
     "value": "ثبّت سمة مجتمعية من مستودع GitHub (owner/repo أو owner/repo@branch أو رابط GitHub كامل)."

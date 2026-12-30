@@ -1495,6 +1495,18 @@
     "description": "",
     "value": "Отключено активной темой"
   },
+  "Amuseic.Settings.Appearance.Font": {
+    "description": "Row label in Appearance settings for choosing between theme fonts and the system font.",
+    "value": "Шрифт"
+  },
+  "Amuseic.Settings.Appearance.FontFollowThemes": {
+    "description": "Segmented button option in Appearance settings to use the active theme's font (falling back to the default theme font).",
+    "value": "Как в темах"
+  },
+  "Amuseic.Settings.Appearance.FontSystem": {
+    "description": "Segmented button option in Appearance settings to override theme fonts with the operating system font.",
+    "value": "Система"
+  },
   "Amuseic.Settings.Appearance.GitHubInstallDesc": {
     "description": "Helper description explaining accepted GitHub repository formats for installing a community theme.",
     "value": "Установите тему сообщества из репозитория GitHub (owner/repo, owner/repo@branch или полный URL GitHub)."

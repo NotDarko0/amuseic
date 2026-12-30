@@ -503,6 +503,7 @@ Item {
             fullscreenMode: true
             active: root.visible && root.rightPaneMode === "lyrics"
             baseFontSize: Math.max(20, Math.min(72, Math.round(Theme.fullscreenLyricsFontSize * Math.max(0.8, Math.min(1.4, root.width / 1280.0)))))
+            fontFamily: Typography.fontFamily
             blurInactiveEnabled: Theme.lyricsBlurInactive
             relaxScroll: Theme.lyricsRelaxScroll
             compactPronunciation: Theme.lyricsCompactPronunciation
@@ -1175,6 +1176,7 @@ Item {
                 lineGapRatio: 0.3
                 // Match Apple Music Android phone `lyrics_line_text_size` (34sp at default size).
                 baseFontSize: Math.max(24, Math.min(50, Math.round(34 * (Theme.fullscreenLyricsFontSize / 38.0))))
+                fontFamily: Typography.fontFamily
                 blurInactiveEnabled: Theme.lyricsBlurInactive
                 relaxScroll: Theme.lyricsRelaxScroll
                 compactPronunciation: Theme.lyricsCompactPronunciation

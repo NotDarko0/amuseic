@@ -1495,6 +1495,18 @@
     "description": "",
     "value": "現在のテーマにより無効"
   },
+  "Amuseic.Settings.Appearance.Font": {
+    "description": "Row label in Appearance settings for choosing between theme fonts and the system font.",
+    "value": "フォント"
+  },
+  "Amuseic.Settings.Appearance.FontFollowThemes": {
+    "description": "Segmented button option in Appearance settings to use the active theme's font (falling back to the default theme font).",
+    "value": "テーマに従う"
+  },
+  "Amuseic.Settings.Appearance.FontSystem": {
+    "description": "Segmented button option in Appearance settings to override theme fonts with the operating system font.",
+    "value": "システム"
+  },
   "Amuseic.Settings.Appearance.GitHubInstallDesc": {
     "description": "Helper description explaining accepted GitHub repository formats for installing a community theme.",
     "value": "GitHubリポジトリからコミュニティテーマをインストールします（owner/repo、owner/repo@branch、または完全なGitHub URL）。"

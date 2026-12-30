@@ -2,7 +2,10 @@ pragma Singleton
 import QtQuick
 
 QtObject {
-    readonly property string fontFamily: Theme.layoutFontFamily.length > 0 ? Theme.layoutFontFamily : Qt.application.font.family
+    readonly property string defaultFontFamily: "Inter"
+    readonly property string fontFamily: Theme.layoutFontFamily.length > 0
+        ? Theme.layoutFontFamily
+        : (Theme.useSystemFont ? Qt.application.font.family : defaultFontFamily)
     readonly property real fontScale: Theme.layoutFontScale
 
     readonly property int largeTitleSize: Math.round(30 * fontScale)

@@ -186,6 +186,104 @@ ColumnLayout {
                 SwatchDot { preset: "teal"; dotColor: "#30b0c7" }
             }
         }
+
+        SettingsRowSep {}
+
+        RowLayout {
+            id: fontSettingRow
+            readonly property bool overriddenByTheme: Theme.layoutFontFamily.length > 0
+            enabled: !overriddenByTheme
+            opacity: enabled ? 1.0 : 0.45
+            Layout.fillWidth: true
+            Layout.leftMargin: 14
+            Layout.rightMargin: 14
+            Layout.topMargin: 10
+            Layout.bottomMargin: 10
+            spacing: 12
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+                Text {
+                    Layout.fillWidth: true
+                    text: Strings.t("Amuseic.Settings.Appearance.Font")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 13
+                    color: Theme.systemPrimary
+                }
+                Text {
+                    visible: fontSettingRow.overriddenByTheme
+                    Layout.fillWidth: true
+                    text: Strings.t("Amuseic.Settings.Appearance.DisabledByTheme")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 11
+                    color: Theme.systemTertiary
+                }
+            }
+
+            Rectangle {
+                Layout.preferredWidth: Math.max(186, Math.max(fontFollowLabel.implicitWidth, fontSystemLabel.implicitWidth) * 2 + 32)
+                Layout.preferredHeight: 26
+                radius: 7
+                color: Theme.isDark ? "#1affffff" : "#12000000"
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.margins: 2
+                    spacing: 2
+
+                    Rectangle {
+                        readonly property bool selected: !Theme.useSystemFont
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        radius: 5
+                        color: selected ? (Theme.isDark ? "#3c3c42" : "#ffffff") : "transparent"
+                        border.width: selected ? 1 : 0
+                        border.color: Theme.isDark ? "#22ffffff" : "#14000000"
+
+                        Text {
+                            id: fontFollowLabel
+                            anchors.centerIn: parent
+                            text: Strings.t("Amuseic.Settings.Appearance.FontFollowThemes")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 12
+                            font.weight: parent.selected ? Font.DemiBold : Font.Normal
+                            color: parent.selected ? Theme.systemPrimary : Theme.systemSecondary
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: Theme.useSystemFont = false
+                        }
+                    }
+
+                    Rectangle {
+                        readonly property bool selected: Theme.useSystemFont
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        radius: 5
+                        color: selected ? (Theme.isDark ? "#3c3c42" : "#ffffff") : "transparent"
+                        border.width: selected ? 1 : 0
+                        border.color: Theme.isDark ? "#22ffffff" : "#14000000"
+
+                        Text {
+                            id: fontSystemLabel
+                            anchors.centerIn: parent
+                            text: Strings.t("Amuseic.Settings.Appearance.FontSystem")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 12
+                            font.weight: parent.selected ? Font.DemiBold : Font.Normal
+                            color: parent.selected ? Theme.systemPrimary : Theme.systemSecondary
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: Theme.useSystemFont = true
+                        }
+                    }
+                }
+            }
+        }
     }
 
     SettingsInsetGroup {

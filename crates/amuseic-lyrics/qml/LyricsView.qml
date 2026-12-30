@@ -11,6 +11,7 @@ Item {
     property bool active: true
     property var offscreenFrameHost: null
     property real baseFontSize: fullscreenMode ? 38 : 28
+    property string fontFamily: ""
     property real scrollPaddingTopRatio: -1
     property real fixedScrollPaddingTopPx: -1
     property real lineGapRatio: 0.4
@@ -75,6 +76,7 @@ Item {
             active: root.active
             offscreenFrameHost: root.offscreenFrameHost
             baseFontSize: root.baseFontSize
+            fontFamily: root.fontFamily.length > 0 ? root.fontFamily : Qt.application.font.family
             scrollPaddingTopRatio: root.scrollPaddingTopRatio
             fixedScrollPaddingTopPx: root.fixedScrollPaddingTopPx
             lineGapRatio: root.lineGapRatio
@@ -103,6 +105,7 @@ Item {
             active: root.active
             offscreenFrameHost: root.offscreenFrameHost
             baseFontSize: root.baseFontSize
+            fontFamily: root.fontFamily
             blurInactiveEnabled: root.blurInactiveEnabled
             relaxScroll: root.relaxScroll
             compactPronunciation: root.compactPronunciation

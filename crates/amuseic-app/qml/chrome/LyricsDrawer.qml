@@ -139,6 +139,7 @@ Item {
             defaultLyricColor: root.effFg
             active: root.visible
             baseFontSize: Theme.lyricsFontSize
+            fontFamily: Typography.fontFamily
             blurInactiveEnabled: Theme.lyricsBlurInactive
             replaceWithRomanization: Theme.lyricsLargerTextMode === "romanization"
             relaxScroll: true

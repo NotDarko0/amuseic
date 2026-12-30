@@ -144,6 +144,7 @@ Window {
                 fullscreenMode: true
                 active: win.visible && win.hasLyrics
                 baseFontSize: Math.max(24, Math.min(64, Math.round(42 * Math.max(0.7, Math.min(1.4, win.width / 1280.0)))))
+                fontFamily: Typography.fontFamily
                 blurInactiveEnabled: Theme.lyricsBlurInactive
                 relaxScroll: Theme.lyricsRelaxScroll
                 compactPronunciation: Theme.lyricsCompactPronunciation

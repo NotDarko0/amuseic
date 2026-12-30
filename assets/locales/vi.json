@@ -1495,6 +1495,18 @@
     "description": "",
     "value": "Bị tắt bởi giao diện đang dùng"
   },
+  "Amuseic.Settings.Appearance.Font": {
+    "description": "Row label in Appearance settings for choosing between theme fonts and the system font.",
+    "value": "Phông chữ"
+  },
+  "Amuseic.Settings.Appearance.FontFollowThemes": {
+    "description": "Segmented button option in Appearance settings to use the active theme's font (falling back to the default theme font).",
+    "value": "Theo chủ đề"
+  },
+  "Amuseic.Settings.Appearance.FontSystem": {
+    "description": "Segmented button option in Appearance settings to override theme fonts with the operating system font.",
+    "value": "Hệ thống"
+  },
   "Amuseic.Settings.Appearance.GitHubInstallDesc": {
     "description": "Helper description explaining accepted GitHub repository formats for installing a community theme.",
     "value": "Cài đặt giao diện cộng đồng từ kho lưu trữ GitHub (owner/repo, owner/repo@branch hoặc URL GitHub đầy đủ)."

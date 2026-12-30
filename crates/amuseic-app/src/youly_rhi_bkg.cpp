@@ -3989,6 +3989,32 @@ extern "C" void amuseic_configure_platform_fonts() {
         QFont::insertSubstitutions(QStringLiteral("SF Pro Display"), macFallbacks.fallbacks);
     }
 #endif
+
+    // Register bundled default theme fonts (Inter + Noto Sans Arabic) and wire
+    // cross-script substitutions so Inter renders Latin, Noto Sans Arabic renders
+    // Arabic, and CJK/other scripts fall back to 100% OS-native system fonts.
+    QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/Inter-Variable.ttf"));
+    QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/Inter-Italic-Variable.ttf"));
+    QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/NotoSansArabic-Variable.ttf"));
+
+    QStringList interFallbacks;
+    const bool hasNotoArabic = QFontDatabase::hasFamily(QStringLiteral("Noto Sans Arabic"));
+    if (hasNotoArabic) {
+        interFallbacks.append(QStringLiteral("Noto Sans Arabic"));
+    }
+#ifdef __APPLE__
+    for (const QString &fam : macFallbacks.fallbacks) {
+        if (!interFallbacks.contains(fam)) {
+            interFallbacks.append(fam);
+        }
+    }
+    if (hasNotoArabic && !macFallbacks.fallbacks.isEmpty()) {
+        QFont::insertSubstitutions(QStringLiteral("Noto Sans Arabic"), macFallbacks.fallbacks);
+    }
+#endif
+    if (!interFallbacks.isEmpty()) {
+        QFont::insertSubstitutions(QStringLiteral("Inter"), interFallbacks);
+    }
 }
 
 extern "C" void amuseic_clear_image_cache() {

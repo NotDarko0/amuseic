@@ -702,6 +702,7 @@ Window {
                     defaultLyricColor: card.fgPrimary
                     active: miniWin.visible && miniWin.paneMode === "lyrics"
                     baseFontSize: 22
+                    fontFamily: Typography.fontFamily
                     blurInactiveEnabled: Theme.lyricsBlurInactive
                     relaxScroll: true
                     compactPronunciation: Theme.lyricsCompactPronunciation

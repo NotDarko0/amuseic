@@ -127,6 +127,7 @@ Item {
                 active: tvWin.visible
                 offscreenFrameHost: tvEncoder
                 baseFontSize: Math.round(42 * tvWin.uiScale)
+                fontFamily: Typography.fontFamily
                 blurInactiveEnabled: Theme.lyricsBlurInactive
                 relaxScroll: Theme.lyricsRelaxScroll
                 compactPronunciation: Theme.lyricsCompactPronunciation

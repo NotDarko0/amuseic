@@ -14,6 +14,7 @@ Item {
     property bool active: true
     property var offscreenFrameHost: null
     property real baseFontSize: fullscreenMode ? 38 : 28
+    property string fontFamily: ""
     property color defaultLyricColor: "#ffffff"
     property bool blurInactiveEnabled: true
     property bool relaxScroll: false
@@ -366,12 +367,13 @@ Item {
         id: bridgedTheme
         readonly property var base: officialThemeLoader.item
         readonly property bool isMac: Qt.platform.os === "osx"
-        readonly property string fontFamily: isMac
-            ? (base ? base.fontFamily : "SF Pro Display")
-            : Qt.application.font.family
-        readonly property string arabicFontFamily: isMac
-            ? (base ? base.arabicFontFamily : "SF Arabic")
-            : Qt.application.font.family
+        readonly property bool useCustomFamily: root.fontFamily.length > 0 && root.fontFamily !== Qt.application.font.family
+        readonly property string fontFamily: useCustomFamily
+            ? root.fontFamily
+            : (isMac ? (base ? base.fontFamily : "SF Pro Display") : Qt.application.font.family)
+        readonly property string arabicFontFamily: useCustomFamily
+            ? (root.fontFamily === "Inter" ? "Noto Sans Arabic" : root.fontFamily)
+            : (isMac ? (base ? base.arabicFontFamily : "SF Arabic") : Qt.application.font.family)
         readonly property real lyricsWidthCoefficient: 1.0
         readonly property real lyricsLineHeight: base ? base.lyricsLineHeight : 1.207
         readonly property real titlebarHeight: 0
