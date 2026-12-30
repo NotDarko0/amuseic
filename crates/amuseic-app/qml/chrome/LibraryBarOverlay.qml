@@ -230,7 +230,7 @@ Item {
                     text: root.libraryPage ? root.libraryPage.searchQuery : ""
                     onTextEdited: if (root.libraryPage) root.libraryPage.searchQuery = text
                     font.family: Typography.fontFamily
-                    font.pixelSize: Typography.bodySize
+                    font.pixelSize: Typography.calloutSize
                     color: Theme.systemPrimary
                     clip: true
                     selectByMouse: true

@@ -850,7 +850,7 @@ ColumnLayout {
                                 text: root.searchQuery
                                 onTextEdited: root.searchQuery = text
                                 font.family: Typography.fontFamily
-                                font.pixelSize: Typography.bodySize
+                                font.pixelSize: Typography.calloutSize
                                 color: Theme.systemPrimary
                                 clip: true
                                 selectByMouse: true

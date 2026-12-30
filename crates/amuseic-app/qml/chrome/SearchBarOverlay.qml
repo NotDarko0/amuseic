@@ -178,7 +178,7 @@ Item {
                     Layout.fillWidth: true
                     verticalAlignment: TextInput.AlignVCenter
                     font.family: Typography.fontFamily
-                    font.pixelSize: Typography.bodySize
+                    font.pixelSize: Typography.calloutSize
                     color: Theme.systemPrimary
                     clip: true
                     selectByMouse: true
