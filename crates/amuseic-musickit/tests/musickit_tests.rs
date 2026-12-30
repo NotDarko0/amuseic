@@ -14,7 +14,7 @@ use amuseic_playback::{
     PlaybackError, PlaybackEvent,
 };
 use serde_json::json;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -75,6 +75,9 @@ fn make_wav_file(name: &str) -> std::path::PathBuf {
 struct CountingBackend {
     clears: AtomicUsize,
     volumes: Mutex<Vec<f32>>,
+    position: AtomicU64,
+    /// Hold this lock to keep `load` pending.
+    load_hold: tokio::sync::Mutex<()>,
     tx: tokio::sync::broadcast::Sender<PlaybackEvent>,
 }
 
@@ -84,6 +87,8 @@ impl CountingBackend {
         Self {
             clears: AtomicUsize::new(0),
             volumes: Mutex::new(Vec::new()),
+            position: AtomicU64::new(0),
+            load_hold: tokio::sync::Mutex::new(()),
             tx,
         }
     }
@@ -91,7 +96,11 @@ impl CountingBackend {
 
 impl PlaybackBackend for CountingBackend {
     fn load(&self, _source: LoadSource) -> BoxFuture<'_, Result<(), PlaybackError>> {
-        Box::pin(async { Ok(()) })
+        Box::pin(async {
+            let _held = self.load_hold.lock().await;
+            self.position.store(0, Ordering::SeqCst);
+            Ok(())
+        })
     }
     fn play(&self) -> BoxFuture<'_, Result<(), PlaybackError>> {
         Box::pin(async { Ok(()) })
@@ -102,8 +111,11 @@ impl PlaybackBackend for CountingBackend {
     fn stop(&self) -> BoxFuture<'_, Result<(), PlaybackError>> {
         Box::pin(async { Ok(()) })
     }
-    fn seek(&self, _position_ms: u64) -> BoxFuture<'_, Result<(), PlaybackError>> {
-        Box::pin(async { Ok(()) })
+    fn seek(&self, position_ms: u64) -> BoxFuture<'_, Result<(), PlaybackError>> {
+        Box::pin(async move {
+            self.position.store(position_ms, Ordering::SeqCst);
+            Ok(())
+        })
     }
     fn set_volume(&self, volume: f32) -> BoxFuture<'_, Result<(), PlaybackError>> {
         Box::pin(async move {
@@ -115,7 +127,7 @@ impl PlaybackBackend for CountingBackend {
         BackendState::Idle
     }
     fn position_ms(&self) -> u64 {
-        0
+        self.position.load(Ordering::SeqCst)
     }
     fn duration_ms(&self) -> u64 {
         0
@@ -914,6 +926,89 @@ async fn seek_ms_emits_scrub_begin_and_updates_start_position() {
     );
 
     let _ = std::fs::remove_file(wav1);
+}
+
+fn controller_with_backend(backend: Arc<CountingBackend>) -> Arc<MusicKitController> {
+    let http = reqwest::Client::new();
+    let sk = Arc::new(StoreKit::with_dependencies(
+        "dev-tok",
+        Arc::new(InMemoryCredentialStore::new()),
+        Reflector::with_domain_bases(http.clone(), Vec::new()),
+        http,
+        StoreKitEndpoints::default(),
+    ));
+    MusicKitController::new(
+        MusicKitInstance::new(MusicKitConfig::default(), sk),
+        Arc::new(AmpClient::with_base_url("http://127.0.0.1:1").unwrap()),
+        backend,
+        PlayActivityClient::new(reqwest::Client::new(), "http://127.0.0.1:1/play"),
+    )
+}
+
+async fn wait_for_state(ctrl: &MusicKitController, state: PlaybackStates) {
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while ctrl.snapshot().await.playback_state != state as i32 {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("player never reached {state:?}"));
+}
+
+#[tokio::test]
+async fn seek_while_loading_starts_the_track_at_the_seeked_position() {
+    let wav = make_wav_file("seek_loading");
+    let backend = Arc::new(CountingBackend::new());
+    let ctrl = controller_with_backend(backend.clone());
+
+    let hold = backend.load_hold.lock().await;
+    let start = tokio::spawn({
+        let ctrl = ctrl.clone();
+        let track = sample_track("1", &wav.to_string_lossy());
+        async move { ctrl.play_track_from(&track, 5_000).await }
+    });
+    wait_for_state(&ctrl, PlaybackStates::Loading).await;
+    ctrl.seek_ms(12_000).await.unwrap();
+    drop(hold);
+    start.await.unwrap().unwrap();
+
+    assert_eq!(backend.position_ms(), 12_000);
+    assert_eq!(ctrl.snapshot().await.position_ms, 12_000);
+    let _ = std::fs::remove_file(wav);
+}
+
+#[tokio::test]
+async fn seek_while_loading_does_not_carry_over_to_another_track() {
+    let wav = make_wav_file("seek_loading_switch");
+    let backend = Arc::new(CountingBackend::new());
+    let ctrl = controller_with_backend(backend.clone());
+    let track = |id| sample_track(id, &wav.to_string_lossy());
+
+    let hold = backend.load_hold.lock().await;
+    let start = tokio::spawn({
+        let ctrl = ctrl.clone();
+        let tracks = vec![track("1"), track("2")];
+        async move { ctrl.play_tracks(tracks, 0, false, None).await }
+    });
+    wait_for_state(&ctrl, PlaybackStates::Loading).await;
+    ctrl.seek_ms(12_000).await.unwrap();
+    let skip = tokio::spawn({
+        let ctrl = ctrl.clone();
+        async move { ctrl.next().await }
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while ctrl.snapshot().await.position_ms != 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("skipping must reset the position");
+    drop(hold);
+    start.await.unwrap().unwrap();
+    skip.await.unwrap().unwrap();
+
+    assert_eq!(backend.position_ms(), 0);
+    let _ = std::fs::remove_file(wav);
 }
 
 #[tokio::test]
