@@ -1832,8 +1832,9 @@ ApplicationWindow {
                     }
 
                     // Other pages lay out shelves of unknown height, so emptying them would lose the scroll position.
+                    // The artists split view scrolls two lists of its own, which are not saved.
                     function parkLibraryPage() {
-                        if (!isLibraryRoute) return
+                        if (!isLibraryRoute || pageContent.isArtistsSplitRoute) return
                         if (pendingRestoreScrollY < 0) pendingRestoreScrollY = pageFlickable.contentY
                         pageModel.park()
                         deferredGcTimer.restart()
