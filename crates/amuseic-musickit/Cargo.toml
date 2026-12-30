@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 amuseic-api = { path = "../amuseic-api" }
+amuseic-apple-auth = { path = "../amuseic-apple-auth" }
 amuseic-core = { path = "../amuseic-core" }
 amuseic-playback = { path = "../amuseic-playback" }
 base64.workspace = true

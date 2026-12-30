@@ -1331,6 +1331,7 @@ mod auth;
 pub(crate) mod debug_server;
 mod ios_handoff;
 mod ios_handoff_receive;
+pub(crate) mod library_cli;
 mod library_export;
 pub(crate) mod library_sync;
 mod lyrics;
