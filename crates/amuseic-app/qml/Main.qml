@@ -1826,6 +1826,11 @@ ApplicationWindow {
                     readonly property bool shown: isActive || isPeeking
                     onShownChanged: shown ? pageModel.unpark() : parkLibraryPage()
 
+                    // Call later: a songs window is appended only after `loading_more` turns off.
+                    function parkIfHidden() {
+                        if (!shown) parkLibraryPage()
+                    }
+
                     // Other pages lay out shelves of unknown height, so emptying them would lose the scroll position.
                     function parkLibraryPage() {
                         if (!isLibraryRoute) return
@@ -1900,8 +1905,13 @@ ApplicationWindow {
 
                     PageModel {
                         id: pageModel
-                        onLoadingChanged: if (!loading && !entryHost.shown) entryHost.parkLibraryPage()
-                        onTracks_jsonChanged: entryHost.parsedTracks = root.safeJsonArray(pageModel.tracks_json)
+                        onLoadingChanged: Qt.callLater(entryHost.parkIfHidden)
+                        onLoading_moreChanged: Qt.callLater(entryHost.parkIfHidden)
+                        onShelves_jsonChanged: Qt.callLater(entryHost.parkIfHidden)
+                        onTracks_jsonChanged: {
+                            entryHost.parsedTracks = root.safeJsonArray(pageModel.tracks_json)
+                            Qt.callLater(entryHost.parkIfHidden)
+                        }
                         onLibrary_songs_found: (query, songs) => entryHost.foundSongs = { query: query, songs: root.withItemRatings(root.safeJsonArray(songs)) }
                         onLibrary_songs_appended: (songs) => entryHost.parsedTracks = entryHost.parsedTracks.concat(root.safeJsonArray(songs))
                         onResolved_route: (route) => {
