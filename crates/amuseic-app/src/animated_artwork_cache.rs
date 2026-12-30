@@ -376,8 +376,8 @@ fn rewrite_m3u8(text: &str, base_url: &str) -> String {
 
     let mut out = String::with_capacity(clean.len() + 256);
     let mut skip_next_uri = false;
-    let mut byte_range: Option<&str> = None;
-    for line in lines {
+    let mut byte_range_line: Option<usize> = None;
+    for (line_number, line) in lines.into_iter().enumerate() {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             out.push('\n');
@@ -389,8 +389,8 @@ fn rewrite_m3u8(text: &str, base_url: &str) -> String {
                 skip_next_uri = true;
                 continue;
             }
-            if let Some(range) = trimmed.strip_prefix("#EXT-X-BYTERANGE:") {
-                byte_range = Some(range);
+            if trimmed.starts_with("#EXT-X-BYTERANGE:") {
+                byte_range_line = Some(line_number);
             }
             if line.contains("URI=\"") {
                 out.push_str(&rewrite_uri_attributes(line, base_url));
@@ -406,9 +406,8 @@ fn rewrite_m3u8(text: &str, base_url: &str) -> String {
             let resolved = resolve_url(base_url, trimmed);
             out.push_str(&proxy_path_for_upstream(&resolved));
             // FFmpeg 9.0 stops after the first of several segments that share one URL.
-            if let Some(range) = byte_range.take() {
-                out.push_str("?range=");
-                out.push_str(range);
+            if let Some(id) = byte_range_line.take() {
+                out.push_str(&format!("?segment={id}"));
             }
             out.push('\n');
         }
@@ -942,6 +941,7 @@ async fn handle_connection(mut sock: tokio::net::TcpStream, state: Arc<CacheStat
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
 
     fn temp_dir(tag: &str) -> PathBuf {
         let unique = std::time::SystemTime::now()
@@ -995,17 +995,22 @@ mod tests {
             #EXT-X-BYTERANGE:228229@878\n\
             clip.mp4\n\
             #EXTINF:3.33333,\n\
-            #EXT-X-BYTERANGE:221702@229107\n\
+            #EXT-X-BYTERANGE:221702\n\
+            clip.mp4\n\
+            #EXTINF:3.33333,\n\
+            #EXT-X-BYTERANGE:221702\n\
             clip.mp4\n\
             #EXT-X-ENDLIST\n";
 
         let rewritten = rewrite_m3u8(playlist, "https://example.com/a/clip.m3u8");
         let segments: Vec<&str> = rewritten.lines().filter(|l| !l.starts_with('#')).collect();
 
-        assert_eq!(segments.len(), 2);
-        assert_ne!(segments[0], segments[1]);
-        let file = |url: &str| url.split('?').next().map(str::to_owned);
-        assert_eq!(file(segments[0]), file(segments[1]));
+        let urls: HashSet<&str> = segments.iter().copied().collect();
+        let files: HashSet<_> = segments.iter().map(|s| s.split('?').next()).collect();
+
+        assert_eq!(segments.len(), 3);
+        assert_eq!(urls.len(), 3);
+        assert_eq!(files.len(), 1);
     }
 
     #[tokio::test]
