@@ -2718,10 +2718,17 @@ pub async fn fetch_playable_video_with_drm(
                 resp.status()
             )));
         }
-        resp.bytes()
+        let partial = resp.status() == reqwest::StatusCode::PARTIAL_CONTENT;
+        let bytes = resp
+            .bytes()
             .await
             .map(|b| b.to_vec())
-            .map_err(|e| PlaybackError::Io(e.to_string()))
+            .map_err(|e| PlaybackError::Io(e.to_string()))?;
+        if !partial && let Some((len, off)) = byterange {
+            let end = off.saturating_add(len).min(bytes.len());
+            return Ok(bytes[off.min(bytes.len())..end].to_vec());
+        }
+        Ok(bytes)
     };
     let get_raw = |url: String| get_raw_range(url, None);
 
@@ -2828,6 +2835,12 @@ pub async fn fetch_playable_video_with_drm(
             cc_renditions.push(r);
         }
     }
+    eprintln!(
+        "[amuseic-subs] master parsed: {} subtitle rendition(s), {} closed-caption rendition(s), {} audio candidate(s)",
+        sub_renditions.len(),
+        cc_renditions.len(),
+        audio_candidates.len()
+    );
     tracing::info!(
         sub_renditions = sub_renditions.len(),
         cc_renditions = cc_renditions.len(),
@@ -2888,6 +2901,10 @@ pub async fn fetch_playable_video_with_drm(
                 let sub_pl_bytes = match get_raw(sr.uri.clone()).await {
                     Ok(b) => b,
                     Err(e) => {
+                        eprintln!(
+                            "[amuseic-subs] playlist fetch failed ({}/{}): {e}",
+                            sr.language, sr.name
+                        );
                         tracing::warn!(
                             lang = %sr.language,
                             name = %sr.name,
@@ -2915,6 +2932,14 @@ pub async fn fetch_playable_video_with_drm(
                     ..
                 }) = parse_m3u8(&sr.uri, &sub_pl_text)
                 {
+                    eprintln!(
+                        "[amuseic-subs] rendition {}/{}: {} seg(s), encrypted={is_encrypted}, method={:?}, has_init={}",
+                        sr.language,
+                        sr.name,
+                        segments.len(),
+                        key_method,
+                        init_uri.is_some()
+                    );
                     let sub_encryption = if is_encrypted {
                         let raw_init = match init_uri {
                             Some(u) => {
@@ -2923,6 +2948,10 @@ pub async fn fetch_playable_video_with_drm(
                                 match get_raw_range(u, range).await {
                                     Ok(bytes) => Some(bytes),
                                     Err(e) => {
+                                        eprintln!(
+                                            "[amuseic-subs] init fetch failed ({}/{}): {e}",
+                                            sr.language, sr.name
+                                        );
                                         tracing::warn!(
                                             lang = %sr.language,
                                             name = %sr.name,
@@ -2957,6 +2986,10 @@ pub async fn fetch_playable_video_with_drm(
                         {
                             Ok(enc) => Some(enc),
                             Err(e) => {
+                                eprintln!(
+                                    "[amuseic-subs] DRM key acquire failed ({}/{}): {e}",
+                                    sr.language, sr.name
+                                );
                                 tracing::warn!(
                                     lang = %sr.language,
                                     name = %sr.name,
@@ -2997,6 +3030,10 @@ pub async fn fetch_playable_video_with_drm(
                             ) {
                                 Ok(bytes) => bytes,
                                 Err(e) => {
+                                    eprintln!(
+                                        "[amuseic-subs] segment decrypt failed ({}/{}): {e}",
+                                        sr.language, sr.name
+                                    );
                                     tracing::warn!(
                                         lang = %sr.language,
                                         name = %sr.name,
@@ -3013,11 +3050,23 @@ pub async fn fetch_playable_video_with_drm(
                     }
                     cues
                 } else {
+                    eprintln!(
+                        "[amuseic-subs] non-m3u8/unparsed playlist ({}/{}), {} bytes",
+                        sr.language,
+                        sr.name,
+                        sub_pl_bytes.len()
+                    );
                     parse_subtitle_payload(&sub_pl_bytes)
                 };
                 all_cues.sort_by_key(|c| c.start_ms);
                 all_cues.dedup_by(|a, b| a.start_ms == b.start_ms && a.text == b.text);
                 if all_cues.is_empty() {
+                    eprintln!(
+                        "[amuseic-subs] rendition {}/{} yielded 0 cues ({} bytes)",
+                        sr.language,
+                        sr.name,
+                        sub_pl_bytes.len()
+                    );
                     tracing::warn!(
                         lang = %sr.language,
                         name = %sr.name,
@@ -3026,6 +3075,12 @@ pub async fn fetch_playable_video_with_drm(
                     );
                     return None;
                 }
+                eprintln!(
+                    "[amuseic-subs] loaded {}/{}: {} cues",
+                    sr.language,
+                    sr.name,
+                    all_cues.len()
+                );
                 tracing::info!(
                     lang = %sr.language,
                     name = %sr.name,
@@ -3047,9 +3102,13 @@ pub async fn fetch_playable_video_with_drm(
             .await;
             fetched_tracks.into_iter().flatten().collect::<Vec<_>>()
         };
-        tokio::time::timeout(std::time::Duration::from_millis(8000), work)
-            .await
-            .unwrap_or_default()
+        match tokio::time::timeout(std::time::Duration::from_millis(8000), work).await {
+            Ok(tracks) => tracks,
+            Err(_) => {
+                eprintln!("[amuseic-subs] timed out after 8000ms fetching subtitle tracks");
+                Vec::new()
+            }
+        }
     };
 
     let (video_res, audio_res, subtitles) = tokio::join!(video_fut, audio_fut, subs_fut);
