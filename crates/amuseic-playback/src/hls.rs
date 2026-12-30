@@ -2465,6 +2465,7 @@ async fn prepare_lazy_media_track(
     prefix: &str,
     source: &LoadSource,
     cdm: &WidevineCdmManager,
+    fairplay: &FairPlayCdmManager,
 ) -> Result<PreparedLazyTrack, PlaybackError> {
     let bearer_token = source.bearer_token.as_deref();
     let user_token = source.user_token.as_deref();
@@ -2524,7 +2525,7 @@ async fn prepare_lazy_media_track(
         return Err(PlaybackError::HlsParse("expected media playlist".into()));
     };
 
-    if is_encrypted && !cdm.is_loaded() {
+    if is_encrypted && !cdm.is_loaded() && !fairplay.is_loaded() {
         return Err(PlaybackError::DrmRequired(
             key_method.unwrap_or_else(|| "encrypted video HLS track".into()),
         ));
@@ -2539,47 +2540,22 @@ async fn prepare_lazy_media_track(
     };
 
     let (plain_init, track_crypto) = if is_encrypted && !raw_init.is_empty() {
-        let wv_entry = keys.iter().find(|k| {
-            k.keyformat
-                .as_deref()
-                .is_some_and(|kf| kf.to_ascii_lowercase().contains(WIDEVINE_KEYFORMAT))
-        });
-        let active_key_uri = wv_entry
-            .and_then(|k| k.uri.clone())
-            .or(key_uri)
-            .unwrap_or_default();
-        let mut pssh_candidates = Vec::new();
-        if let Some(b64_part) = active_key_uri.split_once(";base64,").map(|(_, b)| b)
-            && let Ok(decoded) = B64.decode(b64_part.trim())
-        {
-            pssh_candidates.push(decoded);
-        }
-        pssh_candidates.extend(cenc::extract_pssh_boxes(&raw_init));
-        if pssh_candidates.is_empty()
-            && let Ok((_, Some(def))) = cenc::parse_and_unencrypt_init(&raw_init)
-        {
-            pssh_candidates.push(crate::widevine_cdm::build_pssh_box_from_kid(
-                &def.default_kid,
-            ));
-        }
-        let key_server = source
-            .key_server_url
-            .as_deref()
-            .filter(|s| !s.is_empty())
-            .unwrap_or(DEFAULT_APPLE_KEY_SERVER);
-        let content_keys = acquire_keys_with_fallback(
+        let (unenc_init, tenc_defaults) = cenc::parse_and_unencrypt_init(&raw_init)?;
+        let encryption = acquire_hls_encryption(
             cdm,
+            fairplay,
             client,
-            &pssh_candidates,
-            &active_key_uri,
-            key_server,
+            &keys,
+            key_uri.as_deref(),
+            key_method.as_deref(),
+            Some(&raw_init),
+            tenc_defaults,
             source,
             bearer_token,
             user_token,
         )
         .await?;
-        let (unenc_init, defaults) = cenc::parse_and_unencrypt_init(&raw_init)?;
-        let Some(def) = defaults else {
+        let Some(def) = encryption.defaults else {
             return Err(PlaybackError::DrmRequired(
                 "init segment missing sinf/tenc encryption defaults".into(),
             ));
@@ -2588,7 +2564,8 @@ async fn prepare_lazy_media_track(
             unenc_init,
             Some(Arc::new(LazyTrackCrypto {
                 defaults: def,
-                keys: content_keys,
+                keys: encryption.keys,
+                fairplay_templates: encryption.fairplay_templates,
             })),
         )
     } else {
@@ -2654,6 +2631,16 @@ pub async fn fetch_playable_video_with_cdm(
     client: &Client,
     source: &LoadSource,
     cdm: &WidevineCdmManager,
+) -> Result<ResolvedVideoPlayback, PlaybackError> {
+    let fairplay = FairPlayCdmManager::new();
+    fetch_playable_video_with_drm(client, source, cdm, &fairplay).await
+}
+
+pub async fn fetch_playable_video_with_drm(
+    client: &Client,
+    source: &LoadSource,
+    cdm: &WidevineCdmManager,
+    fairplay: &FairPlayCdmManager,
 ) -> Result<ResolvedVideoPlayback, PlaybackError> {
     let source_url = source.url.as_str();
     let bearer_token = source.bearer_token.as_deref();
@@ -2818,7 +2805,8 @@ pub async fn fetch_playable_video_with_cdm(
         "parsed HLS video media renditions"
     );
 
-    let video_fut = prepare_lazy_media_track(client, &chosen_video.uri, "video", source, cdm);
+    let video_fut =
+        prepare_lazy_media_track(client, &chosen_video.uri, "video", source, cdm, fairplay);
     let audio_fut = async {
         let prepared: Vec<(
             String,
@@ -2827,8 +2815,15 @@ pub async fn fetch_playable_video_with_cdm(
         )> = stream::iter(audio_candidates.into_iter().enumerate())
             .map(|(idx, rendition)| async move {
                 let prefix = format!("audio_{idx}");
-                let res =
-                    prepare_lazy_media_track(client, &rendition.uri, &prefix, source, cdm).await;
+                let res = prepare_lazy_media_track(
+                    client,
+                    &rendition.uri,
+                    &prefix,
+                    source,
+                    cdm,
+                    fairplay,
+                )
+                .await;
                 (prefix, rendition, res)
             })
             .buffered(4)
@@ -2856,87 +2851,170 @@ pub async fn fetch_playable_video_with_cdm(
     };
     let subs_fut = async {
         let work = async {
-            let fetched_tracks: Vec<Option<SubtitleTrack>> =
-                stream::iter(sub_renditions.into_iter().take(12))
-                    .map(|sr| async move {
-                        let sub_pl_bytes = match get_raw(sr.uri.clone()).await {
-                            Ok(b) => b,
+            let fetched_tracks: Vec<Option<SubtitleTrack>> = stream::iter(
+                sub_renditions.into_iter().take(12),
+            )
+            .map(|sr| async move {
+                let sub_pl_bytes = match get_raw(sr.uri.clone()).await {
+                    Ok(b) => b,
+                    Err(e) => {
+                        tracing::warn!(
+                            lang = %sr.language,
+                            name = %sr.name,
+                            err = %e,
+                            "failed to fetch subtitle playlist"
+                        );
+                        return None;
+                    }
+                };
+                let sub_pl_text = String::from_utf8_lossy(&sub_pl_bytes);
+                let trimmed_pl = sub_pl_text.trim_start_matches('\u{feff}').trim_start();
+                let mut all_cues = if trimmed_pl.starts_with("WEBVTT")
+                    || trimmed_pl.starts_with("<?xml")
+                    || trimmed_pl.starts_with("<tt")
+                {
+                    parse_subtitle_payload(&sub_pl_bytes)
+                } else if let Ok(HlsPlaylist::Media {
+                    init_uri,
+                    init_byterange,
+                    segments,
+                    is_encrypted,
+                    key_method,
+                    key_uri,
+                    keys,
+                    ..
+                }) = parse_m3u8(&sr.uri, &sub_pl_text)
+                {
+                    let sub_encryption = if is_encrypted {
+                        let raw_init = match init_uri {
+                            Some(u) => {
+                                let range =
+                                    init_byterange.map(|(len, off)| (len, off.unwrap_or(0)));
+                                match get_raw_range(u, range).await {
+                                    Ok(bytes) => Some(bytes),
+                                    Err(e) => {
+                                        tracing::warn!(
+                                            lang = %sr.language,
+                                            name = %sr.name,
+                                            err = %e,
+                                            "failed to fetch encrypted subtitle init segment"
+                                        );
+                                        return None;
+                                    }
+                                }
+                            }
+                            None => None,
+                        };
+                        let tenc_defaults = raw_init.as_deref().and_then(|init| {
+                            cenc::parse_and_unencrypt_init(init)
+                                .ok()
+                                .and_then(|(_, def)| def)
+                        });
+                        match acquire_hls_encryption(
+                            cdm,
+                            fairplay,
+                            client,
+                            &keys,
+                            key_uri.as_deref(),
+                            key_method.as_deref(),
+                            raw_init.as_deref(),
+                            tenc_defaults,
+                            source,
+                            bearer_token,
+                            user_token,
+                        )
+                        .await
+                        {
+                            Ok(enc) => Some(enc),
                             Err(e) => {
                                 tracing::warn!(
                                     lang = %sr.language,
                                     name = %sr.name,
                                     err = %e,
-                                    "failed to fetch subtitle playlist"
+                                    "failed to acquire DRM keys for subtitle rendition"
                                 );
                                 return None;
                             }
-                        };
-                        let sub_pl_text = String::from_utf8_lossy(&sub_pl_bytes);
-                        let trimmed_pl = sub_pl_text.trim_start_matches('\u{feff}').trim_start();
-                        let mut all_cues = if trimmed_pl.starts_with("WEBVTT")
-                            || trimmed_pl.starts_with("<?xml")
-                            || trimmed_pl.starts_with("<tt")
-                        {
-                            parse_subtitle_payload(&sub_pl_bytes)
-                        } else if let Ok(HlsPlaylist::Media { segments, .. }) =
-                            parse_m3u8(&sr.uri, &sub_pl_text)
-                        {
-                            let mut next_offset = 0usize;
-                            let seg_reqs: Vec<(String, Option<(usize, usize)>)> = segments
-                                .into_iter()
-                                .map(|s| {
-                                    let resolved_br = s.byterange.map(|(len, opt_off)| {
-                                        let off = opt_off.unwrap_or(next_offset);
-                                        next_offset = off.saturating_add(len);
-                                        (len, off)
-                                    });
-                                    (s.uri, resolved_br)
-                                })
-                                .collect();
-                            let fetched: Vec<Result<Vec<u8>, PlaybackError>> =
-                                stream::iter(seg_reqs)
-                                    .map(|(u, br)| get_raw_range(u, br))
-                                    .buffered(6)
-                                    .collect()
-                                    .await;
-                            let mut cues = Vec::new();
-                            for chunk in fetched.into_iter().flatten() {
-                                cues.extend(parse_subtitle_payload(&chunk));
-                            }
-                            cues
-                        } else {
-                            parse_subtitle_payload(&sub_pl_bytes)
-                        };
-                        all_cues.sort_by_key(|c| c.start_ms);
-                        all_cues.dedup_by(|a, b| a.start_ms == b.start_ms && a.text == b.text);
-                        if all_cues.is_empty() {
-                            tracing::warn!(
-                                lang = %sr.language,
-                                name = %sr.name,
-                                bytes = sub_pl_bytes.len(),
-                                "subtitle rendition yielded 0 cues"
-                            );
-                            return None;
                         }
-                        tracing::info!(
-                            lang = %sr.language,
-                            name = %sr.name,
-                            cues = all_cues.len(),
-                            "loaded video subtitle track"
-                        );
-                        Some(SubtitleTrack {
-                            language: sr.language,
-                            name: if sr.name.is_empty() {
-                                "Subtitles".into()
-                            } else {
-                                sr.name
-                            },
-                            cues: all_cues,
+                    } else {
+                        None
+                    };
+                    let mut next_offset = 0usize;
+                    let seg_reqs: Vec<(String, Option<(usize, usize)>)> = segments
+                        .into_iter()
+                        .map(|s| {
+                            let resolved_br = s.byterange.map(|(len, opt_off)| {
+                                let off = opt_off.unwrap_or(next_offset);
+                                next_offset = off.saturating_add(len);
+                                (len, off)
+                            });
+                            (s.uri, resolved_br)
                         })
-                    })
-                    .buffered(6)
-                    .collect()
-                    .await;
+                        .collect();
+                    let fetched: Vec<Result<Vec<u8>, PlaybackError>> = stream::iter(seg_reqs)
+                        .map(|(u, br)| get_raw_range(u, br))
+                        .buffered(6)
+                        .collect()
+                        .await;
+                    let mut cues = Vec::new();
+                    for chunk in fetched.into_iter().flatten() {
+                        let plain = if let Some(ref enc) = sub_encryption {
+                            match cenc::decrypt_fragment_buffer_with_temari(
+                                &chunk,
+                                enc.defaults.as_ref(),
+                                &enc.keys,
+                                &enc.fairplay_templates,
+                            ) {
+                                Ok(bytes) => bytes,
+                                Err(e) => {
+                                    tracing::warn!(
+                                        lang = %sr.language,
+                                        name = %sr.name,
+                                        err = %e,
+                                        "failed to decrypt subtitle segment"
+                                    );
+                                    continue;
+                                }
+                            }
+                        } else {
+                            chunk
+                        };
+                        cues.extend(parse_subtitle_payload(&plain));
+                    }
+                    cues
+                } else {
+                    parse_subtitle_payload(&sub_pl_bytes)
+                };
+                all_cues.sort_by_key(|c| c.start_ms);
+                all_cues.dedup_by(|a, b| a.start_ms == b.start_ms && a.text == b.text);
+                if all_cues.is_empty() {
+                    tracing::warn!(
+                        lang = %sr.language,
+                        name = %sr.name,
+                        bytes = sub_pl_bytes.len(),
+                        "subtitle rendition yielded 0 cues"
+                    );
+                    return None;
+                }
+                tracing::info!(
+                    lang = %sr.language,
+                    name = %sr.name,
+                    cues = all_cues.len(),
+                    "loaded video subtitle track"
+                );
+                Some(SubtitleTrack {
+                    language: sr.language,
+                    name: if sr.name.is_empty() {
+                        "Subtitles".into()
+                    } else {
+                        sr.name
+                    },
+                    cues: all_cues,
+                })
+            })
+            .buffered(6)
+            .collect()
+            .await;
             fetched_tracks.into_iter().flatten().collect::<Vec<_>>()
         };
         tokio::time::timeout(std::time::Duration::from_millis(8000), work)

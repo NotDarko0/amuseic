@@ -315,11 +315,7 @@ pub fn normalize_row_x(row: &mut [MeasuredWordPayload], line: &TimedLine, track:
     for (i, w) in row.iter_mut().enumerate() {
         let mut rx = fallback_x;
         if rtls[i] == row_rtl {
-            let edge = if row_rtl {
-                w.row_x + w.width
-            } else {
-                w.row_x
-            };
+            let edge = if row_rtl { w.row_x + w.width } else { w.row_x };
             let native = if row_rtl {
                 origin_edge - edge
             } else {
@@ -3247,9 +3243,21 @@ mod tests {
             },
         ];
         normalize_row_x(&mut row, line, 0);
-        assert!((row[0].row_x - 0.0).abs() < 1e-6, "piece 0 x={}", row[0].row_x);
-        assert!((row[1].row_x - 38.0).abs() < 1e-6, "piece 1 x={}", row[1].row_x);
-        assert!((row[2].row_x - 76.0).abs() < 1e-6, "piece 2 x={}", row[2].row_x);
+        assert!(
+            (row[0].row_x - 0.0).abs() < 1e-6,
+            "piece 0 x={}",
+            row[0].row_x
+        );
+        assert!(
+            (row[1].row_x - 38.0).abs() < 1e-6,
+            "piece 1 x={}",
+            row[1].row_x
+        );
+        assert!(
+            (row[2].row_x - 76.0).abs() < 1e-6,
+            "piece 2 x={}",
+            row[2].row_x
+        );
     }
 
     #[test]
@@ -3265,17 +3273,41 @@ mod tests {
         let mut engine = YouLyFrameEngine::default();
         engine.load_lyrics_json(payload).expect("load");
         let geoms = vec![
-            LineGeomPayload { offset_top: 100.0, offset_height: 80.0, bg_height: 0.0 },
-            LineGeomPayload { offset_top: 220.0, offset_height: 80.0, bg_height: 0.0 },
-            LineGeomPayload { offset_top: 340.0, offset_height: 80.0, bg_height: 0.0 },
+            LineGeomPayload {
+                offset_top: 100.0,
+                offset_height: 80.0,
+                bg_height: 0.0,
+            },
+            LineGeomPayload {
+                offset_top: 220.0,
+                offset_height: 80.0,
+                bg_height: 0.0,
+            },
+            LineGeomPayload {
+                offset_top: 340.0,
+                offset_height: 80.0,
+                bg_height: 0.0,
+            },
         ];
         engine.set_measured_geometry(Vec::new(), &geoms, 1200.0, 500.0, 0.0, 120.0, 32.0);
         let _ = engine.tick_playback(6000.0, 1000.0, 0.0, false, false, true);
 
         let reflow_geoms = vec![
-            LineGeomPayload { offset_top: 100.0, offset_height: 110.0, bg_height: 0.0 },
-            LineGeomPayload { offset_top: 250.0, offset_height: 110.0, bg_height: 0.0 },
-            LineGeomPayload { offset_top: 400.0, offset_height: 110.0, bg_height: 0.0 },
+            LineGeomPayload {
+                offset_top: 100.0,
+                offset_height: 110.0,
+                bg_height: 0.0,
+            },
+            LineGeomPayload {
+                offset_top: 250.0,
+                offset_height: 110.0,
+                bg_height: 0.0,
+            },
+            LineGeomPayload {
+                offset_top: 400.0,
+                offset_height: 110.0,
+                bg_height: 0.0,
+            },
         ];
         engine.sync_scroll_top_after_reflow(165.0);
         engine.set_measured_geometry(Vec::new(), &reflow_geoms, 1400.0, 500.0, 165.0, 120.0, 32.0);

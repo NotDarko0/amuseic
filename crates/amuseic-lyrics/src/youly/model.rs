@@ -1816,8 +1816,13 @@ mod tests {
         ];
 
         // Default (hide_phonetic_dup = false): "Mrs. " falls back to its original text.
-        let built = build_word_groups_and_syllables(&syllabus, &[], &AssembleOptions::default(), false);
-        let mrs = built.syllables.iter().find(|s| s.text.trim() == "Mrs.").expect("Mrs.");
+        let built =
+            build_word_groups_and_syllables(&syllabus, &[], &AssembleOptions::default(), false);
+        let mrs = built
+            .syllables
+            .iter()
+            .find(|s| s.text.trim() == "Mrs.")
+            .expect("Mrs.");
         assert_eq!(mrs.romanized_text.as_deref(), Some("Mrs. "));
 
         // With hide_phonetic_dup = true: "Mrs. " is hidden.

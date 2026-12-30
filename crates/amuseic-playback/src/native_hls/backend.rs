@@ -12,7 +12,7 @@ use crate::eq::{MuseicEqConfig, SharedEqEngine};
 use crate::fairplay::{FairPlayCdmManager, FairPlayKeyProvider};
 use crate::hls::{
     PreparedAudioStream, ResolvedVideoPlayback, decrypt_raw_hls_segment,
-    fetch_playable_audio_with_drm, fetch_playable_video_with_cdm, fetch_raw_hls_segment,
+    fetch_playable_audio_with_drm, fetch_playable_video_with_drm, fetch_raw_hls_segment,
     prepare_audio_stream_with_drm,
 };
 use crate::sing::{DEMUCS_SAMPLE_RATE, SharedSingEngine, SingModeEngine};
@@ -1162,7 +1162,9 @@ impl PlaybackBackend for NativeHlsBackend {
         &self,
         source: LoadSource,
     ) -> BoxFuture<'_, Result<ResolvedVideoPlayback, PlaybackError>> {
-        Box::pin(async move { fetch_playable_video_with_cdm(&self.http, &source, &self.cdm).await })
+        Box::pin(async move {
+            fetch_playable_video_with_drm(&self.http, &source, &self.cdm, &self.fairplay).await
+        })
     }
 
     fn subscribe(&self) -> broadcast::Receiver<PlaybackEvent> {

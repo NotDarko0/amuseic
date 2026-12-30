@@ -3,6 +3,7 @@ use crate::hls::should_send_apple_auth;
 use reqwest::Client;
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
+use temari::rounds::Template as TemariTemplate;
 
 const MAX_VIDEO_CACHE_BYTES: usize = 48 * 1024 * 1024;
 use std::sync::Arc;
@@ -38,6 +39,7 @@ pub struct VideoAudioTrack {
 pub struct LazyTrackCrypto {
     pub defaults: TrackEncryptionDefaults,
     pub keys: HashMap<[u8; 16], [u8; 16]>,
+    pub fairplay_templates: HashMap<[u8; 16], Arc<TemariTemplate>>,
 }
 
 #[derive(Clone)]
@@ -222,7 +224,13 @@ async fn fetch_and_cache_segment(
             }
             let raw = resp.bytes().await.ok()?.to_vec();
             let plain = if let Some(ref crypto) = seg.crypto {
-                cenc::decrypt_fragment_buffer(&raw, Some(&crypto.defaults), &crypto.keys).ok()?
+                cenc::decrypt_fragment_buffer_with_temari(
+                    &raw,
+                    Some(&crypto.defaults),
+                    &crypto.keys,
+                    &crypto.fairplay_templates,
+                )
+                .ok()?
             } else {
                 raw
             };
