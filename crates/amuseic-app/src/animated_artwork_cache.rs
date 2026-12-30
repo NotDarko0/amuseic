@@ -1,4 +1,5 @@
 use reqwest::Client;
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom};
 use std::net::TcpListener as StdTcpListener;
@@ -124,7 +125,8 @@ fn server_port(rt: &Handle) -> Option<u16> {
     })
 }
 
-pub fn cached_url(url: &str, rt: &Handle) -> String {
+/// The local address of an animated cover, in the smallest version that fills `px` pixels.
+pub fn cached_url(url: &str, px: u32, rt: &Handle) -> String {
     let trimmed = url.trim();
     if trimmed.is_empty()
         || (!trimmed.starts_with("http://") && !trimmed.starts_with("https://"))
@@ -137,7 +139,7 @@ pub fn cached_url(url: &str, rt: &Handle) -> String {
         return trimmed.to_owned();
     };
     format!(
-        "http://127.0.0.1:{port}{}",
+        "http://127.0.0.1:{port}{}?px={px}",
         proxy_path_for_upstream(trimmed)
     )
 }
@@ -413,6 +415,55 @@ fn rewrite_m3u8(text: &str, base_url: &str) -> String {
         }
     }
     out
+}
+
+fn stream_inf_attribute<'a>(line: &'a str, name: &str) -> Option<&'a str> {
+    line.split([':', ',']).find_map(|attribute| {
+        attribute
+            .trim()
+            .strip_prefix(name)
+            .and_then(|rest| rest.strip_prefix('='))
+    })
+}
+
+/// Leaves one version in a master playlist, because FFmpeg opens a decoder for every version listed.
+/// Returns `None` for a playlist that lists no versions with a resolution.
+fn keep_one_variant(text: &str, px: u32) -> Option<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let is_variant = |line: &str| line.starts_with("#EXT-X-STREAM-INF:");
+    let best = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| is_variant(line))
+        .filter_map(|(at, line)| {
+            let (width, height) = stream_inf_attribute(line, "RESOLUTION")?.split_once('x')?;
+            let side = width.parse::<u32>().ok()?.min(height.parse::<u32>().ok()?);
+            let bandwidth = stream_inf_attribute(line, "BANDWIDTH")?
+                .parse::<u64>()
+                .ok()?;
+            let missing = px.saturating_sub(side);
+            let h264 = line.contains("avc1");
+            Some((at, (Reverse(missing), Reverse(side), h264, bandwidth)))
+        })
+        .max_by_key(|(_, rank)| *rank)
+        .map(|(at, _)| at)?;
+
+    let mut out = String::new();
+    let mut in_dropped_variant = false;
+    for (at, line) in lines.iter().enumerate() {
+        if is_variant(line) {
+            in_dropped_variant = at != best;
+        }
+        if in_dropped_variant {
+            in_dropped_variant = line.starts_with('#') || line.is_empty();
+            continue;
+        }
+        if !line.starts_with("#EXT-X-I-FRAME-STREAM-INF:") {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    Some(out)
 }
 
 fn is_hls_playlist(url: &str, content_type: &str, body: &[u8]) -> bool {
@@ -838,6 +889,33 @@ fn parse_byte_range(header: &str, total: u64) -> Option<(u64, u64)> {
     Some((start, end))
 }
 
+async fn send_playlist(entry: DiskEntry, px: u32, method: &str, sock: &mut tokio::net::TcpStream) {
+    let content_type = entry.content_type.clone();
+    let len = entry.payload_len;
+    let mut payload = Vec::new();
+    if let Err(e) = copy_payload_range(entry, 0, len, &mut payload).await {
+        eprintln!("[amuseic-art-cache] reading a cached playlist failed: {e}");
+        let _ = sock
+            .write_all(b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            .await;
+        return;
+    }
+    if let Some(one) = std::str::from_utf8(&payload)
+        .ok()
+        .and_then(|text| keep_one_variant(text, px))
+    {
+        payload = one.into_bytes();
+    }
+    let hdr = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: public, max-age={DISK_TTL_SECS}\r\nConnection: close\r\n\r\n",
+        payload.len()
+    );
+    let _ = sock.write_all(hdr.as_bytes()).await;
+    if method != "HEAD" {
+        let _ = sock.write_all(&payload).await;
+    }
+}
+
 async fn handle_connection(mut sock: tokio::net::TcpStream, state: Arc<CacheState>) {
     let mut req_buf: Vec<u8> = Vec::with_capacity(2048);
     let mut chunk = [0u8; 2048];
@@ -907,6 +985,16 @@ async fn handle_connection(mut sock: tokio::net::TcpStream, state: Arc<CacheStat
             .await;
         return;
     };
+
+    let wanted_px = raw_path
+        .split_once("?px=")
+        .and_then(|(_, px)| px.parse::<u32>().ok());
+    if let Some(px) = wanted_px
+        && entry.content_type.to_ascii_lowercase().contains("mpegurl")
+    {
+        send_playlist(entry, px, method, &mut sock).await;
+        return;
+    }
 
     let total = entry.payload_len;
     if let Some(r_hdr) = range_hdr {
@@ -1011,6 +1099,37 @@ mod tests {
         assert_eq!(segments.len(), 3);
         assert_eq!(urls.len(), 3);
         assert_eq!(files.len(), 1);
+    }
+
+    #[test]
+    fn a_cover_plays_the_smallest_version_that_fills_it() {
+        let variant = |codec: &str, size: &str, bandwidth: u32, uri: &str| {
+            format!(
+                "#EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=9,BANDWIDTH={bandwidth},CODECS=\"{codec}\",RESOLUTION={size}\n{uri}\n"
+            )
+        };
+        let master = [
+            "#EXTM3U\n".to_owned(),
+            variant("avc1.64001f", "436x582", 100, "/small"),
+            variant("avc1.64001f", "486x648", 200, "/medium-low"),
+            variant("avc1.64001f", "486x648", 300, "/medium"),
+            variant("hvc1.2", "486x648", 400, "/medium-hevc"),
+            variant("avc1.64001f", "1080x1440", 900, "/large"),
+            "#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=1,URI=\"/i\"\n".to_owned(),
+        ]
+        .concat();
+        let chosen = |px| {
+            let playlist = keep_one_variant(&master, px).unwrap();
+            assert!(playlist.starts_with("#EXTM3U\n"));
+            let lines: Vec<_> = playlist.lines().map(str::to_owned).collect();
+            assert_eq!(lines.len(), 3, "{playlist}");
+            lines[2].clone()
+        };
+        assert_eq!(chosen(480), "/medium");
+        assert_eq!(chosen(486), "/medium");
+        assert_eq!(chosen(900), "/large");
+        assert_eq!(chosen(2400), "/large");
+        assert_eq!(keep_one_variant("#EXTM3U\n#EXTINF:4,\n/a.mp4\n", 480), None);
     }
 
     #[tokio::test]

@@ -1092,7 +1092,7 @@ QString artworkMemKey(const QUrl &url, const QSize &targetSize) {
 
 class ArtworkImageMemoryCache {
 public:
-    static constexpr size_t kMaxBytes = 24ull * 1024ull * 1024ull;
+    static constexpr size_t kMaxBytes = 8ull * 1024ull * 1024ull;
     // Skip caching very large decoded artworks (e.g. hero/backdrop) so they don't evict small UI thumbnails.
     static constexpr size_t kMaxEntryBytes = 2ull * 1024ull * 1024ull;
 
@@ -1590,13 +1590,81 @@ public:
     ~RoundedImageNode() override = default;
     std::shared_ptr<QSGTexture> texture;
 };
+
+/// Checks the covers of a window shortly after it draws, so a window at rest costs nothing.
+class ArtworkSweeper : public QObject {
+public:
+    explicit ArtworkSweeper(QQuickWindow *window) : QObject(window) {
+        m_timer.setSingleShot(true);
+        m_timer.setInterval(60);
+        connect(&m_timer, &QTimer::timeout, this, [this]() {
+            for (RoundedArtworkItem *item : std::as_const(m_items)) item->releaseOrRestorePicture();
+        });
+        connect(window, &QQuickWindow::afterAnimating, this, [this]() {
+            if (!m_timer.isActive()) m_timer.start();
+        });
+    }
+
+    static void add(QQuickWindow *window, RoundedArtworkItem *item) {
+        ArtworkSweeper *&sweeper = sweepers()[window];
+        if (!sweeper) {
+            sweeper = new ArtworkSweeper(window);
+            connect(window, &QObject::destroyed, [window]() { sweepers().remove(window); });
+        }
+        sweeper->m_items.insert(item);
+    }
+
+    static void remove(RoundedArtworkItem *item) {
+        for (ArtworkSweeper *sweeper : std::as_const(sweepers())) sweeper->m_items.remove(item);
+    }
+
+private:
+    static QHash<QObject *, ArtworkSweeper *> &sweepers() {
+        // Never destroyed: covers may outlive other statics at exit.
+        static auto *all = new QHash<QObject *, ArtworkSweeper *>;
+        return *all;
+    }
+
+    QTimer m_timer;
+    QSet<RoundedArtworkItem *> m_items;
+};
 }
 
 RoundedArtworkItem::RoundedArtworkItem(QQuickItem *parent) : QQuickItem(parent) {
     setFlag(ItemHasContents, true);
 }
 
+void RoundedArtworkItem::itemChange(ItemChange change, const ItemChangeData &data) {
+    if (change == ItemSceneChange) {
+        ArtworkSweeper::remove(this);
+        if (data.window) ArtworkSweeper::add(data.window, this);
+    }
+    QQuickItem::itemChange(change, data);
+}
+
+void RoundedArtworkItem::releaseOrRestorePicture() {
+    if (!m_ready || !window() || width() <= 0.0 || height() <= 0.0) return;
+    const QRectF at = mapRectToScene(boundingRect());
+    const QSizeF view = window()->size();
+    const auto isWithin = [&](qreal windows) {
+        const qreal padX = view.width() * windows;
+        const qreal padY = view.height() * windows;
+        return QRectF(QPointF(), view).adjusted(-padX, -padY, padX, padY).intersects(at);
+    };
+    if (m_released) {
+        if (isVisible() && isWithin(0.75)) startLoad();
+        return;
+    }
+    // A hidden page keeps what it shows on return.
+    if (!isWithin(isVisible() ? 1.25 : 0.25)) {
+        m_image = QImage();
+        m_released = true;
+        update();
+    }
+}
+
 RoundedArtworkItem::~RoundedArtworkItem() {
+    ArtworkSweeper::remove(this);
     if (QPointer<QNetworkReply> r = m_reply) {
         m_reply.clear();
         r->disconnect(this);
@@ -1662,6 +1730,7 @@ void RoundedArtworkItem::setArtistPictures(bool artistPictures) {
 
 void RoundedArtworkItem::startLoad() {
     ++m_loadGen;
+    m_released = false;
     if (QPointer<QNetworkReply> r = m_reply) {
         m_reply.clear();
         r->disconnect(this);
@@ -1819,6 +1888,10 @@ void RoundedArtworkItem::decodeAsync(const QByteArray &bytes, const QUrl &fetchU
 }
 
 QSGNode *RoundedArtworkItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
+    if (m_released) {
+        delete oldNode;
+        return nullptr;
+    }
     if (width() <= 0.0 || height() <= 0.0 || !window() || (m_image.isNull() && !oldNode)) {
         if (m_image.isNull() && m_ready && !m_source.isEmpty() && width() > 0.0 && height() > 0.0 && window()) {
             QMetaObject::invokeMethod(this, &RoundedArtworkItem::startLoad, Qt::QueuedConnection);

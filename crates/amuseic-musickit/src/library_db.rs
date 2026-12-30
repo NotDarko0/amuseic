@@ -986,11 +986,8 @@ impl LibraryDb {
         if let Some((_, songs)) = saved.as_ref().filter(|(at, _)| *at == stamp) {
             return Some(songs.clone());
         }
-        let tracks = query_items(&conn, 8, SongFilter::All).ok()?;
         let mut builder = SongListBuilder::default();
-        for t in &tracks {
-            builder.push(t);
-        }
+        for_each_item(&conn, 8, SongFilter::All, |track| builder.push(&track)).ok()?;
         let songs = Arc::new(builder.finish());
         *saved = Some((stamp, songs.clone()));
         Some(songs)
@@ -3019,6 +3016,18 @@ fn query_items(
     media_type: i64,
     filter: SongFilter<'_>,
 ) -> rusqlite::Result<Vec<TrackItem>> {
+    let mut items = Vec::new();
+    for_each_item(conn, media_type, filter, |item| items.push(item))?;
+    Ok(items)
+}
+
+/// Hands over one item at a time, so a whole library never sits in memory at once.
+fn for_each_item(
+    conn: &Connection,
+    media_type: i64,
+    filter: SongFilter<'_>,
+    visit: impl FnMut(TrackItem),
+) -> rusqlite::Result<()> {
     let (condition, value) = filter.condition();
     let mut stmt = conn.prepare(&format!(
         "SELECT
@@ -3168,7 +3177,8 @@ fn query_items(
         },
     )?;
 
-    Ok(rows.filter_map(Result::ok).collect())
+    rows.filter_map(Result::ok).for_each(visit);
+    Ok(())
 }
 
 fn stable_pid(namespace: &str, key: &str) -> i64 {

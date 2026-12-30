@@ -22,7 +22,7 @@ Item {
     readonly property string effectiveVideoUrl: ((root.height > root.width * 1.15 || (Window.window && Theme.isXSmall(Window.window.width))) && root.videoUrlMobile.length > 0)
         ? root.videoUrlMobile
         : root.videoUrl
-    readonly property string resolvedVideoUrl: root.effectiveVideoUrl.length > 0 ? Theme.cachedVideoUrl(root.effectiveVideoUrl) : ""
+    readonly property string resolvedVideoUrl: root.effectiveVideoUrl.length > 0 && root._lockedW > 0 ? Theme.cachedVideoUrl(root.effectiveVideoUrl, Math.max(root._lockedW, root._lockedH)) : ""
     property int cornerRadius: Theme.artworkRadius
     property bool circular: false
     property url placeholderIconSource: "qrc:/icons/brand/app-icon.svg"

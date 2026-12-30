@@ -50,6 +50,8 @@ pub enum ApiError {
     EmptyBody(String),
     #[error("failed to resolve AMP developerToken: {0}")]
     DeveloperToken(String),
+    #[error("invalid JSON: {0}")]
+    Json(#[from] serde_json::Error),
 }
 
 impl From<reqwest::Error> for ApiError {
@@ -84,15 +86,17 @@ fn is_retryable_http(err: &reqwest::Error) -> bool {
 
 #[derive(Debug, Clone)]
 struct CachedAmpResponse {
-    response: AmpResponse,
+    // Encoded: a parsed `Value` takes several times the memory.
+    body: Arc<[u8]>,
+    status_code: u16,
+    expiration_unix_ms: Option<u64>,
     expires_at: Instant,
     last_accessed: Instant,
-    approx_bytes: usize,
     is_user_scoped: bool,
 }
 
 const MAX_CACHE_ENTRIES: usize = 128;
-const MAX_CACHE_BYTES: usize = 16 * 1024 * 1024;
+const MAX_CACHE_BYTES: usize = 4 * 1024 * 1024;
 
 struct LibrarySongSnapshot {
     lang: String,
@@ -105,21 +109,6 @@ struct LibrarySongSnapshot {
 struct LibrarySongSnapshotState {
     snapshot: Option<LibrarySongSnapshot>,
     generation: u64,
-}
-
-fn approx_json_bytes(val: &Value) -> usize {
-    match val {
-        Value::Null | Value::Bool(_) => 8,
-        Value::Number(_) => 16,
-        Value::String(s) => 24 + s.capacity(),
-        Value::Array(arr) => 24 + arr.iter().map(approx_json_bytes).sum::<usize>(),
-        Value::Object(map) => {
-            48 + map
-                .iter()
-                .map(|(k, v)| 24 + k.capacity() + approx_json_bytes(v))
-                .sum::<usize>()
-        }
-    }
 }
 
 #[derive(Clone)]
@@ -759,12 +748,16 @@ impl AmpClient {
         );
 
         let now = Instant::now();
-        if let Some(hit) = {
+        if let Some((body, status_code, expiration_unix_ms)) = {
             let mut guard = self.cache.write().await;
             if let Some(entry) = guard.get_mut(&cache_key) {
                 if entry.expires_at > now {
                     entry.last_accessed = now;
-                    Some(entry.response.clone())
+                    Some((
+                        Arc::clone(&entry.body),
+                        entry.status_code,
+                        entry.expiration_unix_ms,
+                    ))
                 } else {
                     guard.remove(&cache_key);
                     None
@@ -773,7 +766,11 @@ impl AmpClient {
                 None
             }
         } {
-            return Ok(hit);
+            return Ok(AmpResponse {
+                body: serde_json::from_slice(&body)?,
+                status_code,
+                expiration_unix_ms,
+            });
         }
 
         let resp = self
@@ -781,12 +778,13 @@ impl AmpClient {
             .await?;
 
         if let Some(ttl) = Self::cache_ttl_for_path(path, resp.expiration_unix_ms) {
-            let entry_bytes = cache_key.len() + approx_json_bytes(&resp.body);
+            let body: Arc<[u8]> = serde_json::to_vec(&resp.body)?.into();
+            let entry_bytes = body.len();
             if entry_bytes <= MAX_CACHE_BYTES {
                 let mut guard = self.cache.write().await;
                 guard.remove(&cache_key);
                 guard.retain(|_, v| v.expires_at > now);
-                let mut total_bytes: usize = guard.values().map(|v| v.approx_bytes).sum();
+                let mut total_bytes: usize = guard.values().map(|v| v.body.len()).sum();
                 while guard.len() >= MAX_CACHE_ENTRIES
                     || total_bytes + entry_bytes > MAX_CACHE_BYTES
                 {
@@ -796,7 +794,7 @@ impl AmpClient {
                         .map(|(k, _)| k.clone())
                     {
                         if let Some(removed) = guard.remove(&lru_k) {
-                            total_bytes = total_bytes.saturating_sub(removed.approx_bytes);
+                            total_bytes = total_bytes.saturating_sub(removed.body.len());
                         }
                     } else {
                         break;
@@ -805,10 +803,11 @@ impl AmpClient {
                 guard.insert(
                     cache_key,
                     CachedAmpResponse {
-                        response: resp.clone(),
+                        body,
+                        status_code: resp.status_code,
+                        expiration_unix_ms: resp.expiration_unix_ms,
                         expires_at: now + ttl,
                         last_accessed: now,
-                        approx_bytes: entry_bytes,
                         is_user_scoped,
                     },
                 );

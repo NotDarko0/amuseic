@@ -73,6 +73,13 @@ ColumnLayout {
 
     readonly property var rawPrimaryItems: (Array.isArray(shelves) && shelves.length > 0 && Array.isArray(shelves[0].items)) ? shelves[0].items : []
 
+    readonly property var blankItem: (Array.isArray(shelves) && shelves.length > 0 && shelves[0].blank_item) || ({})
+
+    // Items arrive without their blank fields. Give anything outside this page the full item.
+    function fullItem(item) {
+        return Object.assign({}, blankItem, item)
+    }
+
     readonly property bool isRecentlyAddedView: currentPath === "/library/recently-added" || currentPath === "/library/recently-added/"
     readonly property bool takesSongUploads: canUploadSongs && (isSongsView || isRecentlyAddedView)
     readonly property bool isAlbumsView: currentPath === "/library/albums" || currentPath === "/library/albums/"
@@ -128,7 +135,7 @@ ColumnLayout {
         const items = root.primaryItems
         if (!Array.isArray(items) || items.length === 0) return
         const pick = items[Math.floor(Math.random() * items.length)]
-        root.playRequested(pick)
+        root.playRequested(root.fullItem(pick))
     }
 
     function selectArtist(artistObj) {
@@ -1361,7 +1368,7 @@ ColumnLayout {
                                     && groupRowSlot.rowData.kind === "cards"
                                     && index < groupRowSlot.rowData.items.length
                                 visible: hasItem
-                                itemData: hasItem ? groupRowSlot.rowData.items[index] : ({})
+                                itemData: hasItem ? root.fullItem(groupRowSlot.rowData.items[index]) : ({})
                                 cardWidth: recentlyAddedGroupsHost.cardWidth
                                 lazyArtwork: false
                                 onActivated: (path) => root.itemActivated(path)
@@ -1424,7 +1431,7 @@ ColumnLayout {
 
                 delegate: LockupCard {
                     required property int index
-                    itemData: root.primaryItems[index] || ({})
+                    itemData: root.fullItem(root.primaryItems[index])
                     cardWidth: libraryGridHost.cardWidth
                     lazyArtwork: false
                     onActivated: (path) => root.itemActivated(path)
