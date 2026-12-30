@@ -1,5 +1,4 @@
-//! Checks that `GlassBackdrop` blurs the page as it is in the current frame, not the one before.
-//! Compiles the real renderer into a small Metal program, since Qt needs the main thread on macOS.
+//! Compiles the real renderer into small Metal programs, since Qt needs the main thread on macOS.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -24,14 +23,16 @@ fn qmake_query(key: &str) -> PathBuf {
     PathBuf::from(String::from_utf8(output.stdout).unwrap().trim())
 }
 
-fn build(app: &Path, out: &Path) -> PathBuf {
+/// Builds `tests/<name>/main.cpp` together with the renderer.
+fn build(app: &Path, name: &str) -> PathBuf {
+    let out = &Path::new(env!("OUT_DIR")).join(format!("{name}_test"));
     let libs = qmake_query("QT_INSTALL_LIBS");
     let libexec = qmake_query("QT_INSTALL_LIBEXECS");
     let bins = qmake_query("QT_INSTALL_BINS");
     let version = qmake_query("QT_VERSION");
     std::fs::create_dir_all(out).unwrap();
 
-    let mut sources = vec![app.join("tests/blur/main.cpp")];
+    let mut sources = vec![app.join(format!("tests/{name}/main.cpp"))];
     for name in ["youly_rhi_bkg", "tinted_icon", "cast_tv_encoder"] {
         let moc = out.join(format!("moc_{name}.cpp"));
         run(Command::new(libexec.join("moc"))
@@ -58,7 +59,7 @@ fn build(app: &Path, out: &Path) -> PathBuf {
         .arg(&resources));
     sources.push(resources);
 
-    let binary = out.join("blur_sync");
+    let binary = out.join(name);
     let gui = libs.join("QtGui.framework/Headers").join(version);
     let mut clang = Command::new("clang++");
     clang
@@ -98,10 +99,11 @@ fn build(app: &Path, out: &Path) -> PathBuf {
     binary
 }
 
+/// Checks that `GlassBackdrop` blurs the page as it is in the current frame, not the one before.
 #[test]
 fn blur_matches_the_page_in_the_same_frame() {
     let app = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let binary = build(app, &Path::new(env!("OUT_DIR")).join("blur_sync"));
+    let binary = build(app, "blur");
 
     for launch in 1..=LAUNCHES {
         let output = Command::new(&binary)
@@ -117,4 +119,12 @@ fn blur_matches_the_page_in_the_same_frame() {
             String::from_utf8_lossy(&output.stderr)
         );
     }
+}
+
+#[test]
+fn far_covers_are_dropped_and_come_back() {
+    let binary = build(Path::new(env!("CARGO_MANIFEST_DIR")), "artwork");
+    run(Command::new(&binary)
+        // Keeps the test program out of the Dock.
+        .env("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1"));
 }

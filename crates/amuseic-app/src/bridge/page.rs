@@ -2927,6 +2927,62 @@ mod tests {
         }
     }
 
+    const ALBUMS: &str = r#"[{"id":"library-albums","items":[{"title":"Zażółć 🎵"}]}]"#;
+    const SONGS: &str = r#"[{"id":"i.1"}]"#;
+
+    fn library_page() -> cxx::UniquePtr<qobject::PageModel> {
+        let mut page = qobject::new_page_model();
+        page.pin_mut().set_shelves_json(ALBUMS.into());
+        page.pin_mut().set_tracks_json(SONGS.into());
+        page
+    }
+
+    fn lists(page: &qobject::PageModel) -> (String, String) {
+        (
+            page.shelves_json().to_string(),
+            page.tracks_json().to_string(),
+        )
+    }
+
+    fn owned(shelves: &str, tracks: &str) -> (String, String) {
+        (shelves.to_owned(), tracks.to_owned())
+    }
+
+    #[test]
+    fn a_parked_page_gets_its_lists_back_unchanged() {
+        let mut page = library_page();
+        page.pin_mut().park();
+        assert_eq!(lists(&page), owned("[]", "[]"));
+        // A second call must not store the emptied lists over the real ones.
+        page.pin_mut().park();
+        page.pin_mut().unpark();
+        assert_eq!(lists(&page), owned(ALBUMS, SONGS));
+        page.pin_mut().unpark();
+        assert_eq!(lists(&page), owned(ALBUMS, SONGS));
+    }
+
+    #[test]
+    fn a_page_reloaded_while_parked_shows_the_new_lists() {
+        let mut page = library_page();
+        page.pin_mut().park();
+        let fresh = r#"[{"id":"library-albums","items":[]}]"#;
+        apply_page_data_to_qt(page.pin_mut(), &PageData::default(), fresh, "[]");
+        page.pin_mut().unpark();
+        assert_eq!(lists(&page), owned(fresh, "[]"));
+    }
+
+    #[test]
+    fn a_page_that_is_still_loading_is_not_parked() {
+        let mut page = library_page();
+        page.pin_mut().set_loading(true);
+        page.pin_mut().park();
+        assert_eq!(lists(&page), owned(ALBUMS, SONGS));
+        page.pin_mut().set_loading(false);
+        page.pin_mut().set_loading_more(true);
+        page.pin_mut().park();
+        assert_eq!(lists(&page), owned(ALBUMS, SONGS));
+    }
+
     #[test]
     fn library_cards_leave_out_blank_fields_and_read_back_unchanged() {
         let shelf = ShelfSection {
