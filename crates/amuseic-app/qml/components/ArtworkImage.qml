@@ -666,6 +666,10 @@ Item {
 
                 Connections {
                     target: motionOutput.videoSink
+                    function onVideoSizeChanged() {
+                        const size = motionOutput.videoSink.videoSize
+                        if (size.width > 0 && size.height > 0) motionOutput.natSize = size
+                    }
                     function onVideoFrameChanged() {
                         motionPlayer.frameCounter++
                         if (!motionPlayer.hasDecodedFrame) motionPlayer.hasDecodedFrame = true
@@ -688,7 +692,8 @@ Item {
 
                     VideoOutput {
                         id: motionOutput
-                        readonly property size natSize: motionOutput.videoSink ? motionOutput.videoSink.videoSize : Qt.size(0, 0)
+                        // Keeps the last real size: the sink reports none between two loops.
+                        property size natSize: Qt.size(0, 0)
                         readonly property bool hasNatSize: natSize.width > 0 && natSize.height > 0
                         readonly property real vAspect: hasNatSize ? (natSize.width / natSize.height) : 1.0
                         readonly property real cAspect: (parent.width > 0 && parent.height > 0) ? (parent.width / parent.height) : 1.0
@@ -699,6 +704,8 @@ Item {
                         width: !hasNatSize ? parent.width : (fitByHeight ? parent.height * vAspect : parent.width)
                         height: !hasNatSize ? parent.height : (fitByHeight ? parent.height : parent.width / vAspect)
                         fillMode: hasNatSize ? VideoOutput.Stretch : VideoOutput.PreserveAspectCrop
+                        // Without this the cover goes blank at every loop. Qt 6.9+, so not a plain binding.
+                        Component.onCompleted: if ("endOfStreamPolicy" in motionOutput) motionOutput.endOfStreamPolicy = VideoOutput.KeepLastFrame
                     }
                 }
             }
