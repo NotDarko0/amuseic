@@ -180,6 +180,9 @@ public:
 
     QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *data) override;
 
+    /// Drops the picture while the item is far outside its window and loads it again on the way back.
+    void releaseOrRestorePicture();
+
 signals:
     void sourceChanged();
     void radiusChanged();
@@ -189,6 +192,7 @@ signals:
     void readyChanged();
 
 private:
+    void itemChange(ItemChange change, const ItemChangeData &data) override;
     void startLoad();
     void fetchNetwork(const QUrl &fetchUrl, bool isFallback, quint64 gen);
     void decodeAsync(const QByteArray &bytes, const QUrl &fetchUrl, bool isFallback, quint64 gen);
@@ -201,6 +205,8 @@ private:
     bool m_artistPictures = false;
     bool m_ready = false;
     bool m_textureDirty = false;
+    // Released pictures leave `ready` alone: QML would fade the cover in again.
+    bool m_released = false;
     quint64 m_loadGen = 0;
     QImage m_image;
     QSize m_imageSize;

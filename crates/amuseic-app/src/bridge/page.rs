@@ -7,6 +7,7 @@ use amuseic_api::endpoints;
 use amuseic_core::artwork::is_custom_artwork;
 use amuseic_core::i18n::I18nCatalog;
 use amuseic_core::models::{ArtistCredit, LockupItem, PageData, ShelfSection, TrackItem};
+use amuseic_core::pool::PagedText;
 use amuseic_core::router::Route;
 use amuseic_musickit::library_store::{LibraryDetailKind, SongSort};
 use cxx_qt::{CxxQtType, Threading};
@@ -81,6 +82,7 @@ pub struct PageModelRust {
     pub(super) songs_sort: SongSort,
     /// Path of the last `load_route`.
     pub(super) requested_path: String,
+    parked: Option<ParkedLists>,
     pub(super) active_request_id: u64,
     pub(super) active_suggestion_id: u64,
     pub(super) active_artist_detail_req_id: u64,
@@ -151,12 +153,85 @@ impl Default for PageModelRust {
             loading_more: false,
             songs_sort: SongSort::default(),
             requested_path: String::new(),
+            parked: None,
             active_request_id: 0,
             active_suggestion_id: 0,
             active_artist_detail_req_id: 0,
             active_find_id: 0,
         }
     }
+}
+
+/// The lists of a page that is off screen.
+struct ParkedLists {
+    shelves: PagedText,
+    tracks: PagedText,
+}
+
+/// Cards without the fields that equal those of `blank`.
+struct SlimItems<'a> {
+    items: Vec<LockupItem>,
+    blank: &'a serde_json::Value,
+}
+
+impl serde::Serialize for SlimItems<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::{Error, SerializeSeq};
+        let mut seq = serializer.serialize_seq(Some(self.items.len()))?;
+        for item in &self.items {
+            let mut item = serde_json::to_value(item).map_err(S::Error::custom)?;
+            if let Some(fields) = item.as_object_mut() {
+                fields.retain(|key, value| self.blank.get(key) != Some(value));
+            }
+            seq.serialize_element(&item)?;
+        }
+        seq.end()
+    }
+}
+
+#[derive(serde::Serialize)]
+struct SlimShelf<'a> {
+    #[serde(flatten)]
+    shelf: serde_json::Value,
+    blank_item: &'a serde_json::Value,
+    items: SlimItems<'a>,
+}
+
+/// Library lists run to thousands of cards, so their blank fields are written once as `blank_item`.
+/// `LibraryPage.qml` fills them back in for the cards it shows.
+fn library_shelves_json(shelves: Vec<ShelfSection>) -> serde_json::Result<String> {
+    let blank = serde_json::to_value(LockupItem::default())?;
+    let slim = shelves
+        .into_iter()
+        .map(|mut shelf| {
+            let items = std::mem::take(&mut shelf.items);
+            let mut shelf = serde_json::to_value(shelf)?;
+            if let Some(fields) = shelf.as_object_mut() {
+                fields.remove("items");
+            }
+            Ok(SlimShelf {
+                shelf,
+                blank_item: &blank,
+                items: SlimItems {
+                    items,
+                    blank: &blank,
+                },
+            })
+        })
+        .collect::<serde_json::Result<Vec<_>>>()?;
+    serde_json::to_string(&slim)
+}
+
+fn shelves_to_json(shelves: Vec<ShelfSection>, route_kind: &str) -> String {
+    let encoded = if route_kind == "library" {
+        library_shelves_json(shelves)
+    } else {
+        serde_json::to_string(&shelves)
+    };
+    encoded.unwrap_or_else(|e| {
+        log_error("page", &format!("encoding shelves failed: {e}"));
+        "[]".into()
+    })
 }
 
 fn apply_page_data_to_qt(
@@ -263,6 +338,7 @@ fn apply_page_data_to_qt(
         } else {
             &data.concert_genres_json
         }));
+    qobj.as_mut().rust_mut().parked = None;
     qobj.as_mut().set_shelves_json(QString::from(shelves));
     qobj.as_mut().set_tracks_json(QString::from(tracks));
     mirror_page(qobj.as_ref());
@@ -381,8 +457,8 @@ impl qobject::PageModel {
         self.as_mut().rust_mut().active_suggestion_id = next_sug_id;
         self.as_mut().set_error_message(QString::default());
         self.as_mut().set_suggestions_json(QString::from("[]"));
-        self.as_mut()
-            .set_route_kind(QString::from(route_kind_name(&route)));
+        let route_kind = route_kind_name(&route);
+        self.as_mut().set_route_kind(QString::from(route_kind));
 
         if let Route::LibraryAlbum { id } = &route {
             let is_mock = *mock_auth_state().read().unwrap_or_else(|e| e.into_inner());
@@ -1568,8 +1644,8 @@ impl qobject::PageModel {
                     })
                 });
 
-            let prepared = res.map(|data| {
-                let shelves = serde_json::to_string(&data.shelves).unwrap_or_else(|_| "[]".into());
+            let prepared = res.map(|mut data| {
+                let shelves = shelves_to_json(std::mem::take(&mut data.shelves), route_kind);
                 let tracks = serde_json::to_string(&data.tracks).unwrap_or_else(|_| "[]".into());
                 (data, shelves, tracks)
             });
@@ -1646,6 +1722,31 @@ impl qobject::PageModel {
                 }
             }
         });
+    }
+
+    /// Moves the lists of a page that went off screen out of memory. `unpark` brings them back.
+    pub fn park(mut self: Pin<&mut Self>) {
+        if self.parked.is_some() || *self.loading() || *self.loading_more() {
+            return;
+        }
+        let parked = ParkedLists {
+            shelves: PagedText::new(self.shelves_json().to_string()),
+            tracks: PagedText::new(self.tracks_json().to_string()),
+        };
+        self.as_mut().rust_mut().parked = Some(parked);
+        self.as_mut().set_shelves_json(QString::from("[]"));
+        self.as_mut().set_tracks_json(QString::from("[]"));
+    }
+
+    pub fn unpark(mut self: Pin<&mut Self>) {
+        let Some(parked) = self.as_mut().rust_mut().parked.take() else {
+            return;
+        };
+        self.as_mut()
+            .set_shelves_json(QString::from(parked.shelves.as_str()));
+        self.as_mut()
+            .set_tracks_json(QString::from(parked.tracks.as_str()));
+        mirror_page(self.as_ref());
     }
 
     pub fn clear_suggestions(mut self: Pin<&mut Self>) {
@@ -1900,7 +2001,8 @@ impl qobject::PageModel {
                     }
                 }
             }
-            if changed && let Ok(updated) = serde_json::to_string(&shelves) {
+            if changed {
+                let updated = shelves_to_json(shelves, &self.route_kind().to_string());
                 self.as_mut().set_shelves_json(QString::from(&updated));
             }
         }
@@ -2823,6 +2925,35 @@ mod tests {
             title: format!("Zażółć \"{id}\" ]"),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn library_cards_leave_out_blank_fields_and_read_back_unchanged() {
+        let shelf = ShelfSection {
+            id: "library-albums".into(),
+            items: vec![LockupItem {
+                id: "l.1".into(),
+                title: "Zażółć".into(),
+                is_explicit: true,
+                date_added_unix: 7,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let json = shelves_to_json(vec![shelf.clone()], "library");
+        let sent: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(
+            sent[0]["items"][0],
+            serde_json::json!({
+                "id": "l.1", "title": "Zażółć", "is_explicit": true, "date_added_unix": 7
+            })
+        );
+        assert_eq!(sent[0]["blank_item"]["children"], serde_json::json!([]));
+        assert_eq!(sent[0]["blank_item"]["video_url"], "");
+        assert_eq!(
+            serde_json::from_str::<Vec<ShelfSection>>(&json).unwrap(),
+            [shelf]
+        );
     }
 
     #[test]

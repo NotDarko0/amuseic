@@ -349,10 +349,10 @@ QtObject {
     property var _appBridge: null
     property bool settingsLoaded: false
 
-    function cachedVideoUrl(url) {
+    function cachedVideoUrl(url, px) {
         if (!url || url.length === 0) return ""
         if (_appBridge && typeof _appBridge.cached_video_url === "function") {
-            return _appBridge.cached_video_url(url)
+            return _appBridge.cached_video_url(url, px)
         }
         return url
     }

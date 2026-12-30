@@ -154,7 +154,7 @@ pub mod qobject {
         fn clear_cache(self: &AppBridge);
 
         #[qinvokable]
-        fn cached_video_url(self: &AppBridge, url: &QString) -> QString;
+        fn cached_video_url(self: &AppBridge, url: &QString, px: i32) -> QString;
 
         #[qinvokable]
         fn library_sync_state(self: &AppBridge) -> QString;
@@ -743,6 +743,12 @@ pub mod qobject {
 
         #[qinvokable]
         fn load_route(self: Pin<&mut PageModel>, path: &QString);
+
+        #[qinvokable]
+        fn park(self: Pin<&mut PageModel>);
+
+        #[qinvokable]
+        fn unpark(self: Pin<&mut PageModel>);
 
         #[qinvokable]
         fn load_suggestions(self: Pin<&mut PageModel>, term: &QString);

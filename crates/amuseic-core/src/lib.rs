@@ -5,7 +5,7 @@ pub mod library_search;
 pub mod lockup_list;
 pub mod logging;
 pub mod models;
-mod pool;
+pub mod pool;
 pub mod resource_map;
 pub mod router;
 pub mod song_list;

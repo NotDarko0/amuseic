@@ -1823,6 +1823,16 @@ ApplicationWindow {
                     readonly property var searchPageItem: searchPageLoader.item
                     readonly property var libraryPageItem: libraryPageLoader.item
                     readonly property var detailPageItem: detailPageLoader.item
+                    readonly property bool shown: isActive || isPeeking
+                    onShownChanged: shown ? pageModel.unpark() : parkLibraryPage()
+
+                    // Other pages lay out shelves of unknown height, so emptying them would lose the scroll position.
+                    function parkLibraryPage() {
+                        if (!isLibraryRoute) return
+                        if (pendingRestoreScrollY < 0) pendingRestoreScrollY = pageFlickable.contentY
+                        pageModel.park()
+                        deferredGcTimer.restart()
+                    }
                     property string _pendingSearchQuery: ""
                     property string _pendingSearchScope: ""
                     property bool _pendingSearchFocus: false
@@ -1890,6 +1900,7 @@ ApplicationWindow {
 
                     PageModel {
                         id: pageModel
+                        onLoadingChanged: if (!loading && !entryHost.shown) entryHost.parkLibraryPage()
                         onTracks_jsonChanged: entryHost.parsedTracks = root.safeJsonArray(pageModel.tracks_json)
                         onLibrary_songs_found: (query, songs) => entryHost.foundSongs = { query: query, songs: root.withItemRatings(root.safeJsonArray(songs)) }
                         onLibrary_songs_appended: (songs) => entryHost.parsedTracks = entryHost.parsedTracks.concat(root.safeJsonArray(songs))

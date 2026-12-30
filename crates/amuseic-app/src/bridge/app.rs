@@ -394,10 +394,11 @@ impl qobject::AppBridge {
         crate::animated_artwork_cache::clear_cache();
     }
 
-    pub fn cached_video_url(&self, url: &QString) -> QString {
+    pub fn cached_video_url(&self, url: &QString, px: i32) -> QString {
         let raw = url.to_string();
         QString::from(&crate::animated_artwork_cache::cached_url(
             &raw,
+            px.unsigned_abs(),
             shared_runtime().handle(),
         ))
     }

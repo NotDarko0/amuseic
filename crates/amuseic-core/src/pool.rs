@@ -57,6 +57,19 @@ impl<T> Deref for FileBacked<T> {
     }
 }
 
+/// Text the system can page out while nothing reads it.
+pub struct PagedText(FileBacked<u8>);
+
+impl PagedText {
+    pub fn new(text: String) -> Self {
+        Self(FileBacked::new(text.into_bytes()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        std::str::from_utf8(&self.0).expect("paged text is stored from a whole string")
+    }
+}
+
 /// Slices stored back to back; slice `id` ends at `ends[id]` and starts where the previous one ends.
 pub(crate) struct Pool<T> {
     values: FileBacked<T>,

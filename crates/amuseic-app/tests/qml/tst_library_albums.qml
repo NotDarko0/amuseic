@@ -49,6 +49,17 @@ Item {
             show(["C", "A", "B"])
             compare(cards().map(c => c.title), ["C", "A", "B"])
         }
+        function test_cards_get_the_blank_fields_the_library_left_out() {
+            show(["A"])
+            const shelves = albums(["A"])
+            shelves[0].blank_item = { title: "", video_url: "", children: [] }
+            page.shelves = shelves
+            wait(50)
+            const item = find(page, [])[0].itemData
+            compare(item.title, "A")
+            compare(item.video_url, "")
+            compare(item.children, [])
+        }
         function test_sorting_reorders_the_cards() {
             show(["C", "A", "B"])
             page.sortKey = "title"
