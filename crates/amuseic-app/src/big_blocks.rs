@@ -82,15 +82,14 @@ mod tests {
             let mut layout = Layout::from_size_align(sizes[0], align).unwrap();
             unsafe {
                 let mut block = BigBlocks.alloc(layout);
-                for i in 0..1000 {
-                    block.add(i).write(i as u8);
-                }
-                for size in sizes {
+                block.write_bytes(0, layout.size());
+                for (round, size) in (0u8..).zip(sizes) {
                     block = BigBlocks.realloc(block, layout, size);
-                    layout = Layout::from_size_align(size, align).unwrap();
                     assert_eq!(block as usize % align, 0);
-                    assert!((0..1000).all(|i| block.add(i).read() == i as u8));
-                    block.add(size - 1).write(block.add(size - 1).read());
+                    let kept = layout.size().min(size);
+                    assert!((0..kept).all(|i| block.add(i).read() == round));
+                    layout = Layout::from_size_align(size, align).unwrap();
+                    block.write_bytes(round + 1, size);
                 }
                 BigBlocks.dealloc(block, layout);
             }

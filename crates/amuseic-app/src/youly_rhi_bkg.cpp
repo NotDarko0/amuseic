@@ -1657,6 +1657,8 @@ void RoundedArtworkItem::releaseOrRestorePicture() {
     }
     // A hidden page keeps what it shows on return.
     if (!isWithin(isVisible() ? 1.25 : 0.25)) {
+        // A load still running would bring the picture back.
+        ++m_loadGen;
         m_image = QImage();
         m_released = true;
         update();
