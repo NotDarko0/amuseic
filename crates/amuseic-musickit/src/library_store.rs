@@ -3872,8 +3872,7 @@ impl LibraryStore {
     /// first. `None` when the library is not stored.
     pub fn songs_containing(&self, term: &str, limit: usize) -> Option<Vec<TrackItem>> {
         let songs = self.read_songs()?;
-        let artists = self.read_artists().unwrap_or_default();
-        let album_artists = names_by_id(&artists);
+        let album_artists = self.album_artists_by_song();
         let hidden = self.hidden.read().unwrap_or_else(|e| e.into_inner());
         let shown = songs.iter().filter(|song| {
             !is_hidden_song(&hidden, [song.id(), song.catalog_id(), song.album_id()])
@@ -4370,7 +4369,7 @@ impl LibraryStore {
 
         if !query.is_empty() {
             if let Some(songs) = songs.as_ref() {
-                let album_artists = names_by_id(artists.as_deref().unwrap_or_default());
+                let album_artists = self.album_artists_by_song();
                 let tracks =
                     query.rank_songs_with(songs.iter(), SEARCH_RESULT_LIMIT, |text, song| {
                         push_album_artist(text, song, &album_artists);
@@ -5289,15 +5288,8 @@ fn daap_album_key<'a>(
     Cow::Owned(format!("daap-alb.{:016x}", fnv1a_64(&basis)))
 }
 
-fn names_by_id(artists: &[LockupItem]) -> HashMap<&str, &str> {
-    artists
-        .iter()
-        .map(|artist| (artist.id.as_str(), artist.title.as_str()))
-        .collect()
-}
-
-fn push_album_artist(text: &mut String, song: &Song, album_artists: &HashMap<&str, &str>) {
-    if let Some(name) = album_artists.get(song_artist_key(*song).as_ref()) {
+fn push_album_artist(text: &mut String, song: &Song, album_artists: &HashMap<String, String>) {
+    if let Some(name) = album_artists.get(song.id()) {
         text.push(' ');
         text.push_str(name);
     }
@@ -7183,8 +7175,8 @@ mod tests {
             ..daap_track(id, "Tune")
         };
         let tag = |name: &str| serde_json::json!({ "album_artist": name });
-        let (bbc, typo) = (tag("The BBC Radiophonic Workshop"), tag("BBC Workshp"));
-        store.save_song_tags([(1, &typo), (2, &bbc), (3, &bbc)], &[], true);
+        let (bbc, other) = (tag("The BBC Radiophonic Workshop"), tag("Electrophon"));
+        store.save_song_tags([(1, &other), (2, &bbc), (3, &bbc)], &[], true);
         let songs = vec![
             (1, song("i.1", "Brian Hodgson")),
             (2, song("i.2", "Delia Derbyshire")),
@@ -7199,7 +7191,12 @@ mod tests {
             titles(&artists, |a| &a.title),
             ["The BBC Radiophonic Workshop"]
         );
-        assert_eq!(store.songs_containing("bbc workshop", 9).unwrap().len(), 3);
+        for (term, count) in [("bbc workshop", 2), ("electrophon", 1)] {
+            assert_eq!(store.songs_containing(term, 9).unwrap().len(), count);
+            let shelves = store.search_local(term).unwrap().shelves;
+            let songs = shelves.iter().find(|s| s.id == "library-search-songs");
+            assert_eq!(songs.unwrap().tracks.len(), count);
+        }
         for name in ["bbc worksop", "delia", "john baker"] {
             assert_eq!(store.artists_matching(name).unwrap(), ["r.bbc"], "{name}");
             let shelves = store.search_local(name).unwrap().shelves;
