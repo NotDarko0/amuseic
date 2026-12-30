@@ -5,6 +5,8 @@
 
 mod animated_artwork_cache;
 mod artwork_color;
+#[cfg(target_os = "macos")]
+mod big_blocks;
 mod bridge;
 mod external_lyrics;
 mod integrations;
@@ -18,6 +20,10 @@ mod settings;
 mod theme_manager;
 mod updater;
 mod youly_bkg_ffi;
+
+#[cfg(target_os = "macos")]
+#[global_allocator]
+static ALLOCATOR: big_blocks::BigBlocks = big_blocks::BigBlocks;
 
 unsafe extern "C" {
     fn youly_register_rhi_qml_types();
