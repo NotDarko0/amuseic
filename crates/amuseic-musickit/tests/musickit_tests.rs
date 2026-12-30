@@ -9,6 +9,7 @@ use amuseic_musickit::media_item::{MediaItem, MediaItemState};
 use amuseic_musickit::queue::{AdvanceOutcome, QueueManager};
 use amuseic_musickit::resolver::{MKPlayableAssetResolver, ResolverOptions};
 use amuseic_musickit::storekit::{InMemoryCredentialStore, Reflector, StoreKit, StoreKitEndpoints};
+use amuseic_playback::hls::ResolvedVideoPlayback;
 use amuseic_playback::{
     AudioFormat, BackendState, BoxFuture, LoadSource, NativeHlsBackend, PlaybackBackend,
     PlaybackError, PlaybackEvent,
@@ -76,7 +77,7 @@ struct CountingBackend {
     clears: AtomicUsize,
     volumes: Mutex<Vec<f32>>,
     position: AtomicU64,
-    /// Hold this lock to keep `load` pending.
+    /// Hold this lock to keep `load` and `prepare_video` pending.
     load_hold: tokio::sync::Mutex<()>,
     tx: tokio::sync::broadcast::Sender<PlaybackEvent>,
 }
@@ -137,6 +138,20 @@ impl PlaybackBackend for CountingBackend {
     }
     fn subscribe(&self) -> tokio::sync::broadcast::Receiver<PlaybackEvent> {
         self.tx.subscribe()
+    }
+    fn prepare_video(
+        &self,
+        source: LoadSource,
+    ) -> BoxFuture<'_, Result<ResolvedVideoPlayback, PlaybackError>> {
+        Box::pin(async move {
+            let _held = self.load_hold.lock().await;
+            Ok(ResolvedVideoPlayback {
+                play_url: source.url,
+                subtitles: Vec::new(),
+                audio_tracks: Vec::new(),
+                server: None,
+            })
+        })
     }
     fn clear_next(&self) -> BoxFuture<'_, ()> {
         Box::pin(async move {
@@ -1009,6 +1024,37 @@ async fn seek_while_loading_does_not_carry_over_to_another_track() {
 
     assert_eq!(backend.position_ms(), 0);
     let _ = std::fs::remove_file(wav);
+}
+
+#[tokio::test]
+async fn seek_while_a_video_loads_reaches_the_video_player_once_it_is_ready() {
+    let backend = Arc::new(CountingBackend::new());
+    let ctrl = controller_with_backend(backend.clone());
+    let video = |id| TrackItem {
+        kind: "music-videos".into(),
+        ..sample_track(id, "https://example.com/video.m4v")
+    };
+    ctrl.play_tracks(vec![video("1"), video("2")], 0, false, None)
+        .await
+        .unwrap();
+    let first = ctrl.snapshot().await;
+    assert!(first.is_video);
+
+    let hold = backend.load_hold.lock().await;
+    let skip = tokio::spawn({
+        let ctrl = ctrl.clone();
+        async move { ctrl.next().await }
+    });
+    wait_for_state(&ctrl, PlaybackStates::Loading).await;
+    ctrl.seek_ms(12_000).await.unwrap();
+    assert_eq!(ctrl.snapshot().await.video_seek_seq, first.video_seek_seq);
+    drop(hold);
+    skip.await.unwrap().unwrap();
+
+    let ready = ctrl.snapshot().await;
+    assert_eq!(ready.video_seek_seq, first.video_seek_seq + 1);
+    assert_eq!(ready.video_seek_ms, 12_000);
+    assert_eq!(ready.position_ms, 12_000);
 }
 
 #[tokio::test]
