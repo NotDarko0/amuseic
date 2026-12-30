@@ -434,7 +434,7 @@ Item {
                     text: root.detailPage ? root.detailPage.playlistSearchQuery : ""
                     onTextEdited: if (root.detailPage) root.detailPage.playlistSearchQuery = text
                     font.family: Typography.fontFamily
-                    font.pixelSize: Typography.bodySize
+                    font.pixelSize: Typography.calloutSize
                     color: root.pillIconFg
                     clip: true
                     selectByMouse: true

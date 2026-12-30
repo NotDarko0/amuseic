@@ -634,7 +634,7 @@ Item {
                     text: root.formatSubtitle(rowRoot.itemObj)
                     elide: Text.ElideRight
                     font.family: Typography.fontFamily
-                    font.pixelSize: root.compact ? 11 : 12
+                    font.pixelSize: root.compact ? 12 : 13
                     color: root.fgSecondary
                 }
             }

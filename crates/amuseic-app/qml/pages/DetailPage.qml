@@ -1413,7 +1413,7 @@ ColumnLayout {
                         text: root.playlistSearchQuery
                         onTextEdited: root.playlistSearchQuery = text
                         font.family: Typography.fontFamily
-                        font.pixelSize: Typography.bodySize
+                        font.pixelSize: Typography.calloutSize
                         color: "#ffffff"
                         clip: true
                         selectByMouse: true
@@ -1517,7 +1517,7 @@ ColumnLayout {
                         text: root.playlistSearchQuery
                         onTextEdited: root.playlistSearchQuery = text
                         font.family: Typography.fontFamily
-                        font.pixelSize: Typography.bodySize
+                        font.pixelSize: Typography.calloutSize
                         color: root.fgPrimary
                         clip: true
                         selectByMouse: true

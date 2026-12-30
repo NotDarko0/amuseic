@@ -564,11 +564,9 @@ ColumnLayout {
                                         visible: !!modelData.from_library
                                         Layout.fillWidth: true
                                         text: Strings.t("Amuseic.Search.FromYourLibrary")
-                                        font.capitalization: Font.AllUppercase
                                         elide: Text.ElideRight
                                         font.family: Typography.fontFamily
-                                        font.pixelSize: 9
-                                        font.weight: Font.DemiBold
+                                        font.pixelSize: Typography.caption1Size
                                         color: Theme.systemTertiary
                                     }
                                 }
@@ -754,7 +752,7 @@ ColumnLayout {
                             text: modelData.title || ""
                             elide: Text.ElideRight
                             font.family: Typography.fontFamily
-                            font.pixelSize: Typography.title3Size
+                            font.pixelSize: Typography.bodySize
                             font.weight: Font.DemiBold
                             color: "#ffffff"
                         }
