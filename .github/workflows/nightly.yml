@@ -167,6 +167,14 @@ jobs:
   publish:
     name: Publish nightly prerelease
     needs: [version, notes, macos, macos-intel, linux, linux-arm, windows, windows-arm]
+    # GitHub often has no macOS runner free, so the macOS builds are optional.
+    if: >-
+      ${{ !cancelled()
+      && needs.notes.result == 'success'
+      && needs.linux.result == 'success'
+      && needs.linux-arm.result == 'success'
+      && needs.windows.result == 'success'
+      && needs.windows-arm.result == 'success' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -187,12 +195,13 @@ jobs:
 
       - name: Prepare nightly assets
         shell: bash
+        env:
+          MACOS_ARM64: ${{ needs.macos.result }}
+          MACOS_X86_64: ${{ needs.macos-intel.result }}
         run: |
           set -euo pipefail
           # Fixed asset names so latest-nightly download links never change.
           expected=(
-            AMuseic-macos-arm64.zip
-            AMuseic-macos-x86_64.zip
             AMuseic-linux-x86_64.tar.gz
             AMuseic-linux-x86_64.AppImage
             AMuseic-linux-x86_64.deb
@@ -206,6 +215,16 @@ jobs:
             AMuseic-windows-x64.zip
             AMuseic-windows-arm64.zip
           )
+          add_macos() {
+            if [[ "$2" == success ]]; then
+              expected+=("AMuseic-macos-$1.zip")
+            else
+              printf '\n**There is no macOS %s build in this nightly.**\n' "$1" >> artifacts/notes/nightly-notes.md
+            fi
+          }
+          add_macos arm64 "$MACOS_ARM64"
+          add_macos x86_64 "$MACOS_X86_64"
+
           mkdir -p nightly-assets
           for name in "${expected[@]}"; do
             src="artifacts/bundles/$name"

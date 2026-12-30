@@ -596,7 +596,10 @@ fn evaluate_releases(
                 });
 
             let cur_sha_clean = current_sha.trim().to_ascii_lowercase();
-            let is_newer = if !running_channel.eq_ignore_ascii_case("nightly") {
+            // A nightly can be published without the macOS builds.
+            let is_newer = if asset.is_none() {
+                false
+            } else if !running_channel.eq_ignore_ascii_case("nightly") {
                 true
             } else if let Some(ref rsha) = remote_sha
                 && cur_sha_clean.len() >= 7
@@ -1608,6 +1611,22 @@ mod tests {
             assert!(newer.update_available);
             assert_eq!(newer.asset_name, expected);
         }
+    }
+
+    #[test]
+    fn nightly_without_a_build_for_this_platform_is_not_an_update() {
+        let res = evaluate_releases(
+            &sample_releases(),
+            UpdateChannel::Nightly,
+            "0.1.0",
+            "1111111",
+            "nightly",
+            "macos",
+            "x86_64",
+            None,
+        )
+        .expect("nightly check succeeds");
+        assert!(!res.update_available);
     }
 
     #[test]

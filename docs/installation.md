@@ -11,7 +11,7 @@ Prebuilt desktop bundles are published on the repository's **GitHub Releases** p
 - **Windows (x64)**: `AMuseic-windows-x64.zip`
 - **Windows (arm64)**: `AMuseic-windows-arm64.zip`
 
-Tagged releases (`v*`) are published when the workspace version increases, and a rolling `nightly` prerelease is updated from `main`. Only download binaries from the official repository releases.
+Tagged releases (`v*`) are published when the workspace version increases, and a rolling `nightly` prerelease is updated from `main`. A nightly can come out without a macOS build when GitHub has no macOS runner free; the next one that builds brings it back. Only download binaries from the official repository releases.
 
 ## Build from source
 
