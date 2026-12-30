@@ -3182,11 +3182,14 @@ mod tests {
         let payload = r#"{
             "lines": [
                 {
-                    "startTimeMs": 1000,
-                    "endTimeMs": 4000,
+                    "time": 1.0,
+                    "duration": 3.0,
                     "text": "いつも",
-                    "words": [
-                        { "text": "いつも", "startTimeMs": 1000, "endTimeMs": 4000, "isBackground": false, "transliteration": "itsumo" }
+                    "syllabus": [
+                        { "text": "いつも", "time": 1000, "duration": 3000 }
+                    ],
+                    "translitSyllabus": [
+                        { "text": "itsumo", "time": 1000, "duration": 3000 }
                     ]
                 }
             ],
@@ -3264,9 +3267,9 @@ mod tests {
     fn reflow_scroll_pin_preserved_across_geometry_and_enrichment_reload() {
         let payload = r#"{
             "lines": [
-                { "startTimeMs": 0, "endTimeMs": 5000, "text": "Line 0", "words": [] },
-                { "startTimeMs": 5000, "endTimeMs": 10000, "text": "Line 1", "words": [] },
-                { "startTimeMs": 10000, "endTimeMs": 15000, "text": "Line 2", "words": [] }
+                { "time": 0.0, "duration": 5.0, "text": "Line 0" },
+                { "time": 5.0, "duration": 5.0, "text": "Line 1" },
+                { "time": 10.0, "duration": 5.0, "text": "Line 2" }
             ],
             "wordByWord": false
         }"#;
@@ -3326,7 +3329,8 @@ mod tests {
         let r2 = engine
             .tick_playback(6100.0, 1100.0, 165.0, false, false, true)
             .expect("tick after enrichment reload");
-        assert_eq!(r2.scroll_mode, "none");
+        let snap2: FrameSnapshot = serde_json::from_str(&r2.frame_json).expect("snap2");
+        assert_eq!(snap2.scroll_mode, "none");
         assert!(
             (r2.target_scroll_top - 165.0).abs() < 1e-6,
             "expected enrichment reload to preserve pinned scroll 165.0, got {}",

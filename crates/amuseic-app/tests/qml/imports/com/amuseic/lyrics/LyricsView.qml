@@ -9,6 +9,7 @@ Item {
     property color defaultLyricColor
     property bool active
     property int baseFontSize
+    property string fontFamily
     property real scrollPaddingTopRatio: -1
     property bool blurInactiveEnabled
     property bool relaxScroll
