@@ -168,15 +168,21 @@ struct ControllerInner {
     prefetched_cache_quality: Option<AudioQuality>,
     timed_metadata: Option<TimedMetadata>,
     pending_resume_position_ms: Option<u64>,
-    /// Seek made while a track loads, with the `play_seq` of the load it belongs to.
-    loading_seek: Option<(u64, u64)>,
+    active_load: Option<ActiveLoad>,
+}
+
+/// The track being loaded, and where to start it if the user seeks before it is ready.
+struct ActiveLoad {
+    play_seq: u64,
+    seek_ms: Option<u64>,
 }
 
 impl ControllerInner {
-    fn take_loading_seek(&mut self, play_seq: u64) -> Option<u64> {
-        self.loading_seek
-            .take_if(|(seq, _)| *seq == play_seq)
-            .map(|(_, ms)| ms)
+    /// Ends the load unless a newer one replaced it, and returns the seek made during it.
+    fn finish_load(&mut self, play_seq: u64) -> Option<u64> {
+        self.active_load
+            .take_if(|load| load.play_seq == play_seq)?
+            .seek_ms
     }
 
     fn request_video_seek(&mut self, position_ms: u64) {
@@ -258,7 +264,7 @@ impl MusicKitController {
             prefetched_cache_quality: None,
             timed_metadata: None,
             pending_resume_position_ms: None,
-            loading_seek: None,
+            active_load: None,
         }));
 
         let ctrl = Arc::new(Self {
@@ -1770,6 +1776,7 @@ impl MusicKitController {
     async fn start_current_item(&self) -> Result<(), ControllerError> {
         let my_seq = self.play_seq.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
         let result = self.load_current_item(my_seq).await;
+        self.inner.write().await.finish_load(my_seq);
         if result.is_err() {
             self.abort_switch(my_seq).await;
         }
@@ -1781,6 +1788,10 @@ impl MusicKitController {
         let (mut item, lang, cur_idx, resume_pos, is_video_item) = {
             let mut g = self.inner.write().await;
             let resume_pos = g.pending_resume_position_ms.take();
+            g.active_load = Some(ActiveLoad {
+                play_seq: my_seq,
+                seek_ms: None,
+            });
             let was_video = g.is_video;
             let next_is_video = g.queue.current_item().is_some_and(|c| {
                 matches!(
@@ -2189,7 +2200,7 @@ impl MusicKitController {
                     g.video_server = vid.server;
                     g.is_preview = loaded_is_preview;
                     g.audio_format = audio_format;
-                    let loading_seek = g.take_loading_seek(my_seq);
+                    let loading_seek = g.finish_load(my_seq);
                     if let Some(ms) = loading_seek {
                         g.position_ms = ms;
                         g.request_video_seek(ms);
@@ -2362,32 +2373,30 @@ impl MusicKitController {
             self.start_temp_cache(media_item, be_dur, audio_quality);
         }
 
-        self.backend
-            .play()
-            .await
-            .map_err(|e| ControllerError::Playback(e.to_string()))?;
-        let start_pos = {
-            let mut g = self.inner.write().await;
-            // Under the same lock as the take, so a later seek goes to the backend.
-            g.state = PlaybackStates::Playing;
-            g.take_loading_seek(my_seq).or(resume_pos)
-        };
         let mut effective_pos = 0u64;
-        if let Some(resume_ms) = start_pos
-            && resume_ms > 0
-            && (is_local || !media_item.is_live)
         {
-            let target = if be_dur > 0 {
-                resume_ms.min(be_dur.saturating_sub(1000))
-            } else {
-                resume_ms
-            };
-            if target > 0 && self.backend.seek(target).await.is_ok() {
-                effective_pos = target;
-                let mut g = self.inner.write().await;
-                g.position_ms = target;
-                g.active_play_started_ms = Some(target);
+            // Held until playback starts, so a newer seek cannot run before this one.
+            let mut g = self.inner.write().await;
+            if let Some(start_ms) = g.finish_load(my_seq).or(resume_pos)
+                && start_ms > 0
+                && (is_local || !media_item.is_live)
+            {
+                let target = if be_dur > 0 {
+                    start_ms.min(be_dur.saturating_sub(1000))
+                } else {
+                    start_ms
+                };
+                if target > 0 && self.backend.seek(target).await.is_ok() {
+                    effective_pos = target;
+                    g.position_ms = target;
+                    g.active_play_started_ms = Some(target);
+                }
             }
+            self.backend
+                .play()
+                .await
+                .map_err(|e| ControllerError::Playback(e.to_string()))?;
+            g.state = PlaybackStates::Playing;
         }
 
         if !is_local {
@@ -2757,9 +2766,9 @@ impl MusicKitController {
             } else {
                 position_ms
             };
-            let is_loading = g.state == PlaybackStates::Loading;
-            if is_loading {
-                g.loading_seek = Some((self.play_seq.load(Ordering::SeqCst), clamped));
+            let is_loading = g.active_load.is_some();
+            if let Some(load) = &mut g.active_load {
+                load.seek_ms = Some(clamped);
             }
             (
                 clamped,
