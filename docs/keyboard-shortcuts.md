@@ -26,6 +26,10 @@ receive keystrokes instead of playback shortcuts.
 In text fields on macOS, `⌘⌫` or `⌃⌫` deletes the selected text, or everything from the cursor back
 to the start of the line.
 
+`⌘←` and `⌘→` move the cursor to the start or end of the line, and `⌘↑` and `⌘↓` to the start or end
+of the text. Outside text fields these keys change the track and the volume. `⌃←` and `⌃→` also move
+to the start or end of the line, but only when macOS does not use them to switch Spaces.
+
 ## macOS menu shortcuts
 
 The native macOS menu adds these bindings:
