@@ -839,6 +839,16 @@ pub mod qobject {
         fn library_songs_appended(self: Pin<&mut PageModel>, songs: QString);
     }
 
+    #[namespace = "rust::cxxqtlib1"]
+    unsafe extern "C++" {
+        include!("cxx-qt-lib/common.h");
+
+        /// QML creates its own pages; only tests need one from Rust.
+        #[cxx_name = "make_unique"]
+        #[allow(dead_code)]
+        fn new_page_model() -> UniquePtr<PageModel>;
+    }
+
     impl cxx_qt::Threading for PageModel {}
 
     extern "RustQt" {

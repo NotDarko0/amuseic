@@ -5,8 +5,6 @@
 
 mod animated_artwork_cache;
 mod artwork_color;
-#[cfg(all(test, target_os = "macos"))]
-mod blur_sync_tests;
 mod bridge;
 mod external_lyrics;
 mod integrations;
@@ -14,6 +12,8 @@ mod lyrics_prompts;
 mod lyrics_translation;
 mod panic_log;
 mod qml_patcher;
+#[cfg(all(test, target_os = "macos"))]
+mod renderer_tests;
 mod settings;
 mod theme_manager;
 mod updater;
