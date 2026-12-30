@@ -172,6 +172,19 @@ struct ControllerInner {
     loading_seek: Option<(u64, u64)>,
 }
 
+impl ControllerInner {
+    fn take_loading_seek(&mut self, play_seq: u64) -> Option<u64> {
+        self.loading_seek
+            .take_if(|(seq, _)| *seq == play_seq)
+            .map(|(_, ms)| ms)
+    }
+
+    fn request_video_seek(&mut self, position_ms: u64) {
+        self.video_seek_seq = self.video_seek_seq.wrapping_add(1);
+        self.video_seek_ms = position_ms;
+    }
+}
+
 pub struct MusicKitController {
     instance: Arc<MusicKitInstance>,
     client: Arc<AmpClient>,
@@ -2166,7 +2179,7 @@ impl MusicKitController {
                     serde_json::to_string(&vid.subtitles).unwrap_or_else(|_| "[]".into());
                 let audio_tracks_json =
                     serde_json::to_string(&vid.audio_tracks).unwrap_or_else(|_| "[]".into());
-                {
+                let start_pos = {
                     let mut g = self.inner.write().await;
                     g.loading_video = false;
                     g.is_video = true;
@@ -2176,7 +2189,13 @@ impl MusicKitController {
                     g.video_server = vid.server;
                     g.is_preview = loaded_is_preview;
                     g.audio_format = audio_format;
-                    g.active_play_started_ms = Some(0);
+                    let loading_seek = g.take_loading_seek(my_seq);
+                    if let Some(ms) = loading_seek {
+                        g.position_ms = ms;
+                        g.request_video_seek(ms);
+                    }
+                    let start_pos = loading_seek.unwrap_or(0);
+                    g.active_play_started_ms = Some(start_pos);
                     g.state = PlaybackStates::Playing;
                     if drm_ready && is_auth && !notice.is_empty() {
                         g.status_notice = notice;
@@ -2184,8 +2203,9 @@ impl MusicKitController {
                     if let Some(c) = g.queue.current_item_mut() {
                         c.transition_state(MediaItemState::Playing);
                     }
-                }
-                self.media_controls.update_playback(true, true, 0);
+                    start_pos
+                };
+                self.media_controls.update_playback(true, true, start_pos);
                 self.send_play_start_async().await;
                 self.emit_snapshot().await;
                 Ok(LoadOutcome::VideoReady)
@@ -2350,10 +2370,7 @@ impl MusicKitController {
             let mut g = self.inner.write().await;
             // Under the same lock as the take, so a later seek goes to the backend.
             g.state = PlaybackStates::Playing;
-            g.loading_seek
-                .take_if(|(seq, _)| *seq == my_seq)
-                .map(|(_, ms)| ms)
-                .or(resume_pos)
+            g.take_loading_seek(my_seq).or(resume_pos)
         };
         let mut effective_pos = 0u64;
         if let Some(resume_ms) = start_pos
@@ -2768,9 +2785,8 @@ impl MusicKitController {
             if is_stopped {
                 g.pending_resume_position_ms = (clamped_ms > 0).then_some(clamped_ms);
             }
-            if g.is_video {
-                g.video_seek_seq = g.video_seek_seq.wrapping_add(1);
-                g.video_seek_ms = clamped_ms;
+            if g.is_video && !is_loading {
+                g.request_video_seek(clamped_ms);
             }
             let is_playing = g.state == PlaybackStates::Playing;
             if is_playing {
