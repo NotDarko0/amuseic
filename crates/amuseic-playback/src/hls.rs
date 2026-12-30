@@ -2627,6 +2627,51 @@ async fn prepare_lazy_media_track(
     })
 }
 
+fn audio_channels_key(channels: &str) -> String {
+    let raw = channels.trim().to_ascii_uppercase();
+    if raw.contains("JOC") || raw.starts_with("16") {
+        "joc".into()
+    } else if raw.starts_with('8') {
+        "8".into()
+    } else if raw.starts_with('6') {
+        "6".into()
+    } else if raw == "2" || raw.starts_with("2/") {
+        "2".into()
+    } else {
+        raw.to_ascii_lowercase()
+    }
+}
+
+fn select_video_audio_candidates(
+    renditions: &[HlsMediaRendition],
+    preferred_group: &str,
+) -> Vec<HlsMediaRendition> {
+    let mut audio_candidates: Vec<HlsMediaRendition> = Vec::new();
+    let mut seen_audio_uris = std::collections::HashSet::new();
+    for r in renditions
+        .iter()
+        .filter(|r| r.media_type.eq_ignore_ascii_case("AUDIO"))
+    {
+        if seen_audio_uris.insert(r.uri.clone()) {
+            audio_candidates.push(r.clone());
+        }
+    }
+    audio_candidates.sort_by_key(|r| {
+        let group_match = !preferred_group.is_empty() && r.group_id == preferred_group;
+        (!group_match, !r.is_default, !r.autoselect)
+    });
+    let mut seen_labels = std::collections::HashSet::new();
+    audio_candidates.retain(|r| {
+        seen_labels.insert((
+            r.language.trim().to_ascii_lowercase(),
+            r.name.trim().to_ascii_lowercase(),
+            audio_channels_key(&r.channels),
+        ))
+    });
+    audio_candidates.truncate(8);
+    audio_candidates
+}
+
 pub async fn fetch_playable_video_with_cdm(
     client: &Client,
     source: &LoadSource,
@@ -2763,22 +2808,7 @@ pub async fn fetch_playable_video_with_drm(
         PlaybackError::HlsParse("no video variants in music video playlist".into())
     })?;
 
-    let mut audio_candidates: Vec<HlsMediaRendition> = Vec::new();
-    let mut seen_audio_uris = std::collections::HashSet::new();
-    for r in renditions
-        .iter()
-        .filter(|r| r.media_type.eq_ignore_ascii_case("AUDIO"))
-    {
-        if seen_audio_uris.insert(r.uri.clone()) {
-            audio_candidates.push(r.clone());
-        }
-    }
-    audio_candidates.sort_by_key(|r| {
-        let group_match =
-            !chosen_video.audio_group.is_empty() && r.group_id == chosen_video.audio_group;
-        (!group_match, !r.is_default, !r.autoselect)
-    });
-    audio_candidates.truncate(8);
+    let audio_candidates = select_video_audio_candidates(&renditions, &chosen_video.audio_group);
 
     let mut sub_renditions: Vec<HlsMediaRendition> = Vec::new();
     let mut seen_sub_uris = std::collections::HashSet::new();
@@ -3529,6 +3559,32 @@ video_1080p.m3u8
         assert_eq!(renditions[1].channels, "16/JOC");
         assert!(!renditions[1].is_default);
         assert_eq!(renditions[2].media_type, "SUBTITLES");
+    }
+
+    #[test]
+    fn select_video_audio_candidates_dedupes_identical_tracks_and_keeps_distinct_layouts() {
+        let manifest = r#"#EXTM3U
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud-stereo-64",NAME="English",LANGUAGE="en",CHANNELS="2",DEFAULT=YES,AUTOSELECT=YES,URI="a64.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud-stereo-128",NAME="English",LANGUAGE="en",CHANNELS="2",DEFAULT=YES,AUTOSELECT=YES,URI="a128.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud-stereo-256",NAME="English",LANGUAGE="en",CHANNELS="2",DEFAULT=YES,AUTOSELECT=YES,URI="a256.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud-he-stereo",NAME="English",LANGUAGE="en",CHANNELS="2",DEFAULT=NO,AUTOSELECT=YES,URI="ahe.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud-atmos",NAME="English",LANGUAGE="en",CHANNELS="16/JOC",DEFAULT=NO,AUTOSELECT=YES,URI="atmos.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud-stereo-256",NAME="Spanish",LANGUAGE="es",CHANNELS="2",DEFAULT=NO,AUTOSELECT=YES,URI="es256.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=4000000,RESOLUTION=1920x1080,CODECS="avc1.640028",AUDIO="aud-stereo-256"
+video_1080p.m3u8
+"#;
+        let (renditions, videos) =
+            super::parse_master_media_tracks("https://cdn.example.com/master.m3u8", manifest);
+        let selected = super::select_video_audio_candidates(&renditions, &videos[0].audio_group);
+        let uris: Vec<&str> = selected.iter().map(|r| r.uri.as_str()).collect();
+        assert_eq!(
+            uris,
+            vec![
+                "https://cdn.example.com/a256.m3u8",
+                "https://cdn.example.com/es256.m3u8",
+                "https://cdn.example.com/atmos.m3u8",
+            ]
+        );
     }
 
     #[test]
