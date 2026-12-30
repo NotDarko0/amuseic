@@ -120,6 +120,15 @@ history, keeps Discord, Last.fm and ListenBrainz off whatever its settings say,
 and keeps its settings, queue, themes and audio cache in an `amuseic-hidden`
 sibling of the shared data folder. The library cache and sign-in stay shared.
 
+## Measuring memory (macOS)
+
+`scripts/memory-tour.sh target/release/AMuseic` starts a hidden instance, opens
+and scrolls the main pages, and prints the memory footprint after each one and
+after a minute of rest. Run it on two builds to compare them. Results can
+differ by 50 MB or more between runs, so run each build several times. A page with a playing
+animated cover adds about 100 MB of graphics driver memory, which macOS takes
+back within a minute of the animation stopping.
+
 ## Diagnosing a library that will not populate
 
 1. `scripts/amuseic-debug state` — if `library_sync_state` stays `building`
