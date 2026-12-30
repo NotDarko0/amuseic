@@ -89,6 +89,9 @@ fn main() {
     if args.first().is_some_and(|arg| arg == "tags") {
         std::process::exit(bridge::tags_cli::run_client(&args[1..]));
     }
+    if args.first().is_some_and(|arg| arg == "library") {
+        std::process::exit(bridge::library_cli::run(&args[1..]));
+    }
 
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {

@@ -133,6 +133,20 @@ shows a message when the file is ready.
 The file has no paths to local files and no smart playlists. Its persistent IDs differ from the
 ones in Apple Music's own export.
 
+### Export from a terminal
+
+```sh
+AMuseic library export ~/Desktop/Library.xml
+```
+
+This writes the songs AMuseic last synced, without asking Apple, so it takes seconds and works
+whether or not AMuseic is running. On macOS the program is
+`/Applications/AMuseic.app/Contents/MacOS/AMuseic`.
+
+The synced library has fewer details than **Export Library…**. The file has no playlists, play and
+skip counts, play dates, release dates, modification dates, file sizes, bit rates or sample rates,
+and names the kind of file only for Apple Music songs.
+
 ## Offline downloads and song cache
 
 - **Downloaded tracks**: You can download supported tracks, albums, and

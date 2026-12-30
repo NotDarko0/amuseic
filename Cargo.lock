@@ -184,6 +184,7 @@ name = "amuseic-musickit"
 version = "0.1.0"
 dependencies = [
  "amuseic-api",
+ "amuseic-apple-auth",
  "amuseic-core",
  "amuseic-playback",
  "base64 0.22.1",
