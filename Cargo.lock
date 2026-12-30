@@ -101,6 +101,7 @@ dependencies = [
  "cxx-qt",
  "cxx-qt-build",
  "cxx-qt-lib",
+ "libc",
  "rand 0.8.8",
  "reqwest",
  "serde",
