@@ -45,7 +45,7 @@ Usage:
 Commands:
   build       Build amuseic-app and amuseic-auth-helper (default)
   run         Build and launch amuseic-app
-  test        Run unit tests across all Rust workspace crates
+  test        Run Rust unit tests (amuseic-app only when Qt 6 is found)
   check       Run cargo check (and qmllint if installed)
   bundle      Build a distributable app bundle (macOS .app, Linux AppDir/AppImage, Windows zip)
   doctor      Verify Rust, Qt 6 (qmake6), and C++ toolchain prerequisites
@@ -321,9 +321,16 @@ cmd_test() {
     require_rust
     # Test binaries are unsigned, so Keychain would ask for the login password.
     export AMUSEIC_NO_KEYCHAIN=1
+    local packages=(-p amuseic-core -p amuseic-api -p amuseic-lyrics -p amuseic-musickit -p amuseic-playback -p amuseic-auth-helper)
+    if [[ -n "${QMAKE:-}" ]] || find_qmake6 >/dev/null; then
+        require_qt
+        packages+=(-p amuseic-app)
+    else
+        warn "Qt 6 not found, skipping the amuseic-app tests. Set QMAKE to include them."
+    fi
     info "Running workspace unit tests..."
-    cargo test -p amuseic-core -p amuseic-api -p amuseic-lyrics -p amuseic-musickit -p amuseic-playback -p amuseic-auth-helper ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
-    ok "All workspace unit tests passed."
+    cargo test "${packages[@]}" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+    ok "All unit tests passed."
 }
 
 cmd_check() {
