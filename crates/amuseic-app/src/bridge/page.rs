@@ -1810,6 +1810,28 @@ impl qobject::PageModel {
         });
     }
 
+    pub fn find_library_artists(mut self: Pin<&mut Self>, query: &QString) {
+        let query = query.to_string();
+        let find_id = self.active_find_id.wrapping_add(1);
+        self.as_mut().rust_mut().active_find_id = find_id;
+        let qt_thread = self.qt_thread();
+        shared_runtime().spawn_blocking(move || {
+            let Some(ids) = shared_library_store().artists_matching(&query) else {
+                return;
+            };
+            match serde_json::to_string(&ids) {
+                Ok(ids) => {
+                    let _ = qt_thread.queue(move |qobj| {
+                        if qobj.active_find_id == find_id {
+                            qobj.library_artists_found(QString::from(&query), QString::from(&ids));
+                        }
+                    });
+                }
+                Err(err) => log_error("page", &format!("finding artists failed: {err}")),
+            }
+        });
+    }
+
     pub fn sort_library_songs(mut self: Pin<&mut Self>, key: &QString, ascending: bool) {
         let key = key.to_string();
         let Some(sort) = SongSort::parse(&key, ascending) else {

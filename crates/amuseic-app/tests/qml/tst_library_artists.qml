@@ -14,6 +14,9 @@ Item {
         viewportHeight: host.height
     }
 
+    SignalSpy { id: findSpy; target: page; signalName: "findArtistsRequested" }
+    SignalSpy { id: selectSpy; target: page; signalName: "selectLibraryArtistRequested" }
+
     TestCase {
         name: "LibraryArtists"
         when: windowShown
@@ -45,8 +48,43 @@ Item {
             compare(buttonsShown(), [true, true])
             verify(!text.truncated)
         }
+        function test_search_opens_the_first_artist_with_every_word() {
+            page.currentPath = "/library/artists"
+            page.shelves = [{ id: "library-artists", items: [{ id: "r.1", title: "Air" }, { id: "r.2", title: "The BBC Radiophonic Workshop" }] }]
+            tryCompare(page, "selectedArtistId", "r.1")
+            selectSpy.clear()
+            page.searchQuery = "BBC  Workshop"
+            tryCompare(page, "selectedArtistId", "r.2")
+            compare(selectSpy.count, 1)
+            compare(page.sortedArtistsList.map(a => a.id), ["r.2"])
+            page.searchQuery = ""
+            wait(50)
+            compare(page.selectedArtistId, "r.2")
+        }
+        function test_search_shows_the_found_artists_closest_first() {
+            page.currentPath = "/library/artists"
+            page.shelves = [{ id: "library-artists", items: [{ id: "r.1", title: "Air" }, { id: "r.2", title: "BBC" }, { id: "r.3", title: "Delia" }] }]
+            findSpy.clear()
+            page.searchQuery = "Delia"
+            tryCompare(findSpy, "count", 1)
+            compare(findSpy.signalArguments[0][0], "delia")
+            for (const portrait of [false, true]) {
+                page.isPortrait = portrait
+                const shown = () => (portrait ? page.primaryItems : page.sortedArtistsList).map(a => a.id)
+                page.foundArtists = { query: "other", ids: ["r.1"] }
+                compare(shown(), ["r.3"])
+                page.foundArtists = { query: "delia", ids: ["r.3", "r.2", "r.gone"] }
+                compare(shown(), ["r.3", "r.2"])
+            }
+            page.isPortrait = false
+            page.artistsSortAsc = false
+            page.artistsSortAsc = true
+            compare(page.sortedArtistsList.map(a => a.id), ["r.2", "r.3"])
+        }
         function cleanup() {
             host.width = 760
+            page.isPortrait = false
+            page.searchQuery = ""
         }
         function test_a_long_name_stays_clear_of_the_buttons() {
             const text = show("Spider Compass Good Crime Band With A Very Long Name")

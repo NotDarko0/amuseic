@@ -487,7 +487,7 @@ async fn run_library_sync(epoch: u64, force_full: bool) {
     let (sf, lang) = current_locale();
     let store = shared_library_store();
     let has_cached_data = store.load_from_disk_if_needed();
-    if store.rebuild_after_artist_names_restored() {
+    if store.rebuild_outdated_collections() {
         publish_refresh(None);
     }
 

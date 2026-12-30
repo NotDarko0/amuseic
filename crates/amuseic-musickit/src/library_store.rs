@@ -1478,13 +1478,15 @@ impl LibraryStore {
         }
     }
 
-    /// Rebuilds albums and artists once after an older library got its artist names back.
-    /// Returns whether it did.
-    pub fn rebuild_after_artist_names_restored(&self) -> bool {
-        match self.with_existing_db(|db| db.take_artist_names_restored()) {
+    /// Rebuilds the albums and artists once when an older version built them, from the saved songs
+    /// and tags. Returns whether it did.
+    pub fn rebuild_outdated_collections(&self) -> bool {
+        match self.with_existing_db(|db| db.take_collections_outdated()) {
             Some(Ok(true)) => {}
             Some(Err(err)) => {
-                eprintln!("[amuseic-library] could not check restored artist names: {err}");
+                eprintln!(
+                    "[amuseic-library] could not check for outdated albums and artists: {err}"
+                );
                 return false;
             }
             Some(Ok(false)) | None => return false,
@@ -1522,8 +1524,9 @@ impl LibraryStore {
             self.read_artists().unwrap_or_default(),
         );
 
-        let albums = album_lockups(&songs, &existing_albums, &self.album_artists_by_song());
-        let artists = artist_lockups(&songs, &existing_artists);
+        let album_artists = self.album_artists_by_song();
+        let albums = album_lockups(&songs, &existing_albums, &album_artists);
+        let artists = artist_lockups(&songs, &existing_artists, &album_artists);
 
         // Recently Added: combine albums + non-folder playlists sorted by date_added_unix desc
         let mut recent: Vec<LockupItem> = Vec::with_capacity(albums.len() + playlists.len());
@@ -2389,10 +2392,11 @@ impl LibraryStore {
         let group = |songs: Vec<TrackItem>| songs.into_iter().collect::<SongList>();
         let existing = self.read_albums().unwrap_or_default();
         let keys = album_keys.iter();
+        let album_artists = self.album_artists_by_song();
         let mut albums = album_lockups(
             &group(keys.flat_map(|key| self.songs_of_album(key)).collect()),
             &existing,
-            &self.album_artists_by_song(),
+            &album_artists,
         );
         for album in &mut albums {
             if let Some(old) = existing.iter().find(|old| old.id == album.id) {
@@ -2405,6 +2409,7 @@ impl LibraryStore {
         let mut artists = artist_lockups(
             &group(keys.flat_map(|key| self.songs_of_artist(key)).collect()),
             &existing,
+            &album_artists,
         );
         for artist in &mut artists {
             if let Some(old) = existing.iter().find(|old| old.id == artist.id) {
@@ -3863,26 +3868,32 @@ impl LibraryStore {
         Some((window, count))
     }
 
-    /// Up to `limit` songs with `text`, given in lowercase, in their title, artist, album or
-    /// genre. `None` when the library is not stored.
-    pub fn songs_containing(&self, text: &str, limit: usize) -> Option<Vec<TrackItem>> {
+    /// Up to `limit` songs matching `term` by title, artist, album, album artist or genre, closest
+    /// first. `None` when the library is not stored.
+    pub fn songs_containing(&self, term: &str, limit: usize) -> Option<Vec<TrackItem>> {
         let songs = self.read_songs()?;
+        let artists = self.read_artists().unwrap_or_default();
+        let album_artists = names_by_id(&artists);
         let hidden = self.hidden.read().unwrap_or_else(|e| e.into_inner());
-        let found = songs
-            .iter()
-            .filter(|song| {
-                !is_hidden_song(&hidden, [song.id(), song.catalog_id(), song.album_id()])
-            })
-            .filter(|song| {
-                [song.title(), song.artist_name(), song.album_name()]
-                    .into_iter()
-                    .chain(song.genre_names())
-                    .any(|value| value.to_lowercase().contains(text))
-            })
-            .take(limit)
-            .map(|song| song.to_track())
-            .collect();
+        let shown = songs.iter().filter(|song| {
+            !is_hidden_song(&hidden, [song.id(), song.catalog_id(), song.album_id()])
+        });
+        let found = LibraryQuery::new(term).rank_songs_with(shown, limit, |text, song| {
+            push_album_artist(text, song, &album_artists);
+            for genre in song.genre_names() {
+                text.push(' ');
+                text.push_str(genre);
+            }
+        });
         Some(found)
+    }
+
+    /// The IDs of the artists matching `term` by their own name or by an artist name on their
+    /// songs, closest first. `None` when the library is not stored.
+    pub fn artists_matching(&self, term: &str) -> Option<Vec<String>> {
+        let (songs, artists) = (self.read_songs()?, self.read_artists()?);
+        let found = rank_artists(&mut LibraryQuery::new(term), &artists, Some(&songs));
+        Some(found.into_iter().map(|artist| artist.id.clone()).collect())
     }
 
     pub fn playlists_items(&self) -> Option<Vec<LockupItem>> {
@@ -4359,7 +4370,11 @@ impl LibraryStore {
 
         if !query.is_empty() {
             if let Some(songs) = songs.as_ref() {
-                let tracks = query.rank_songs(songs, SEARCH_RESULT_LIMIT);
+                let album_artists = names_by_id(artists.as_deref().unwrap_or_default());
+                let tracks =
+                    query.rank_songs_with(songs.iter(), SEARCH_RESULT_LIMIT, |text, song| {
+                        push_album_artist(text, song, &album_artists);
+                    });
                 if !tracks.is_empty() {
                     shelves.push(ShelfSection {
                         id: "library-search-songs".into(),
@@ -4387,7 +4402,11 @@ impl LibraryStore {
             }
 
             if let Some(artists) = artists.as_ref() {
-                let items = query.rank_items(artists, SEARCH_RESULT_LIMIT);
+                let items: Vec<_> = rank_artists(&mut query, artists, songs.as_deref())
+                    .into_iter()
+                    .take(SEARCH_RESULT_LIMIT)
+                    .cloned()
+                    .collect();
                 if !items.is_empty() {
                     shelves.push(ShelfSection {
                         id: "library-search-library-artists".into(),
@@ -5030,8 +5049,13 @@ fn set_album_catalog_id(album: &mut LockupItem, catalog_ids: &HashMap<String, St
     }
 }
 
-/// Groups songs into artists, sorted by name, with their pictures from `existing`.
-fn artist_lockups(songs: &SongList, existing: &[LockupItem]) -> Vec<LockupItem> {
+/// Groups songs into artists, sorted by name, with their pictures from `existing`. Each is named by
+/// the album artist most of its songs have, or else by its first song. `album_artists` is by song ID.
+fn artist_lockups(
+    songs: &SongList,
+    existing: &[LockupItem],
+    album_artists: &HashMap<String, String>,
+) -> Vec<LockupItem> {
     let mut artist_art_by_id: HashMap<String, String> = HashMap::new();
     let mut artist_art_by_name: HashMap<String, String> = HashMap::new();
     for a in existing {
@@ -5063,10 +5087,19 @@ fn artist_lockups(songs: &SongList, existing: &[LockupItem]) -> Vec<LockupItem> 
     let mut artists: Vec<LockupItem> = Vec::with_capacity(artist_groups.len());
     for (key, group) in artist_groups {
         let key = key.into_owned();
-        let name = group
-            .iter()
-            .find(|t| !t.artist_name().trim().is_empty())
-            .map(|t| t.artist_name().trim().to_owned())
+        let mut names: HashMap<&str, usize> = HashMap::new();
+        for name in group.iter().filter_map(|t| album_artists.get(t.id())) {
+            *names.entry(name).or_default() += 1;
+        }
+        let name = names
+            .into_iter()
+            .max_by_key(|&(name, songs)| (songs, name))
+            .map(|(name, _)| name)
+            .or_else(|| {
+                let mut artists = group.iter().map(|t| t.artist_name().trim());
+                artists.find(|name| !name.is_empty())
+            })
+            .map(str::to_owned)
             .unwrap_or_else(|| "Unknown Artist".into());
         let artwork_url = artist_art_by_id
             .get(&key)
@@ -5256,6 +5289,38 @@ fn daap_album_key<'a>(
     Cow::Owned(format!("daap-alb.{:016x}", fnv1a_64(&basis)))
 }
 
+fn names_by_id(artists: &[LockupItem]) -> HashMap<&str, &str> {
+    artists
+        .iter()
+        .map(|artist| (artist.id.as_str(), artist.title.as_str()))
+        .collect()
+}
+
+fn push_album_artist(text: &mut String, song: &Song, album_artists: &HashMap<&str, &str>) {
+    if let Some(name) = album_artists.get(song_artist_key(*song).as_ref()) {
+        text.push(' ');
+        text.push_str(name);
+    }
+}
+
+/// The artists matching by their own name or by an artist name on their songs, closest first.
+fn rank_artists<'a>(
+    query: &mut LibraryQuery,
+    artists: &'a [LockupItem],
+    songs: Option<&SongList>,
+) -> Vec<&'a LockupItem> {
+    let mut song_names: HashMap<Cow<str>, HashSet<&str>> = HashMap::new();
+    for song in songs.into_iter().flat_map(SongList::iter) {
+        let names = song_names.entry(song_artist_key(song)).or_default();
+        names.insert(song.artist_name());
+    }
+    query.rank_by_name(artists.iter().map(|artist| {
+        let mut names = vec![artist.title.as_str()];
+        names.extend(song_names.get(artist.id.as_str()).into_iter().flatten());
+        (artist, names)
+    }))
+}
+
 fn song_artist_key<'a>(song: Song<'a>) -> Cow<'a, str> {
     let raw = song.artist_id().trim();
     if !raw.is_empty() {
@@ -5394,7 +5459,10 @@ mod tests {
             ["i.1", "i.2"].map(sample_track).into_iter().collect(),
         ));
         store.save_albums(vec![sample_lockup("l.1", "library-albums")]);
-        store.save_artists(vec![sample_lockup("r.1", "library-artists")]);
+        store.save_artists(vec![LockupItem {
+            title: "Daft Punk".into(),
+            ..sample_lockup("r.1", "library-artists")
+        }]);
         store.save_playlists(vec![sample_lockup("p.1", "library-playlists")]);
         store.save_made_for_you(vec![sample_lockup("p.mfy1", "library-playlists")]);
         store.save_recently_added(vec![sample_lockup("l.1", "library-albums")]);
@@ -6495,7 +6563,7 @@ mod tests {
     }
 
     #[test]
-    fn restoring_artist_names_corrects_albums_and_keeps_favorites() {
+    fn rebuilding_outdated_collections_corrects_names_and_keeps_favorites() {
         let (store, base) = daap_library();
         let (mut albums, mut artists) =
             (store.read_albums().unwrap(), store.read_artists().unwrap());
@@ -6516,14 +6584,14 @@ mod tests {
             .unwrap();
 
         let store = LibraryStore::new(Some(base.clone()));
-        assert!(store.rebuild_after_artist_names_restored());
+        assert!(store.rebuild_outdated_collections());
         let (albums, artists) = (store.read_albums().unwrap(), store.read_artists().unwrap());
         let moon = albums.iter().find(|a| a.id == "l.moon").unwrap();
         assert_eq!((moon.subtitle.as_str(), moon.is_favorited), ("Air", true));
         let air = artists.iter().find(|a| a.id == "r.air").unwrap();
         assert_eq!((air.title.as_str(), air.is_favorited), ("Air", true));
         assert_eq!(albums.iter().filter(|a| a.is_favorited).count(), 1);
-        assert!(!store.rebuild_after_artist_names_restored());
+        assert!(!store.rebuild_outdated_collections());
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -7086,15 +7154,62 @@ mod tests {
             store.apply_daap_songs_sync(vec![(1, song("i.1")), (2, song("i.2"))], &[], true);
         store.record_daap_commit(1, Some(id_map), None, "en-GB", 1, true);
 
-        for text in ["tune", "some art", "an alb", "jazz"] {
+        for text in ["tune", "some art", "an alb", "jazz", "jazz tune", "artsit"] {
             assert_eq!(store.songs_containing(text, 9).unwrap().len(), 2, "{text}");
         }
+        assert!(
+            store
+                .songs_containing("tune missing", 9)
+                .unwrap()
+                .is_empty()
+        );
         let first = store.songs_containing("tune", 1).unwrap();
         assert_eq!(first.len(), 1);
         store.hide_item(&first[0].id);
         let next = store.songs_containing("tune", 1).unwrap();
         assert_eq!(next.len(), 1);
         assert_ne!(next[0].id, first[0].id);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn album_artists_name_the_artists_and_find_songs() {
+        let base = temp_base("album-artist-name");
+        let store = LibraryStore::new(Some(base.clone()));
+        let song = |id: &str, artist: &str| TrackItem {
+            in_library: true,
+            artist_id: "r.bbc".into(),
+            artist_name: artist.into(),
+            ..daap_track(id, "Tune")
+        };
+        let tag = |name: &str| serde_json::json!({ "album_artist": name });
+        let (bbc, typo) = (tag("The BBC Radiophonic Workshop"), tag("BBC Workshp"));
+        store.save_song_tags([(1, &typo), (2, &bbc), (3, &bbc)], &[], true);
+        let songs = vec![
+            (1, song("i.1", "Brian Hodgson")),
+            (2, song("i.2", "Delia Derbyshire")),
+            (3, song("i.3", "John Baker")),
+        ];
+        let (_, id_map) = store.apply_daap_songs_sync(songs, &[], true);
+        store.record_daap_commit(1, Some(id_map), None, "en-GB", 1, true);
+        store.rebuild_daap_derived_collections();
+
+        let artists = store.read_artists().unwrap();
+        assert_eq!(
+            titles(&artists, |a| &a.title),
+            ["The BBC Radiophonic Workshop"]
+        );
+        assert_eq!(store.songs_containing("bbc workshop", 9).unwrap().len(), 3);
+        for name in ["bbc worksop", "delia", "john baker"] {
+            assert_eq!(store.artists_matching(name).unwrap(), ["r.bbc"], "{name}");
+            let shelves = store.search_local(name).unwrap().shelves;
+            assert!(
+                shelves
+                    .iter()
+                    .any(|s| s.id == "library-search-library-artists")
+            );
+        }
+        assert!(store.artists_matching("tune").unwrap().is_empty());
         let _ = std::fs::remove_dir_all(base);
     }
 
