@@ -5,9 +5,10 @@ scopes:
 
 - **Apple Music** searches the catalog.
 - **Library** searches content in your library. Every word of the query must
-  match a song's title, artist or album name (or an album, artist, playlist or
-  video's name and subtitle), so extra words narrow the matches and a blank
-  query returns no songs. Matching is fuzzy: case and accents are ignored,
+  match a song's title, artist, album or album artist name (or an album, playlist or
+  video's name and subtitle, or the name of an artist or of someone on their
+  songs), so extra words narrow the matches and a blank query returns no songs.
+  Matching is fuzzy: case and accents are ignored,
   letters may be skipped as long as the matched letters stay close together
   (`dfpnk` finds Daft Punk, but not letters scattered across a whole title,
   artist and album), and words of four or more

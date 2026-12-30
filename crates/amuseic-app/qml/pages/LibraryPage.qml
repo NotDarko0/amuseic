@@ -49,9 +49,39 @@ ColumnLayout {
     readonly property string songQuery: isSongsView ? debouncedSearchQuery.trim().toLowerCase() : ""
     readonly property bool showsFoundSongs: songQuery.length > 0 && foundSongs !== null && foundSongs.query === songQuery
     onSongQueryChanged: findSongs()
-    onLibraryRevisionChanged: findSongs()
+    onLibraryRevisionChanged: {
+        findSongs()
+        findArtists()
+    }
     function findSongs() {
         if (songQuery.length > 0) findSongsRequested(songQuery)
+    }
+
+    signal findArtistsRequested(string query)
+    // IDs of the artists that match `query`, for the Artists page.
+    property var foundArtists: null
+    readonly property string artistQuery: isArtistsView ? debouncedSearchQuery.trim().toLowerCase() : ""
+    readonly property bool showsFoundArtists: artistQuery.length > 0 && foundArtists !== null && foundArtists.query === artistQuery
+    readonly property var foundArtistItems: {
+        if (!showsFoundArtists) return []
+        const byId = new Map(rawPrimaryItems.map(a => [a.id, a]))
+        return foundArtists.ids.map(id => byId.get(id)).filter(a => !!a)
+    }
+    onArtistQueryChanged: findArtists()
+    onFoundArtistItemsChanged: queueInitialArtistSelection()
+    function findArtists() {
+        if (artistQuery.length > 0) findArtistsRequested(artistQuery)
+    }
+
+    // Found songs and artists stay closest first until the user picks a sort.
+    property bool sortsFound: false
+    onSortKeyChanged: sortsFound = true
+    onSortAscChanged: sortsFound = true
+    onArtistsSortAscChanged: sortsFound = true
+
+    function hasWords(query, fields) {
+        const values = fields.map(f => String(f || "").toLowerCase())
+        return query.split(/\s+/).every(word => values.some(v => v.indexOf(word) !== -1))
     }
 
     property string selectedArtistJson: ""
@@ -59,7 +89,8 @@ ColumnLayout {
     property string selectedArtistId: ""
     property bool artistsSortAsc: true
     readonly property bool isLibraryHub: currentPath === "/library" || currentPath === "/library/"
-    readonly property bool isArtistsSplitView: !root.isPortrait && (currentPath === "/library/artist/all" || currentPath === "/library/artists" || currentPath === "/library/artists/")
+    readonly property bool isArtistsView: currentPath === "/library/artist/all" || currentPath === "/library/artists" || currentPath === "/library/artists/"
+    readonly property bool isArtistsSplitView: !root.isPortrait && isArtistsView
 
     readonly property var parsedSelectedArtist: {
         if (!selectedArtistJson || selectedArtistJson.length === 0) return null
@@ -88,7 +119,7 @@ ColumnLayout {
     readonly property bool canShuffleLibrary: (isAlbumsView && rawPrimaryItems.length > 0) || (isSongsView && tracks.length > 0)
     readonly property string displayTitle: {
         if (isLibraryHub) return Strings.t("ASE.Web.Music.Your.Library")
-        if (isArtistsSplitView || currentPath === "/library/artist/all" || currentPath === "/library/artists" || currentPath === "/library/artists/") return Strings.t("ASE.Web.Music.SideBar.Artists")
+        if (isArtistsView) return Strings.t("ASE.Web.Music.SideBar.Artists")
         if (isRecentlyAddedView) return Strings.t("ASE.Web.Music.SideBar.RecentlyAdded")
         if (isAlbumsView) return Strings.t("ASE.Web.Music.SideBar.Album")
         if (isSongsView) return Strings.t("ASE.Web.Music.SideBar.Songs")
@@ -111,10 +142,10 @@ ColumnLayout {
 
     readonly property var sortedArtistsList: {
         if (!isArtistsSplitView) return []
-        let items = Array.isArray(rawPrimaryItems) ? rawPrimaryItems : []
-        const q = debouncedSearchQuery.trim().toLowerCase()
-        if (q.length > 0) {
-            items = items.filter(a => String(a.title || "").toLowerCase().indexOf(q) !== -1)
+        if (showsFoundArtists && !sortsFound) return foundArtistItems
+        let items = showsFoundArtists ? foundArtistItems : rawPrimaryItems
+        if (artistQuery.length > 0 && !showsFoundArtists) {
+            items = items.filter(a => hasWords(artistQuery, [a.title]))
         }
         return sortedBy(items, a => String(a.title || "").toLowerCase(), artistsSortAsc)
     }
@@ -145,13 +176,9 @@ ColumnLayout {
     }
 
     function ensureInitialArtistSelected() {
-        const items = Array.isArray(rawPrimaryItems) ? rawPrimaryItems : []
-        if (isArtistsSplitView && items.length > 0) {
-            const stillExists = items.some(a => (a.id || "") === selectedArtistId)
-            if (!stillExists && sortedArtistsList.length > 0) {
-                selectArtist(sortedArtistsList[0])
-            }
-        }
+        if (sortedArtistsList.length === 0) return
+        const stillListed = sortedArtistsList.some(a => (a.id || "") === selectedArtistId)
+        if (!stillListed) selectArtist(sortedArtistsList[0])
     }
 
     // Deferred: reading rawPrimaryItems inside the property-change handler runs
@@ -161,6 +188,10 @@ ColumnLayout {
     }
 
     onShelvesChanged: queueInitialArtistSelection()
+    onDebouncedSearchQueryChanged: {
+        sortsFound = false
+        queueInitialArtistSelection()
+    }
     function applySavedSort() {
         if (isRecentlyAddedView) {
             sortKey = "dateAdded"
@@ -248,7 +279,7 @@ ColumnLayout {
 
     readonly property var primaryItems: {
         if (isArtistsSplitView || !Array.isArray(rawPrimaryItems) || rawPrimaryItems.length === 0) return []
-        let base = rawPrimaryItems
+        let base = showsFoundArtists ? foundArtistItems : rawPrimaryItems
         if (isAllPlaylistsPage && playlistTypeFilter === "yours") {
             base = base.filter(it => !!it.can_edit || !!it.is_folder)
         } else if (isAllPlaylistsPage && playlistTypeFilter === "apple") {
@@ -258,13 +289,10 @@ ColumnLayout {
             base = base.filter(it => !!it.is_favorited)
         }
         const q = debouncedSearchQuery.trim().toLowerCase()
-        if (q.length > 0) {
-            base = base.filter(it => {
-                const t = String(it.title || "").toLowerCase()
-                const s = String(it.subtitle || "").toLowerCase()
-                return t.indexOf(q) !== -1 || s.indexOf(q) !== -1
-            })
+        if (q.length > 0 && !showsFoundArtists) {
+            base = base.filter(it => hasWords(q, [it.title, it.subtitle]))
         }
+        if (showsFoundArtists && !sortsFound) return base
         if (sortKey === "default" || base.length <= 1) return base
         if (sortKey === "dateAdded") {
             const dir = sortAsc ? 1 : -1
@@ -350,14 +378,9 @@ ColumnLayout {
         }
         const q = debouncedSearchQuery.trim().toLowerCase()
         if (q.length > 0 && !showsFoundSongs) {
-            list = list.filter(t => {
-                const title = String(t.title || "").toLowerCase()
-                const artist = String(t.artist_name || "").toLowerCase()
-                const album = String(t.album_name || "").toLowerCase()
-                const genre = (t.genre_names || []).join("\n").toLowerCase()
-                return title.indexOf(q) !== -1 || artist.indexOf(q) !== -1 || album.indexOf(q) !== -1 || genre.indexOf(q) !== -1
-            })
+            list = list.filter(t => hasWords(q, [t.title, t.artist_name, t.album_name].concat(t.genre_names || [])))
         }
+        if (showsFoundSongs && !sortsFound) return list
         if (sortKey === "default" || list.length <= 1) return list
         if (sortKey === "dateAdded") {
             const dir = sortAsc ? 1 : -1

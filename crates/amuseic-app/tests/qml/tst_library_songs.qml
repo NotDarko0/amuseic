@@ -73,7 +73,9 @@ Item {
             page.moreSongsAvailable = false
             page.moreSongsLoading = false
             page.tracks = songs(0, 500)
+            page.searchQuery = ""
             wait(0)
+            findSpy.clear()
             playSpy.clear()
             moreSpy.clear()
         }
@@ -189,6 +191,17 @@ Item {
             compare(findSpy.count, 2)
             page.searchQuery = ""
             compare(page.sortedTracks.length, 500)
+        }
+
+        function test_found_songs_stay_closest_first_until_sorted() {
+            page.sortKey = "title"
+            page.searchQuery = "tune"
+            tryCompare(findSpy, "count", 1)
+            page.foundSongs = { query: "tune", songs: [{ id: "i.z", title: "Z Tune" }, { id: "i.a", title: "A Tune" }] }
+            compare(page.sortedTracks.map(t => t.id), ["i.z", "i.a"])
+            page.sortKey = "artist"
+            page.sortKey = "title"
+            compare(page.sortedTracks.map(t => t.id), ["i.a", "i.z"])
         }
 
         function test_nearing_the_end_asks_for_more() {

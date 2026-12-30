@@ -25,6 +25,12 @@ A playlist can hold songs that are not in your library. Their menu offers **Add 
 Library** instead of **Delete from Library**. So does the menu of an Apple Music album
 until your library has all of its songs.
 
+The search field of a library page keeps the items that have every word you type, in any
+order. Songs and Artists match like the [library search](search.md): they allow typos and list
+the closest match first, until you pick a sort. Songs looks at the title, artist, album, album
+artist and genre. Artists lists album artists, and finds them by their own name or by the name
+of an artist on their songs.
+
 ## Uploading songs
 
 When you are signed in with an Apple Account, choose **Upload Songs…** on the Songs page, or

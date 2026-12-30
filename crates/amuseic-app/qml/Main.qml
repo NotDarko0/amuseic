@@ -1847,6 +1847,7 @@ ApplicationWindow {
                     readonly property var parsedShelves: root.safeJsonArray(pageModel.shelves_json)
                     property var parsedTracks: []
                     property var foundSongs: null
+                    property var foundArtists: null
                     readonly property var parsedSuggestions: root.safeJsonArray(pageModel.suggestions_json)
                     readonly property string effectiveBgHex: (Theme.effectiveAmbientPageTint && pageModel.bg_color.length > 0) ? Theme.adaptedPageBg(pageModel.bg_color).toString() : ""
                     readonly property bool effectiveDarkAmbient: Theme.effectiveAmbientPageTint ? Theme.adaptedIsDark(pageModel.bg_color, pageModel.is_dark_ambient) : Theme.isDark
@@ -1916,6 +1917,7 @@ ApplicationWindow {
                             Qt.callLater(entryHost.parkIfHidden)
                         }
                         onLibrary_songs_found: (query, songs) => entryHost.foundSongs = { query: query, songs: root.withItemRatings(root.safeJsonArray(songs)) }
+                        onLibrary_artists_found: (query, ids) => entryHost.foundArtists = { query: query, ids: root.safeJsonArray(ids) }
                         onLibrary_songs_appended: (songs) => entryHost.parsedTracks = entryHost.parsedTracks.concat(root.safeJsonArray(songs))
                         onResolved_route: (route) => {
                             if (entryHost.isActive && route && route.length > 0) {
@@ -2673,6 +2675,9 @@ ApplicationWindow {
                                 libraryRevision: authBridge.library_revision + authBridge.song_tags_revision
                                 onFindSongsRequested: (query) => pageModel.find_library_songs(query)
                                 onSongQueryChanged: entryHost.foundSongs = null
+                                foundArtists: entryHost.foundArtists
+                                onFindArtistsRequested: (query) => pageModel.find_library_artists(query)
+                                onArtistQueryChanged: entryHost.foundArtists = null
                                 onSelectLibraryArtistRequested: (aid) => pageModel.load_library_artist_detail(aid)
                                 onSortSongsRequested: (key, asc) => pageModel.sort_library_songs(key, asc)
                                 onLoadMoreSongsRequested: pageModel.load_more_library_songs()

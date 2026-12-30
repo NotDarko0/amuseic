@@ -9,7 +9,8 @@ use std::sync::{Arc, Mutex};
 use crate::library_store::{LibraryDetailKind, LibrarySyncMeta};
 
 pub const ML3_SCHEMA_VERSION: u32 = 1;
-const ARTIST_NAMES_RESTORED: &str = "artist_names_restored";
+/// Raise it when albums or artists are built differently from the saved songs and tags.
+const COLLECTIONS_VERSION: &str = "1";
 const SOURCE_ID_CLOUD: i64 = 1;
 
 const ENTITY_TYPE_ITEM: i64 = 0;
@@ -700,15 +701,19 @@ impl LibraryDb {
         tx.commit()
     }
 
-    /// Whether opening this library restored artist names since the last call. Albums and artists
-    /// saved before that still have the wrong ones.
-    pub fn take_artist_names_restored(&self) -> rusqlite::Result<bool> {
+    /// Whether an older version built the albums and artists from songs with tags. Asking marks
+    /// them as current.
+    pub fn take_collections_outdated(&self) -> rusqlite::Result<bool> {
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-        let removed = conn.execute(
-            "DELETE FROM library_property WHERE source_id = ?1 AND key = ?2",
-            params![SOURCE_ID_CLOUD, ARTIST_NAMES_RESTORED],
+        let changed = conn.execute(
+            "INSERT INTO library_property (source_id, key, value)
+             SELECT ?1, 'collections_version', ?2
+             WHERE EXISTS (SELECT 1 FROM amuseic_song_tags)
+             ON CONFLICT (source_id, key) DO UPDATE SET value = excluded.value
+             WHERE value IS NOT excluded.value",
+            params![SOURCE_ID_CLOUD, COLLECTIONS_VERSION],
         )?;
-        Ok(removed > 0)
+        Ok(changed > 0)
     }
 
     pub fn load_sync_meta(&self) -> Option<LibrarySyncMeta> {
@@ -2371,15 +2376,12 @@ fn add_song_artist_names(conn: &Connection) -> rusqlite::Result<()> {
     }
     let tx = conn.unchecked_transaction()?;
     tx.execute("ALTER TABLE item_extra ADD COLUMN artist_name TEXT", [])?;
-    let restored = tx.execute(
+    tx.execute(
         "UPDATE item_extra SET artist_name = t.tags_json ->> 'artist'
          FROM item_store s JOIN amuseic_song_tags t ON t.daap_id = s.sync_id
          WHERE s.item_pid = item_extra.item_pid AND s.sync_id > 0 AND json_valid(t.tags_json)",
         [],
     )?;
-    if restored > 0 {
-        set_property_tx(&tx, ARTIST_NAMES_RESTORED, "1")?;
-    }
     tx.commit()
 }
 
@@ -3446,7 +3448,7 @@ mod tests {
     fn opening_an_older_library_restores_artist_names_from_the_tags() {
         let dir = std::env::temp_dir().join(format!("amuseic-artist-names-{}", std::process::id()));
         let db = LibraryDb::open(Some(&dir)).expect("open db");
-        assert!(!db.take_artist_names_restored().expect("read property"));
+        assert!(!db.take_collections_outdated().expect("read property"));
         save_with_daap_ids(&db, &songs_of_one_library_artist());
         db.conn
             .lock()
@@ -3460,8 +3462,8 @@ mod tests {
 
         let db = LibraryDb::open(Some(&dir)).expect("reopen db");
         assert_eq!(artist_names(&db), ["Xiu Xiu", "Jasper Byrne"]);
-        assert!(db.take_artist_names_restored().expect("read property"));
-        assert!(!db.take_artist_names_restored().expect("read property"));
+        assert!(db.take_collections_outdated().expect("read property"));
+        assert!(!db.take_collections_outdated().expect("read property"));
         drop(db);
         let _ = std::fs::remove_dir_all(&dir);
     }

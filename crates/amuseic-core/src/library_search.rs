@@ -2,7 +2,7 @@
 
 use crate::lockup_list::LockupList;
 use crate::models::{LockupItem, TrackItem};
-use crate::song_list::SongList;
+use crate::song_list::{Song, SongList};
 use nucleo_matcher::chars::{normalize, to_lower_case};
 use nucleo_matcher::pattern::{AtomKind, CaseMatching, Normalization, Pattern};
 use nucleo_matcher::{Config, Matcher, Utf32Str};
@@ -47,7 +47,17 @@ impl LibraryQuery {
 
     /// The `limit` songs matching best by title, artist and album, closest first.
     pub fn rank_songs(&mut self, songs: &SongList, limit: usize) -> Vec<TrackItem> {
-        self.rank(songs.iter(), limit, |text, song| {
+        self.rank_songs_with(songs.iter(), limit, |_, _| {})
+    }
+
+    /// `rank_songs` that also matches the text `write_more` adds for a song.
+    pub fn rank_songs_with<'a>(
+        &mut self,
+        songs: impl Iterator<Item = Song<'a>>,
+        limit: usize,
+        write_more: impl Fn(&mut String, &Song<'a>),
+    ) -> Vec<TrackItem> {
+        self.rank(songs, limit, |text, song| {
             for part in [
                 song.title(),
                 " ",
@@ -57,9 +67,29 @@ impl LibraryQuery {
             ] {
                 text.push_str(part);
             }
+            write_more(text, song);
         })
         .map(|song| song.to_track())
         .collect()
+    }
+
+    /// The items with a name that has every word, closest first. An item's first name wins ties.
+    pub fn rank_by_name<'a, T>(
+        &mut self,
+        items: impl Iterator<Item = (T, Vec<&'a str>)>,
+    ) -> Vec<T> {
+        let mut buf = Vec::new();
+        let mut scored = Vec::new();
+        for (item, names) in items {
+            let scores = names.iter().enumerate().filter_map(|(index, name)| {
+                self.score(name, &mut buf).map(|score| (score, index == 0))
+            });
+            if let Some(best) = scores.max() {
+                scored.push((best, item));
+            }
+        }
+        scored.sort_by_key(|(best, _)| std::cmp::Reverse(*best));
+        scored.into_iter().map(|(_, item)| item).collect()
     }
 
     /// The `limit` items matching best by title and subtitle, closest first.
@@ -188,5 +218,26 @@ mod tests {
         assert_eq!(titles("blue", 10), ["Blue"]);
         assert_eq!(titles("daft punk", 10), ["Discovery", "Homework"]);
         assert_eq!(titles("daft punk", 1).len(), 1);
+    }
+
+    #[test]
+    fn items_rank_by_their_closest_name_and_words_do_not_mix_names() {
+        let ranked = |term: &str| {
+            let items = [
+                (
+                    "bbc",
+                    vec![
+                        "The BBC Radiophonic Workshop",
+                        "Delia Derbyshire",
+                        "John Baker",
+                    ],
+                ),
+                ("delia", vec!["Delia Derbyshire"]),
+            ];
+            LibraryQuery::new(term).rank_by_name(items.into_iter())
+        };
+        assert_eq!(ranked("bbc worksop"), ["bbc"]);
+        assert_eq!(ranked("delia derbyshire"), ["delia", "bbc"]);
+        assert!(ranked("delia baker").is_empty());
     }
 }

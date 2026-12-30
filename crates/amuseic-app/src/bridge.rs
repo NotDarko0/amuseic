@@ -795,6 +795,15 @@ pub mod qobject {
         #[qsignal]
         fn library_songs_found(self: Pin<&mut PageModel>, query: QString, songs: QString);
 
+        /// Searches the library artists and answers with `library_artists_found`. Gives no
+        /// answer when the library is not stored.
+        #[qinvokable]
+        fn find_library_artists(self: Pin<&mut PageModel>, query: &QString);
+
+        /// `ids` is a JSON array of artist IDs, closest match first.
+        #[qsignal]
+        fn library_artists_found(self: Pin<&mut PageModel>, query: QString, ids: QString);
+
         #[qinvokable]
         fn refresh_playlist_suggestions(self: Pin<&mut PageModel>, playlist_id: &QString);
 
