@@ -99,6 +99,18 @@ Item {
                 }
             }
 
+            // Blending the tint and the resting fill in one ColorAnimation flashes: their RGB values are opposites.
+            Rectangle {
+                anchors.fill: parent
+                radius: sortFilterBtn.radius
+                color: Theme.isDark ? "#99242428" : "#b8f2f2f5"
+                visible: opacity > 0.01
+                opacity: root.isScrolled && !root.sortMenuOpen && !root.hasActiveFilter ? 1.0 : 0.0
+                Behavior on opacity {
+                    NumberAnimation { duration: Theme.reducedMotion ? 0 : 180; easing.type: Easing.OutCubic }
+                }
+            }
+
             // @style Button.icon hover=sortFilterMouse.containsMouse pressed=sortFilterMouse.pressed selected="root.sortMenuOpen || root.hasActiveFilter" morph keep-radius keep-color
             Rectangle {
                 anchors.fill: parent
@@ -106,7 +118,7 @@ Item {
                 color: (root.sortMenuOpen || root.hasActiveFilter)
                     ? (sortFilterMouse.containsMouse ? "#38fa233b" : "#24fa233b")
                     : (root.isScrolled
-                        ? (Theme.isDark ? "#99242428" : "#b8f2f2f5")
+                        ? Theme.fadeFrom("transparent", Theme.systemQuinary)
                         : (sortFilterMouse.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary))
                 border.width: root.isScrolled ? 1 : 0
                 border.color: Theme.isDark ? "#28ffffff" : "#22000000"
