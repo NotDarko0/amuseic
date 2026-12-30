@@ -28,6 +28,7 @@ static ALLOCATOR: big_blocks::BigBlocks = big_blocks::BigBlocks;
 unsafe extern "C" {
     fn youly_register_rhi_qml_types();
     fn amuseic_apply_early_application_icon();
+    fn amuseic_configure_platform_fonts();
     fn amuseic_ensure_quick_controls_style();
     fn amuseic_begin_startup_qt_log_capture();
     fn amuseic_end_startup_qt_log_capture(out_buf: *mut *mut std::ffi::c_char, out_len: *mut usize);
@@ -185,6 +186,7 @@ fn main() {
 
     let mut app = QGuiApplication::new();
     unsafe {
+        amuseic_configure_platform_fonts();
         amuseic_apply_early_application_icon();
         amuseic_install_desktop_flickable_filter();
         #[cfg(target_os = "macos")]

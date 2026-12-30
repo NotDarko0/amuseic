@@ -1,5 +1,6 @@
 #include "text_layout_metrics.h"
 
+#include <QFontDatabase>
 #include <QFontMetricsF>
 #include <QTextLayout>
 #include <QTextOption>
@@ -8,9 +9,13 @@
 
 static QFont makeYouLyFont(const QString &fontFamily, double fontSizePx, int fontWeight) {
     QFont f = fontFamily.isEmpty() ? QFontDatabase::systemFont(QFontDatabase::GeneralFont) : QFont(fontFamily);
+    f.setStyleName(QString());
     f.setPixelSize(std::max(1, static_cast<int>(std::lround(fontSizePx))));
     f.setWeight(static_cast<QFont::Weight>(std::clamp(fontWeight, 100, 900)));
     f.setHintingPreference(QFont::PreferNoHinting);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    f.setStyleStrategy(static_cast<QFont::StyleStrategy>(f.styleStrategy() | QFont::ContextFontMerging));
+#endif
     return f;
 }
 

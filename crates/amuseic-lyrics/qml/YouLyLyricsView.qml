@@ -66,6 +66,7 @@ Item {
     TextMetrics {
         id: mainSpaceMetrics
         font.family: root.fontFamily
+        font.contextFontMerging: true
         font.pixelSize: Math.round(root.fontSizePx)
         font.weight: Font.Bold
         text: " "
@@ -73,6 +74,7 @@ Item {
     TextMetrics {
         id: bgSpaceMetrics
         font.family: root.fontFamily
+        font.contextFontMerging: true
         font.pixelSize: Math.round(root.fontSizePx * 0.6)
         font.weight: Font.Bold
         text: " "
@@ -80,6 +82,7 @@ Item {
     TextMetrics {
         id: trSpaceMetrics
         font.family: root.fontFamily
+        font.contextFontMerging: true
         font.pixelSize: Math.round(root.fontSizePx * 0.6)
         font.weight: Font.Bold
         text: " "
@@ -87,6 +90,7 @@ Item {
     TextMetrics {
         id: bgTrSpaceMetrics
         font.family: root.fontFamily
+        font.contextFontMerging: true
         font.pixelSize: root.bgRubyFontSizePx
         font.weight: Font.Bold
         text: " "
@@ -918,6 +922,7 @@ Item {
                     color: root.lyricColor
                     opacity: 0.75
                     font.family: root.fontFamily
+                    font.contextFontMerging: true
                     font.pixelSize: Math.round(root.fontSizePx * 0.6)
                     font.weight: Font.Normal
                     wrapMode: Text.WordWrap
@@ -933,6 +938,7 @@ Item {
                     linkColor: root.lyricColor
                     opacity: 0.65
                     font.family: root.fontFamily
+                    font.contextFontMerging: true
                     font.pixelSize: Math.round(root.fontSizePx * 0.5)
                     font.weight: Font.Normal
                     wrapMode: Text.WordWrap
@@ -949,6 +955,7 @@ Item {
                 color: root.lyricColor
                 opacity: 0.75
                 font.family: root.fontFamily
+                font.contextFontMerging: true
                 font.pixelSize: Math.round(root.fontSizePx * 0.6)
                 font.weight: Font.Normal
                 wrapMode: Text.WordWrap
@@ -2204,6 +2211,7 @@ Item {
                                 color: root.lyricColor
                                 opacity: root.isPlainTextMode ? 0.75 : 0.45
                                 font.family: root.fontFamily
+                                font.contextFontMerging: true
                                 font.pixelSize: Math.round(root.fontSizePx * 0.6)
                                 font.weight: Font.Normal
                                 wrapMode: Text.WordWrap
@@ -2219,6 +2227,7 @@ Item {
                                 linkColor: root.lyricColor
                                 opacity: root.isPlainTextMode ? 0.65 : 0.25
                                 font.family: root.fontFamily
+                                font.contextFontMerging: true
                                 font.pixelSize: Math.round(root.fontSizePx * 0.5)
                                 font.weight: Font.Normal
                                 wrapMode: Text.WordWrap
@@ -2416,6 +2425,7 @@ Item {
                                 text: modelData.text || ""
                                 color: root.lyricColor
                                 font.family: root.fontFamily
+                                font.contextFontMerging: true
                                 font.pixelSize: Math.round(root.fontSizePx * (root.isPlainTextMode ? 0.6 : 1.0))
                                 font.weight: root.isPlainTextMode ? Font.Normal : Font.Bold
                                 lineHeightMode: root.isPlainTextMode ? Text.ProportionalHeight : Text.FixedHeight
@@ -2754,6 +2764,7 @@ Item {
                                                                 text: (pieceItem.syl.text || "").replace(/\s+$/, "")
                                                                 color: root.lyricColor
                                                                 font.family: root.fontFamily
+                                                                font.contextFontMerging: true
                                                                 font.pixelSize: Math.round(root.fontSizePx)
                                                                 font.weight: Font.Bold
                                                                 font.features: lineRoot.isRtlLine ? ({}) : ({ "liga": 0 })
@@ -2884,6 +2895,7 @@ Item {
                                                                                     text: charItem.modelData
                                                                                     color: "#ffffff"
                                                                                     font.family: root.fontFamily
+                                                                                    font.contextFontMerging: true
                                                                                     font.pixelSize: Math.round(root.fontSizePx)
                                                                                     font.weight: Font.Bold
                                                                                 }
@@ -2897,6 +2909,7 @@ Item {
                                                                             text: charItem.modelData
                                                                             color: root.lyricColor
                                                                             font.family: root.fontFamily
+                                                                            font.contextFontMerging: true
                                                                             font.pixelSize: Math.round(root.fontSizePx)
                                                                             font.weight: Font.Bold
                                                                             font.features: lineRoot.isRtlLine ? ({}) : ({ "liga": 0 })
@@ -2966,6 +2979,7 @@ Item {
                                                         text: rubyText.rubyString
                                                         color: root.lyricColor
                                                         font.family: root.fontFamily
+                                                        font.contextFontMerging: true
                                                         font.pixelSize: Math.round(root.fontSizePx * 0.6)
                                                         font.weight: Font.Bold
                                                         opacity: rubyText.useRubyMask ? 1.0 : (rubyText.rubyMaskState === 0 ? 0.35 : 1.0)
@@ -3114,6 +3128,7 @@ Item {
                                                                 : (rtlSubSylItem.syl.text || "")
                                                             color: root.lyricColor
                                                             font.family: root.fontFamily
+                                                            font.contextFontMerging: true
                                                             font.pixelSize: Math.round(root.fontSizePx * 0.6)
                                                             font.weight: Font.Bold
                                                             font.features: lineRoot.standaloneTranslitIsRtl ? ({}) : ({ "liga": 0 })
@@ -3247,6 +3262,7 @@ Item {
                                                         : (trSylItem.syl.text || "")
                                                     color: root.lyricColor
                                                     font.family: root.fontFamily
+                                                    font.contextFontMerging: true
                                                     font.pixelSize: Math.round(root.fontSizePx * 0.6)
                                                     font.weight: Font.Bold
                                                     font.features: lineRoot.standaloneTranslitIsRtl ? ({}) : ({ "liga": 0 })
@@ -3289,6 +3305,7 @@ Item {
                                 }
                             }
                             font.family: root.fontFamily
+                            font.contextFontMerging: true
                             font.pixelSize: Math.round(root.fontSizePx * 0.6)
                             font.weight: Font.Bold
                             wrapMode: Text.WordWrap
@@ -3328,6 +3345,7 @@ Item {
                             opacity: 0.5
                             Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.25, 0.1, 0.25, 1.0, 1.0, 1.0] } }
                             font.family: root.fontFamily
+                            font.contextFontMerging: true
                             font.pixelSize: Math.round(root.fontSizePx * 0.6)
                             font.weight: Font.Bold
                             wrapMode: Text.WordWrap
@@ -3344,6 +3362,7 @@ Item {
                             color: root.lyricColor
                             opacity: 0.5
                             font.family: root.fontFamily
+                            font.contextFontMerging: true
                             font.pixelSize: Math.round(root.fontSizePx * 0.52)
                             font.weight: Font.Bold
                             wrapMode: Text.WordWrap
@@ -3732,6 +3751,7 @@ Item {
                                                                 text: (bgSylItem.syl.text || "").replace(/\s+$/, "")
                                                                 color: root.lyricColor
                                                                 font.family: root.fontFamily
+                                                                font.contextFontMerging: true
                                                                 font.pixelSize: Math.round(root.fontSizePx * 0.6)
                                                                 font.weight: Font.Bold
                                                                 font.features: lineRoot.isRtlLine ? ({}) : ({ "liga": 0 })
@@ -3798,6 +3818,7 @@ Item {
                                                         text: bgRubyText.rubyString
                                                         color: root.lyricColor
                                                         font.family: root.fontFamily
+                                                        font.contextFontMerging: true
                                                         font.pixelSize: root.bgRubyFontSizePx
                                                         font.weight: Font.Bold
                                                         opacity: bgRubyText.useRubyMask ? 1.0 : (bgRubyText.rubyMaskState === 0 ? 0.35 : 1.0)
@@ -3953,6 +3974,7 @@ Item {
                                                                 }
                                                             }
                                                             font.family: root.fontFamily
+                                                            font.contextFontMerging: true
                                                             font.pixelSize: root.bgRubyFontSizePx
                                                             font.weight: Font.Bold
                                                             font.features: lineRoot.bgStandaloneTranslitIsRtl ? ({}) : ({ "liga": 0 })
@@ -4078,6 +4100,7 @@ Item {
                                                         : (bgTrSylItem.syl.text || "")
                                                     color: root.lyricColor
                                                     font.family: root.fontFamily
+                                                    font.contextFontMerging: true
                                                     font.pixelSize: root.bgRubyFontSizePx
                                                     font.weight: Font.Bold
                                                     font.features: lineRoot.bgStandaloneTranslitIsRtl ? ({}) : ({ "liga": 0 })
@@ -4113,6 +4136,7 @@ Item {
                             color: root.lyricColor
                             opacity: 0.72
                             font.family: root.fontFamily
+                            font.contextFontMerging: true
                             font.pixelSize: root.bgRubyFontSizePx
                             font.weight: Font.Bold
                             wrapMode: Text.WordWrap
@@ -4262,6 +4286,7 @@ Item {
                 ? root.lyricsBridge.error_message
                 : root.lyricsNotAvailableLabel
             font.family: root.fontFamily
+            font.contextFontMerging: true
             font.pixelSize: 20
             font.weight: Font.DemiBold
             color: root.lyricColor
@@ -4333,6 +4358,7 @@ Item {
             text: root._toastText
             color: "#e6ffffff"
             font.family: root.fontFamily
+            font.contextFontMerging: true
             font.pixelSize: 12
             font.weight: Font.Medium
         }

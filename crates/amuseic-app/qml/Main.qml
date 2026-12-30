@@ -19,6 +19,7 @@ import "js/LibraryItem.js" as LibraryItem
 ApplicationWindow {
     id: root
     objectName: "amuseicMainWindow"
+    font.contextFontMerging: true
     property real _baseUiScale: -1.0
     readonly property real _previewUiScale: {
         if (_baseUiScale <= 0) return 1.0

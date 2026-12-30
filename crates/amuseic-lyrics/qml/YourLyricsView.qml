@@ -365,8 +365,13 @@ Item {
     QtObject {
         id: bridgedTheme
         readonly property var base: officialThemeLoader.item
-        readonly property string fontFamily: base ? base.fontFamily : "SF Pro Display"
-        readonly property string arabicFontFamily: base ? base.arabicFontFamily : "SF Arabic"
+        readonly property bool isMac: Qt.platform.os === "osx"
+        readonly property string fontFamily: isMac
+            ? (base ? base.fontFamily : "SF Pro Display")
+            : Qt.application.font.family
+        readonly property string arabicFontFamily: isMac
+            ? (base ? base.arabicFontFamily : "SF Arabic")
+            : Qt.application.font.family
         readonly property real lyricsWidthCoefficient: 1.0
         readonly property real lyricsLineHeight: base ? base.lyricsLineHeight : 1.207
         readonly property real titlebarHeight: 0
@@ -479,6 +484,7 @@ Item {
                 text: root.plainTextFull
                 color: root.fullscreenMode ? "#ffffff" : root.defaultLyricColor
                 font.family: bridgedTheme.fontFamily
+                font.contextFontMerging: true
                 font.pixelSize: Math.max(18, root.baseFontSize * 0.72)
                 font.weight: Font.Bold
                 lineHeight: 1.35

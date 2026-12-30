@@ -41,6 +41,11 @@
 #include <rhi/qrhi.h>
 #include <rhi/qshader.h>
 
+#ifdef __APPLE__
+#include <CoreFoundation/CoreFoundation.h>
+#include <CoreText/CoreText.h>
+#endif
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -3632,6 +3637,13 @@ extern "C" void amuseic_ensure_quick_controls_style() {
     if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
         qputenv("QT_QUICK_CONTROLS_STYLE", "Basic");
     }
+#ifdef _WIN32
+    // Enable DirectWrite on Windows so variable fonts, multi-weight families,
+    // and CJK/Arabic bold fallbacks work reliably while honoring user fonts.
+    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
+        qputenv("QT_QPA_PLATFORM", "windows:fontengine=directwrite");
+    }
+#endif
 #ifdef __APPLE__
     // Tag Cocoa/Metal swapchains as sRGB so sRGB artwork and UI colors are not
     // interpreted as raw Display P3 primaries on wide-gamut Mac displays.
@@ -3824,6 +3836,88 @@ extern "C" void amuseic_clear_qml_component_cache() {
     }
 }
 
+#ifdef __APPLE__
+namespace {
+struct MacosSystemFontFallbacks {
+    QStringList fallbacks;
+    QString arabicFamily;
+};
+
+const MacosSystemFontFallbacks &macosSystemFontFallbacks() {
+    static const MacosSystemFontFallbacks s_result = []() {
+        MacosSystemFontFallbacks out;
+        // On macOS, Qt's QCoreTextFontDatabase skips Apple's dot-prefixed hidden UI
+        // system fonts (such as .SF Arabic, .PingFang UI *, .Apple SD Gothic NeoI,
+        // .ThonburiUI, etc.) and resolves fallbacks for ".AppleSystemUIFont" as
+        // Regular + SynthesizedBold, which QML's distance-field renderer
+        // (Text.QtRendering) ignores. Query CoreText live via CTFontCreateForString
+        // on kCTFontUIFontSystem so we 100% follow the current macOS version and
+        // user language cascade order with zero hardcoded font names or file paths.
+        CTFontRef sysFont = CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, 0.0, nullptr);
+        if (!sysFont) {
+            return out;
+        }
+        static const QStringList kScriptProbes = {
+            QString::fromUtf8("\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7"), // Arabic
+            QString::fromUtf8("\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D"),         // Hebrew
+            QString::fromUtf8("\xE8\xAA\x9E"),                             // Han (follows macOS preferred CJK language)
+            QString::fromUtf8("\xE3\x81\x82\xE3\x82\x8A\xE3\x81\x8C\xE3\x81\xA8\xE3\x81\x86"), // Japanese Kana
+            QString::fromUtf8("\xED\x95\x9C"),                             // Korean Hangul
+            QString::fromUtf8("\xE0\xB8\x81"),                             // Thai
+            QString::fromUtf8("\xE0\xA4\x95"),                             // Devanagari
+            QString::fromUtf8("\xE1\x83\xA5"),                             // Georgian
+            QString::fromUtf8("\xD4\xB1"),                                 // Armenian
+        };
+
+        QSet<QString> registeredPaths;
+        for (int i = 0; i < kScriptProbes.size(); ++i) {
+            const QString &probe = kScriptProbes.at(i);
+            CFStringRef cfProbe = probe.toCFString();
+            CTFontRef resolved = CTFontCreateForString(
+                sysFont, cfProbe, CFRangeMake(0, CFStringGetLength(cfProbe)));
+            CFRelease(cfProbe);
+            if (!resolved) {
+                continue;
+            }
+
+            CFStringRef famRef = CTFontCopyFamilyName(resolved);
+            CFURLRef urlRef = static_cast<CFURLRef>(CTFontCopyAttribute(resolved, kCTFontURLAttribute));
+            const QString fam = famRef ? QString::fromCFString(famRef) : QString();
+            QString path;
+            if (urlRef) {
+                if (CFStringRef pRef = CFURLCopyFileSystemPath(urlRef, kCFURLPOSIXPathStyle)) {
+                    path = QString::fromCFString(pRef);
+                    CFRelease(pRef);
+                }
+                CFRelease(urlRef);
+            }
+            if (famRef) {
+                CFRelease(famRef);
+            }
+            CFRelease(resolved);
+
+            if (!fam.isEmpty() && !QFontDatabase::hasFamily(fam) && !path.isEmpty()
+                && !registeredPaths.contains(path) && QFileInfo::exists(path)) {
+                registeredPaths.insert(path);
+                QFontDatabase::addApplicationFont(path);
+            }
+            if (!fam.isEmpty() && QFontDatabase::hasFamily(fam)) {
+                if (i == 0 && out.arabicFamily.isEmpty()) {
+                    out.arabicFamily = fam;
+                }
+                if (!out.fallbacks.contains(fam)) {
+                    out.fallbacks.append(fam);
+                }
+            }
+        }
+        CFRelease(sysFont);
+        return out;
+    }();
+    return s_result;
+}
+} // namespace
+#endif
+
 extern "C" int amuseic_register_font_file(const char *path_utf8) {
     if (!path_utf8 || !*path_utf8) {
         return -1;
@@ -3838,8 +3932,63 @@ extern "C" int amuseic_register_font_file(const char *path_utf8) {
     const int id = QFontDatabase::addApplicationFont(path);
     if (id >= 0) {
         s_loadedFonts.insert(path);
+#ifdef __APPLE__
+        // Attach macOS CoreText system fallbacks to custom theme fonts so
+        // Latin-only theme fonts still get genuine bold CJK/Arabic fallbacks.
+        // QFont::insertSubstitutions only applies to glyphs missing from the
+        // primary font, so custom CJK/Arabic fonts are never overridden.
+        const auto &macFallbacks = macosSystemFontFallbacks();
+        if (!macFallbacks.fallbacks.isEmpty()) {
+            const QStringList families = QFontDatabase::applicationFontFamilies(id);
+            for (const QString &fam : families) {
+                if (!fam.isEmpty()) {
+                    QFont::insertSubstitutions(fam, macFallbacks.fallbacks);
+                }
+            }
+        }
+#endif
     }
     return id;
+}
+
+extern "C" void amuseic_configure_platform_fonts() {
+    // Configure the global QGuiApplication font so every window, QML Text/Control,
+    // and C++ QFont across the entire app inherits clean weight matching and
+    // cross-script font merging:
+    // 1. Clear any explicit styleName (e.g. KDE/Linux kdeglobals "Regular") that
+    //    prevents Qt from honoring font.weight / font.bold.
+    // 2. Enable QFont::ContextFontMerging (Qt 6.8+) globally so multi-script UI
+    //    strings (Latin + CJK/Arabic/etc.) resolve fallback weights cleanly.
+    QFont appFont = QGuiApplication::font();
+    bool appFontChanged = false;
+    if (!appFont.styleName().isEmpty()) {
+        appFont.setStyleName(QString());
+        appFontChanged = true;
+    }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    if (!(appFont.styleStrategy() & QFont::ContextFontMerging)) {
+        appFont.setStyleStrategy(static_cast<QFont::StyleStrategy>(
+            appFont.styleStrategy() | QFont::ContextFontMerging));
+        appFontChanged = true;
+    }
+#endif
+    if (appFontChanged) {
+        QGuiApplication::setFont(appFont);
+    }
+
+#ifdef __APPLE__
+    const auto &macFallbacks = macosSystemFontFallbacks();
+    if (!macFallbacks.arabicFamily.isEmpty()) {
+        QFont::insertSubstitutions(QStringLiteral("SF Arabic"), {macFallbacks.arabicFamily});
+    }
+    if (!macFallbacks.fallbacks.isEmpty()) {
+        const QString sysFamily = appFont.family();
+        if (!sysFamily.isEmpty()) {
+            QFont::insertSubstitutions(sysFamily, macFallbacks.fallbacks);
+        }
+        QFont::insertSubstitutions(QStringLiteral("SF Pro Display"), macFallbacks.fallbacks);
+    }
+#endif
 }
 
 extern "C" void amuseic_clear_image_cache() {
