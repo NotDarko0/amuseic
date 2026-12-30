@@ -855,7 +855,7 @@ fn build_word_groups_and_syllables(
         last_bg.has_trailing_space = false;
     }
 
-    let translit_syllables: Vec<TimedSyllable> = if has_per_syllable || !line_or_translit_is_rtl {
+    let translit_syllables: Vec<TimedSyllable> = if has_per_syllable_main || !line_or_translit_is_rtl {
         Vec::new()
     } else {
         let main_wgs: Vec<&TimedWordGroup> =
