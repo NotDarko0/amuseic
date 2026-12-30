@@ -307,18 +307,18 @@ pub fn normalize_row_x(row: &mut [MeasuredWordPayload], line: &TimedLine, track:
         .collect();
     let row_rtl = rtls[0];
     let origin_edge = if row_rtl {
-        row[0].row_x + row[0].width - row[0].padding
+        row[0].row_x + row[0].width
     } else {
-        row[0].row_x + row[0].padding
+        row[0].row_x
     };
     let mut fallback_x = 0.0_f64;
     for (i, w) in row.iter_mut().enumerate() {
         let mut rx = fallback_x;
         if rtls[i] == row_rtl {
             let edge = if row_rtl {
-                w.row_x + w.width - w.padding
+                w.row_x + w.width
             } else {
-                w.row_x + w.padding
+                w.row_x
             };
             let native = if row_rtl {
                 origin_edge - edge
@@ -330,8 +330,12 @@ pub fn normalize_row_x(row: &mut [MeasuredWordPayload], line: &TimedLine, track:
             }
         }
         w.row_x = rx;
-        let advance_w = if w.wrap_width > w.width {
-            w.wrap_width
+        // Advance by wrap_width only when ruby/translit widens a non-split syllable (lyricsRenderer.js:5879, 6027).
+        let has_wider_wrap = w.wrap_width > w.group_width + 2.0;
+        let is_sub_syl =
+            measured_syllable(line, track, w.word_index).is_some_and(|s| s.is_sub_syllable);
+        let advance_w = if has_wider_wrap && !is_sub_syl {
+            w.width.max(w.wrap_width)
         } else {
             w.width
         };
@@ -348,22 +352,70 @@ fn scroll_mode_str(mode: ScrollMode) -> &'static str {
     }
 }
 
-#[inline]
-fn position_class_for(index: usize, scroll_line_index: usize) -> (&'static str, bool) {
-    let diff = index as isize - scroll_line_index as isize;
-    let cls = match diff {
-        0 => "lyrics-activest",
-        -1 => "post-active-line",
-        1 => "next-active-line",
-        -2 => "prev-2",
-        -3 => "prev-3",
-        -4 => "prev-4",
-        2 => "next-2",
-        3 => "next-3",
-        4 => "next-4",
-        _ => "",
-    };
-    (cls, index < scroll_line_index)
+// Skip instrumental gaps when ranking prev/next classes (lyricsRenderer.js:7748-7780).
+fn compute_position_classes(
+    lines: &[TimedLine],
+    scroll_line_index: usize,
+    active_indices: &[usize],
+) -> Vec<&'static str> {
+    let n = lines.len();
+    let mut classes = vec![""; n];
+    if scroll_line_index >= n {
+        return classes;
+    }
+    classes[scroll_line_index] = "lyrics-activest";
+
+    let mut range_start = scroll_line_index;
+    let mut range_end = scroll_line_index;
+    for &idx in active_indices {
+        if idx < range_start {
+            range_start = idx;
+        }
+        if idx > range_end {
+            range_end = idx;
+        }
+    }
+
+    let mut prev_rank = 0usize;
+    let mut i = range_start;
+    while i > 0 && prev_rank < 4 {
+        i -= 1;
+        if lines[i].is_gap {
+            if prev_rank == 0 {
+                classes[i] = "post-active-line";
+            }
+            continue;
+        }
+        prev_rank += 1;
+        classes[i] = match prev_rank {
+            1 => "post-active-line",
+            2 => "prev-2",
+            3 => "prev-3",
+            _ => "prev-4",
+        };
+    }
+
+    let mut next_rank = 0usize;
+    let mut j = range_end + 1;
+    while j < n && next_rank < 4 {
+        if lines[j].is_gap {
+            if next_rank == 0 {
+                classes[j] = "next-active-line";
+            }
+            j += 1;
+            continue;
+        }
+        next_rank += 1;
+        classes[j] = match next_rank {
+            1 => "next-active-line",
+            2 => "next-2",
+            3 => "next-3",
+            _ => "next-4",
+        };
+        j += 1;
+    }
+
+    classes
 }
 
 fn compute_viewport_visible(
@@ -423,6 +475,8 @@ pub struct YouLyFrameEngine {
     mask_fade_durations: HashMap<usize, f64>,
     user_offset_ms: f64,
     user_scrolled: bool,
+    reflow_scroll_pinned: bool,
+    suppress_initial_scroll_after_reflow: bool,
     pending_scroll_compensation_top: Option<f64>,
     pending_seek_target_ms: Option<f64>,
     pending_seek_until_wall_ms: f64,
@@ -472,6 +526,8 @@ impl Default for YouLyFrameEngine {
             mask_fade_durations: HashMap::new(),
             user_offset_ms: 0.0,
             user_scrolled: false,
+            reflow_scroll_pinned: false,
+            suppress_initial_scroll_after_reflow: false,
             pending_scroll_compensation_top: None,
             pending_seek_target_ms: None,
             pending_seek_until_wall_ms: 0.0,
@@ -626,6 +682,8 @@ impl YouLyFrameEngine {
         self.gap_exit_start_opacity.clear();
         self.bg_anim_states.clear();
         self.last_word_clock_ms = 0.0;
+        self.reflow_scroll_pinned = false;
+        self.suppress_initial_scroll_after_reflow = false;
         self.prev_frame_lines.clear();
         self.prev_target_scroll_top = None;
         self.prev_scroll_mode.clear();
@@ -645,22 +703,42 @@ impl YouLyFrameEngine {
         self.pre_lead_expires_at_ms = 0.0;
         self.additive_flips.clear();
         self.bg_sibling_flips.clear();
+        self.reflow_scroll_pinned = false;
+        self.suppress_initial_scroll_after_reflow = false;
         self.prev_frame_lines.clear();
         self.prev_target_scroll_top = None;
         self.prev_scroll_mode.clear();
     }
 
-    /// Syncs the engine's scroll target after an in-place layout reflow (e.g., toggling
-    /// translation or romanization) so the next playback tick does not snap `contentY`
-    /// back to the pre-reflow `active_scroll_plan.target_top`.
+    /// Pins the scroll target across the next geometry push and tick after a layout reflow.
     pub fn sync_scroll_top_after_reflow(&mut self, scroll_top: f64) {
         if !scroll_top.is_finite() {
             return;
         }
         let clamped = scroll_top.max(0.0);
         self.container_geom.scroll_top = clamped;
+        self.reflow_scroll_pinned = true;
+        if self.current_primary_idx.is_none() {
+            self.suppress_initial_scroll_after_reflow = true;
+        }
         if let Some(plan) = &mut self.active_scroll_plan {
+            plan.mode = ScrollMode::None;
             plan.target_top = clamped;
+            plan.delta = 0.0;
+            plan.scroll_duration_ms = 0.0;
+            plan.spring_easing = None;
+            plan.line_anims.clear();
+        } else if !self.user_scrolled {
+            self.active_scroll_plan = Some(ScrollAnimationPlan {
+                mode: ScrollMode::None,
+                target_top: clamped,
+                delta: 0.0,
+                effective_zeta: self.spring_config.zeta,
+                scroll_duration_ms: 0.0,
+                spring_easing: None,
+                scrolling_down: true,
+                line_anims: Vec::new(),
+            });
         }
         self.pending_scroll_compensation_top = None;
         self.prev_target_scroll_top = Some(clamped);
@@ -986,7 +1064,37 @@ impl YouLyFrameEngine {
         self.word_char_widths_em = new_word_char_widths_em;
         self.mask_fade_durations = new_fade_durations;
 
-        if let Some(p_idx) = self.current_primary_idx
+        let keep_reflow_pin = self.reflow_scroll_pinned;
+        self.reflow_scroll_pinned = false;
+        if keep_reflow_pin || self.user_scrolled {
+            if keep_reflow_pin {
+                let max_scroll = (self.container_geom.scroll_height
+                    - self.container_geom.client_height)
+                    .max(0.0);
+                let pinned = self.container_geom.scroll_top.clamp(0.0, max_scroll);
+                if let Some(plan) = &mut self.active_scroll_plan {
+                    plan.mode = ScrollMode::None;
+                    plan.target_top = pinned;
+                    plan.delta = 0.0;
+                    plan.scroll_duration_ms = 0.0;
+                    plan.spring_easing = None;
+                    plan.line_anims.clear();
+                } else if !self.user_scrolled {
+                    self.active_scroll_plan = Some(ScrollAnimationPlan {
+                        mode: ScrollMode::None,
+                        target_top: pinned,
+                        delta: 0.0,
+                        effective_zeta: self.spring_config.zeta,
+                        scroll_duration_ms: 0.0,
+                        spring_easing: None,
+                        scrolling_down: true,
+                        line_anims: Vec::new(),
+                    });
+                }
+            }
+            self.additive_flips.clear();
+            self.bg_sibling_flips.clear();
+        } else if let Some(p_idx) = self.current_primary_idx
             && let Some(g) = self.line_geoms.get(p_idx)
         {
             let max_scroll =
@@ -1196,6 +1304,9 @@ impl YouLyFrameEngine {
     ) -> (Option<PreLeadContext>, bool, bool) {
         let scroll_locked = wall_time_ms < self.scroll_lock_until_ms;
         let desired_primary = tick.primary_active_index;
+        if is_lightweight {
+            self.sync_state.cached_pre_lead_ms = 0.0;
+        }
 
         if is_force_scroll || tick.is_seek || self.user_scrolled {
             self.pre_lead_target_idx = None;
@@ -1225,7 +1336,7 @@ impl YouLyFrameEngine {
             && !self.line_geoms.is_empty()
             && let Some(cur_p) = prev_primary.or(desired_primary)
         {
-            // Parity with lyricsRenderer.js:4450-4460: scan from the earliest visible line
+            // Parity with lyricsRenderer.js:4450-4464: scan from the earliest visible line
             // above cur_p so pre-lead cascades from the top of the viewport.
             let vis_min_hint = visible.iter().copied().min().unwrap_or(cur_p).min(cur_p);
             let raw_vis_start = get_real_viewport_start_index(
@@ -1239,7 +1350,10 @@ impl YouLyFrameEngine {
             let (_, max_probe_steps) =
                 resolve_pre_lead_window(&self.line_geoms, raw_vis_start, max_probe_target, 4);
             let max_pre_lead_ms = compute_am_stagger_delay(max_probe_steps, is_relax_scroll);
-            self.sync_state.cached_pre_lead_ms = if is_lightweight { 0.0 } else { max_pre_lead_ms };
+            let (_, next_step_est) =
+                resolve_pre_lead_window(&self.line_geoms, raw_vis_start, cur_p + 1, 4);
+            self.sync_state.cached_pre_lead_ms =
+                compute_am_stagger_delay(next_step_est, is_relax_scroll);
             if max_pre_lead_ms > 0.0 {
                 let scroll_look_ahead_ms = -self.sync_state.suggested_line_offset_ms;
                 let activation_start_delay_ms = if assembled.is_word_by_word {
@@ -1261,11 +1375,12 @@ impl YouLyFrameEngine {
                     self.sync_state.last_predictive_time,
                     assembled.is_word_by_word,
                 ) {
-                    // Parity with lyricsRenderer.js:4477, 4486: store clamped final_vis_start
+                    // Parity with lyricsRenderer.js:4477-4486: store clamped final_vis_start
                     // so stagger lands on target_idx at exact final_pre_lead_ms.
                     let (final_vis_start, steps) =
                         resolve_pre_lead_window(&self.line_geoms, raw_vis_start, tr.target_idx, 4);
                     let final_pre_lead_ms = compute_am_stagger_delay(steps, is_relax_scroll);
+                    self.sync_state.cached_pre_lead_ms = final_pre_lead_ms;
                     let ms_until_scroll = tr.transition_time_ms - tick.effective_time_ms;
                     if steps > 0 && ms_until_scroll > 0.0 && ms_until_scroll <= final_pre_lead_ms {
                         let late_ms = (final_pre_lead_ms - ms_until_scroll).max(0.0);
@@ -1480,6 +1595,13 @@ impl YouLyFrameEngine {
         }
 
         let desired_primary = tick.primary_active_index;
+        if self.suppress_initial_scroll_after_reflow {
+            self.suppress_initial_scroll_after_reflow = false;
+            if !is_force_scroll {
+                self.current_primary_idx = desired_primary;
+                return;
+            }
+        }
         let mut trigger_primary: Option<usize> = active_pre_lead.as_ref().map(|p| p.target_idx);
 
         if trigger_primary.is_none()
@@ -1515,6 +1637,28 @@ impl YouLyFrameEngine {
                     visible,
                     all_shifts,
                 );
+                // Refresh cached_pre_lead_ms for the post-scroll viewport (lyricsRenderer.js:4594-4601).
+                if !is_lightweight {
+                    if p_idx + 1 < assembled.lines.len() {
+                        let next_real_vis_start = get_real_viewport_start_index(
+                            &self.line_geoms,
+                            snap.target_top,
+                            snap.vis_min.min(p_idx),
+                            p_idx,
+                            all_shifts,
+                        );
+                        let (_, next_steps) = resolve_pre_lead_window(
+                            &self.line_geoms,
+                            next_real_vis_start,
+                            p_idx + 1,
+                            4,
+                        );
+                        self.sync_state.cached_pre_lead_ms =
+                            compute_am_stagger_delay(next_steps, is_relax_scroll);
+                    } else {
+                        self.sync_state.cached_pre_lead_ms = 0.0;
+                    }
+                }
                 // Parity with lyricsRenderer.js:6955-6961: skip <1px scroll without arming lock.
                 if !is_force_scroll
                     && !has_gap_shifts
@@ -1688,6 +1832,8 @@ impl YouLyFrameEngine {
             .or(tick.primary_active_index)
             .unwrap_or(0);
         let scroll_elapsed_ms = (wall_time_ms - self.scroll_anim_t0_ms).max(0.0);
+        let position_classes =
+            compute_position_classes(&assembled.lines, primary_idx, &tick.active_indices);
 
         let mut frame_lines = Vec::with_capacity(assembled.lines.len());
         for (i, line) in assembled.lines.iter().enumerate() {
@@ -2017,7 +2163,8 @@ impl YouLyFrameEngine {
                         && (wall_time_ms - st.deactivate_wall_ms).max(0.0) < FILL_TO_END_DURATION_MS
                 });
             let is_no_fade = !is_active && deact_st_opt.is_some_and(|st| st.no_fade);
-            let (pos_cls, is_past) = position_class_for(i, primary_idx);
+            let pos_cls = position_classes.get(i).copied().unwrap_or("");
+            let is_past = i < primary_idx;
 
             frame_lines.push(FrameLineEval {
                 index: i,
@@ -3031,6 +3178,127 @@ mod tests {
         assert!(
             !r_settled.has_active_animations,
             "has_active_animations should become false once paused wall-clock animations settle"
+        );
+    }
+
+    #[test]
+    fn normalize_row_x_cjk_split_pieces_stay_contiguous() {
+        let payload = r#"{
+            "lines": [
+                {
+                    "startTimeMs": 1000,
+                    "endTimeMs": 4000,
+                    "text": "いつも",
+                    "words": [
+                        { "text": "いつも", "startTimeMs": 1000, "endTimeMs": 4000, "isBackground": false, "transliteration": "itsumo" }
+                    ]
+                }
+            ],
+            "wordByWord": true
+        }"#;
+        let mut engine = YouLyFrameEngine::default();
+        engine.load_lyrics_json(payload).expect("load");
+        let line = &engine.assembled.as_ref().unwrap().lines[0];
+        assert_eq!(line.syllables.len(), 3);
+
+        // Split sub-syllable pieces must stay contiguous even when wrap_width exceeds piece width.
+        let mut row = vec![
+            MeasuredWordPayload {
+                line_index: 0,
+                word_index: 0,
+                row_index: 0,
+                row_x: 0.0,
+                width: 38.0,
+                wrap_width: 114.0,
+                group_width: 114.0,
+                padding: 12.0,
+                gap_after: 0.0,
+                row_container_width: 600.0,
+                track: 0,
+                char_widths: Vec::new(),
+            },
+            MeasuredWordPayload {
+                line_index: 0,
+                word_index: 1,
+                row_index: 0,
+                row_x: 38.0,
+                width: 38.0,
+                wrap_width: 114.0,
+                group_width: 114.0,
+                padding: 6.0,
+                gap_after: 0.0,
+                row_container_width: 600.0,
+                track: 0,
+                char_widths: Vec::new(),
+            },
+            MeasuredWordPayload {
+                line_index: 0,
+                word_index: 2,
+                row_index: 0,
+                row_x: 76.0,
+                width: 38.0,
+                wrap_width: 140.0,
+                group_width: 114.0,
+                padding: 6.0,
+                gap_after: 0.0,
+                row_container_width: 600.0,
+                track: 0,
+                char_widths: Vec::new(),
+            },
+        ];
+        normalize_row_x(&mut row, line, 0);
+        assert!((row[0].row_x - 0.0).abs() < 1e-6, "piece 0 x={}", row[0].row_x);
+        assert!((row[1].row_x - 38.0).abs() < 1e-6, "piece 1 x={}", row[1].row_x);
+        assert!((row[2].row_x - 76.0).abs() < 1e-6, "piece 2 x={}", row[2].row_x);
+    }
+
+    #[test]
+    fn reflow_scroll_pin_preserved_across_geometry_and_enrichment_reload() {
+        let payload = r#"{
+            "lines": [
+                { "startTimeMs": 0, "endTimeMs": 5000, "text": "Line 0", "words": [] },
+                { "startTimeMs": 5000, "endTimeMs": 10000, "text": "Line 1", "words": [] },
+                { "startTimeMs": 10000, "endTimeMs": 15000, "text": "Line 2", "words": [] }
+            ],
+            "wordByWord": false
+        }"#;
+        let mut engine = YouLyFrameEngine::default();
+        engine.load_lyrics_json(payload).expect("load");
+        let geoms = vec![
+            LineGeomPayload { offset_top: 100.0, offset_height: 80.0, bg_height: 0.0 },
+            LineGeomPayload { offset_top: 220.0, offset_height: 80.0, bg_height: 0.0 },
+            LineGeomPayload { offset_top: 340.0, offset_height: 80.0, bg_height: 0.0 },
+        ];
+        engine.set_measured_geometry(Vec::new(), &geoms, 1200.0, 500.0, 0.0, 120.0, 32.0);
+        let _ = engine.tick_playback(6000.0, 1000.0, 0.0, false, false, true);
+
+        let reflow_geoms = vec![
+            LineGeomPayload { offset_top: 100.0, offset_height: 110.0, bg_height: 0.0 },
+            LineGeomPayload { offset_top: 250.0, offset_height: 110.0, bg_height: 0.0 },
+            LineGeomPayload { offset_top: 400.0, offset_height: 110.0, bg_height: 0.0 },
+        ];
+        engine.sync_scroll_top_after_reflow(165.0);
+        engine.set_measured_geometry(Vec::new(), &reflow_geoms, 1400.0, 500.0, 165.0, 120.0, 32.0);
+        let r = engine
+            .tick_playback(6050.0, 1050.0, 165.0, false, false, true)
+            .expect("tick after reflow");
+        assert!(
+            (r.target_scroll_top - 165.0).abs() < 1e-6,
+            "expected pinned scroll 165.0, got {}",
+            r.target_scroll_top
+        );
+
+        engine.load_lyrics_json(payload).expect("reload");
+        engine.sync_scroll_top_after_reflow(165.0);
+        engine.set_measured_geometry(Vec::new(), &reflow_geoms, 1400.0, 500.0, 165.0, 120.0, 32.0);
+        let r2 = engine
+            .tick_playback(6100.0, 1100.0, 165.0, false, false, true)
+            .expect("tick after enrichment reload");
+        assert_eq!(r2.scroll_mode, "none");
+        assert!(
+            (r2.target_scroll_top - 165.0).abs() < 1e-6,
+            "expected enrichment reload to preserve pinned scroll 165.0, got {}",
+            r2.target_scroll_top
         );
     }
 }

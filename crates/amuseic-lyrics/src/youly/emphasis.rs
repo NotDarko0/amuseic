@@ -516,7 +516,7 @@ pub fn eval_emphasis_fall_em_at_snapshot(
     let params = get_emphasis_params(duration_sec, char_count);
     let fall_ms = CSS_SPRING_ELEVATION_DURATION_MS;
     let start_delay_ms = (char_index as f64) * params.delay * 1000.0;
-    let total_end_ms = start_delay_ms + params.span_duration * 1000.0;
+    let total_end_ms = params.word_span_duration * 1000.0;
     let remaining = (total_end_ms - cur_at_deact_ms).max(0.0);
 
     if remaining <= 0.0 {

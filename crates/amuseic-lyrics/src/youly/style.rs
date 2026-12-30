@@ -2,10 +2,11 @@ use serde::{Deserialize, Serialize};
 
 use super::constants::{
     CSS_BG_INACTIVE_SCALE, CSS_BG_SLIDE_Y_EM, CSS_BG_VOCAL_OPACITY, CSS_BLUR_AMOUNT_EM,
-    CSS_BLUR_AMOUNT_NEAR_EM, CSS_BORDER_RADIUS_BASE_EM, CSS_FONT_SIZE_BASE_PX,
-    CSS_FONT_SIZE_SUBTEXT_EM, CSS_GAP_DOT_MARGIN_EM, CSS_GAP_DOT_SIZE_EM, CSS_LYRICS_ELEVATION_EM,
-    CSS_MASK_DIM_ALPHA, CSS_PADDING_BASE_EM, CSS_PADDING_GAP_EM, CSS_PADDING_LINE_PX,
-    CSS_SWEEP_GRADIENT_WIDTH_EM, EMPHASIS_LIFT_EM, EMPHASIS_SCALE_GAIN, EMPHASIS_SPREAD_EM,
+    CSS_BLUR_AMOUNT_NEAR_EM, CSS_BLUR_SCALE_NEAR, CSS_BLUR_SCALE_TIER_2, CSS_BLUR_SCALE_TIER_3,
+    CSS_BORDER_RADIUS_BASE_EM, CSS_FONT_SIZE_BASE_PX, CSS_FONT_SIZE_SUBTEXT_EM,
+    CSS_GAP_DOT_MARGIN_EM, CSS_GAP_DOT_SIZE_EM, CSS_LYRICS_ELEVATION_EM, CSS_MASK_DIM_ALPHA,
+    CSS_PADDING_BASE_EM, CSS_PADDING_GAP_EM, CSS_PADDING_LINE_PX, CSS_SWEEP_GRADIENT_WIDTH_EM,
+    EMPHASIS_LIFT_EM, EMPHASIS_SCALE_GAIN, EMPHASIS_SPREAD_EM,
 };
 use super::model::SingerSide;
 
@@ -38,7 +39,7 @@ pub struct ContainerStyleFlags {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct LineStyleFlags {
     pub singer_side: SingerSide,
     pub is_rtl: bool,
@@ -50,6 +51,8 @@ pub struct LineStyleFlags {
     pub is_post_active: bool,
     pub is_next_active: bool,
     pub is_activest: bool,
+    pub is_tier_2: bool,
+    pub is_tier_3: bool,
     pub bg_on_top: bool,
 }
 
@@ -399,7 +402,11 @@ pub fn resolve_line_style(
             CSS_BLUR_AMOUNT_EM * fs
         }
     } else if line.is_post_active || line.is_next_active || line.is_activest {
-        CSS_BLUR_AMOUNT_NEAR_EM * fs
+        CSS_BLUR_AMOUNT_EM * CSS_BLUR_SCALE_NEAR * fs
+    } else if line.is_tier_2 {
+        CSS_BLUR_AMOUNT_EM * CSS_BLUR_SCALE_TIER_2 * fs
+    } else if line.is_tier_3 {
+        CSS_BLUR_AMOUNT_EM * CSS_BLUR_SCALE_TIER_3 * fs
     } else {
         CSS_BLUR_AMOUNT_EM * fs
     };

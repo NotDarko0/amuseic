@@ -53,7 +53,7 @@ impl LyricsType {
     }
 }
 
-pub const KNOWN_LYRICS_SOURCES: [&str; 18] = [
+pub const KNOWN_LYRICS_SOURCES: [&str; 19] = [
     "lyrics+",
     "lyricsplus",
     "apple",
@@ -72,6 +72,7 @@ pub const KNOWN_LYRICS_SOURCES: [&str; 18] = [
     "local lyrics",
     "kpoe",
     "customkpoe",
+    "lyricfind",
 ];
 
 pub fn get_primary_language_code(code: &str) -> String {
@@ -477,7 +478,6 @@ pub fn is_valid_lyrics_source(
     }
 
     let mut valid: HashSet<String> = KNOWN_LYRICS_SOURCES.iter().map(|x| x.to_string()).collect();
-    valid.insert("lyricfind".to_string());
     for part in lyrics_source_order.to_lowercase().split(',') {
         let t = part.trim();
         if !t.is_empty() {

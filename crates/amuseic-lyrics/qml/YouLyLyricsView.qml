@@ -40,7 +40,10 @@ Item {
     property real scrollPaddingTopPx: fixedScrollPaddingTopPx >= 0
         ? Math.round(fixedScrollPaddingTopPx)
         : Math.round(height * (scrollPaddingTopRatio >= 0 ? scrollPaddingTopRatio : (fullscreenMode ? 0.36 : 0.25)))
-    property real blurAmountEm: 0.07
+    property real blurAmountEm: 0.1
+    property real blurScaleNear: 0.35
+    property real blurScaleTier2: 0.58
+    property real blurScaleTier3: 0.8
     property real blurAmountNearEm: 0.035
     readonly property real dpr: (Window.window && Window.window.devicePixelRatio > 0) ? Window.window.devicePixelRatio : Screen.devicePixelRatio
     readonly property real mainLineHeightPx: Math.round(root.fontSizePx * (fullscreenMode ? 1.2 : 1.3))
@@ -108,6 +111,7 @@ Item {
     property bool _displayFlipActive: false
     property bool _flipAnimating: false
     property var _pendingDisplayFlip: null
+    property int _enrichmentFlipGen: 0
     readonly property bool isPlainTextMode: !!(lyricsBridge && lyricsBridge.has_lyrics && !lyricsBridge.is_synced)
     readonly property real userOffsetMs: bridge.user_offset_ms
     readonly property bool isNotFocused: root.userScrolling
@@ -403,17 +407,21 @@ Item {
                 && prevLines.length > 0
                 && prevLines.length === nextLines.length
                 && prevLines[0].startTimeMs === nextLines[0].startTimeMs
-                && prevLines[0].text === nextLines[0].text
-                && prevLines[prevLines.length - 1].startTimeMs === nextLines[nextLines.length - 1].startTimeMs
-                && prevLines[prevLines.length - 1].text === nextLines[nextLines.length - 1].text;
+                && prevLines[prevLines.length - 1].startTimeMs === nextLines[nextLines.length - 1].startTimeMs;
 
             if (sameSongEnrichment) {
                 const flipSnap = root._captureDisplayModeFlipSnapshot(false, false);
+                const gen = ++root._enrichmentFlipGen;
                 root._displayFlipActive = true;
                 root.assembledData = nextData;
-                root._commitDisplayModeFlip(flipSnap);
+                // Defer commit until lineRepeater instantiates the new delegates.
+                Qt.callLater(function() {
+                    if (gen !== root._enrichmentFlipGen) return;
+                    root._commitDisplayModeFlip(flipSnap);
+                });
                 return;
             }
+            root._enrichmentFlipGen += 1;
             nativeScrollAnim.stop();
             userScrollIdleTimer.stop();
             root._trackTransitionPending = true;
@@ -601,7 +609,7 @@ Item {
             : visMin;
         const anchorItem = lineRepeater.itemAt(anchorIdx);
         const scrollTopBefore = flick.contentY;
-        const anchorTopBefore = anchorItem ? (linesColumn.y + anchorItem.y) : 0;
+        const anchorTopBefore = anchorItem ? (linesColumn.y + anchorItem.y + anchorItem.mainAnchorOffsetY()) : 0;
 
         const snapLines = [];
         for (let i = lo; i <= hi; ++i) {
@@ -612,7 +620,7 @@ Item {
             const wrapPos = needWrapFlip ? it.snapshotWrapPositions(includeTransInWrap) : null;
             snapLines.push({
                 idx: i,
-                topBefore: linesColumn.y + it.y,
+                topBefore: linesColumn.y + it.y + it.mainAnchorOffsetY(),
                 hovered: hovered,
                 hoverHBefore: hoverHBefore,
                 wrapPos: wrapPos
@@ -643,7 +651,7 @@ Item {
         const anchorItem = (st.anchorIdx >= 0 && st.anchorIdx < lineRepeater.count) ? lineRepeater.itemAt(st.anchorIdx) : null;
         let scrollTopAfter = st.scrollTopBefore;
         if (anchorItem) {
-            const anchorTopAfter = linesColumn.y + anchorItem.y;
+            const anchorTopAfter = linesColumn.y + anchorItem.y + anchorItem.mainAnchorOffsetY();
             const anchorDelta = anchorTopAfter - st.anchorTopBefore;
             if (Math.abs(anchorDelta) >= 0.5) {
                 nativeScrollAnim.stop();
@@ -654,9 +662,10 @@ Item {
                 root._settingContentY = true;
                 flick.contentY = scrollTopAfter;
                 root._settingContentY = false;
-                bridge.sync_scroll_top_after_reflow(scrollTopAfter);
             }
         }
+        // Pin post-reflow scroll top before pushing geometry so set_measured_geometry preserves it.
+        bridge.sync_scroll_top_after_reflow(scrollTopAfter);
         if (root.userScrolling) {
             userScrollIdleTimer.restart();
         }
@@ -665,7 +674,7 @@ Item {
             const rec = st.snapLines[k];
             const it = (rec.idx >= 0 && rec.idx < lineRepeater.count) ? lineRepeater.itemAt(rec.idx) : null;
             if (!it) continue;
-            const topAfter = linesColumn.y + it.y;
+            const topAfter = linesColumn.y + it.y + it.mainAnchorOffsetY();
             const dy = (rec.topBefore - st.scrollTopBefore) - (topAfter - scrollTopAfter);
             if (Math.abs(dy) >= 0.5) {
                 it.startFlipY(dy, durMs);
@@ -691,7 +700,6 @@ Item {
             root._setAnimClockRunning(root._nowMs(), true);
         }
         root.collectAndPushGeometry();
-        root._tickLyricsFrame();
     }
 
     function _applyDisplayModeFlip(nextTrans, nextTranslit) {
@@ -932,7 +940,7 @@ Item {
                     id: plainSourceText
                     visible: root.lyricsSource.length > 0
                     width: parent.width
-                    textFormat: Text.RichText
+                    textFormat: Text.StyledText
                     text: root.buildSourceCreditHtml()
                     color: root.lyricColor
                     linkColor: root.lyricColor
@@ -1024,6 +1032,15 @@ Item {
                         hoverPill.startHoverFlip(hBefore, hAfter, durMs);
                     }
 
+                    function mainAnchorOffsetY() {
+                        if (isGapLine || isMetadataLine) return 0;
+                        let off = (modelData.bgOnTop && bgLayoutSpacer.height > 0) ? bgLayoutSpacer.height : 0;
+                        if (!vocalStack.usePlainLineText && hasInlinePerSylTranslit) {
+                            off += (root.mainRubyLineHeightPx - root.mainLineHeightPx) * 0.5;
+                        }
+                        return off;
+                    }
+
                     function forceLayoutSync() {
                         if (isGapLine || isMetadataLine) return;
                         for (let wi = 0; wi < mainWordRepeater.count; ++wi) {
@@ -1031,12 +1048,16 @@ Item {
                             if (!wg) continue;
                             const wraps = wg.collectSylWraps();
                             for (let si = 0; si < wraps.length; ++si) {
-                                wraps[si].forceLayout();
+                                wraps[si].forceInnerLayout();
                             }
                             wg.forceLayout();
                         }
                         mainWordFlow.forceLayout();
                         if (translitFlow.visible) {
+                            for (let ti = 0; ti < translitRepeater.count; ++ti) {
+                                const tr = translitRepeater.itemAt(ti);
+                                if (tr) tr.forceLayout();
+                            }
                             translitFlow.forceLayout();
                         }
                         if (bgWordGroups.length > 0) {
@@ -1045,12 +1066,16 @@ Item {
                                 if (!bg) continue;
                                 const wraps = bg.collectSylWraps();
                                 for (let si = 0; si < wraps.length; ++si) {
-                                    wraps[si].forceLayout();
+                                    wraps[si].forceInnerLayout();
                                 }
                                 bg.forceLayout();
                             }
                             bgWordFlow.forceLayout();
                             if (bgTranslitFlow.visible) {
+                                for (let ti = 0; ti < bgTranslitRepeater.count; ++ti) {
+                                    const btr = bgTranslitRepeater.itemAt(ti);
+                                    if (btr) btr.forceLayout();
+                                }
                                 bgTranslitFlow.forceLayout();
                             }
                             bgContentCol.forceLayout();
@@ -1072,7 +1097,7 @@ Item {
                                 sw.cancelFlip();
                             }
                         }
-                        if (lineRoot.hasBgWords && bgContainer.visible) {
+                        if (lineRoot.bgWordGroups.length > 0 && bgContainer.visible) {
                             for (let wi = 0; wi < bgWordRepeater.count; ++wi) {
                                 const bg = bgWordRepeater.itemAt(wi);
                                 if (!bg) continue;
@@ -1146,7 +1171,12 @@ Item {
                                         const s = syls[si];
                                         const isSplit = !!s.isSplitPiece;
                                         const oIdx = (s.origSylIdx !== undefined && s.origSylIdx !== null) ? s.origSylIdx : -1;
-                                        if (curWrap && isSplit && oIdx >= 0 && oIdx === prevOrig) {
+                                        // Only keep split CJK pieces inside one non-wrapping sylWrap when
+                                        // per-syllable ruby is attached; otherwise emit each split piece as its
+                                        // own wrap so mainWordFlow can break cleanly across lines without clipping.
+                                        const mergeIntoWrap = curWrap && isSplit && oIdx >= 0 && oIdx === prevOrig
+                                            && (curWrap.rubyText.length > 0 || !!(s.romanizedText && s.romanizedText.length > 0));
+                                        if (mergeIntoWrap) {
                                             curWrap.pieces.push({ syl: s, origIdx: si });
                                             if (!curWrap.rubyText && s.romanizedText) curWrap.rubyText = s.romanizedText;
                                         } else {
@@ -1220,7 +1250,9 @@ Item {
                                         const s = syls[si];
                                         const isSplit = !!s.isSplitPiece;
                                         const oIdx = (s.origSylIdx !== undefined && s.origSylIdx !== null) ? s.origSylIdx : -1;
-                                        if (curWrap && isSplit && oIdx >= 0 && oIdx === prevOrig) {
+                                        const mergeIntoWrap = curWrap && isSplit && oIdx >= 0 && oIdx === prevOrig
+                                            && (curWrap.rubyText.length > 0 || !!(s.romanizedText && s.romanizedText.length > 0));
+                                        if (mergeIntoWrap) {
                                             curWrap.pieces.push({ syl: s, origIdx: si });
                                             if (!curWrap.rubyText && s.romanizedText) curWrap.rubyText = s.romanizedText;
                                         } else {
@@ -1652,6 +1684,9 @@ Item {
                             }
                             lineRoot._rtlLastPartitionKey = partKey;
                             lineRoot.rtlSubrowModels = rows;
+                            if (rows.length > 0 && lineRoot.rtlTotalSubrowsHeight < 0.5) {
+                                lineRoot.rtlTotalSubrowsHeight = rows.length * Math.round(root.trSubrowLineHeightPx + root.fontSizePx * 0.6 * 0.35);
+                            }
                             Qt.callLater(lineRoot._measureRtlSubrowsDeferred);
                         } else {
                             _measureRtlSubrowsDeferred();
@@ -2066,7 +2101,13 @@ Item {
                         }
                         if (lineRoot.isActive) return 0.0;
                         if (posClass === "post-active-line" || posClass === "next-active-line" || posClass === "lyrics-activest") {
-                            return root.blurAmountNearEm * root.fontSizePx;
+                            return root.blurAmountEm * root.blurScaleNear * root.fontSizePx;
+                        }
+                        if (posClass === "prev-2" || posClass === "next-2") {
+                            return root.blurAmountEm * root.blurScaleTier2 * root.fontSizePx;
+                        }
+                        if (posClass === "prev-3" || posClass === "next-3") {
+                            return root.blurAmountEm * root.blurScaleTier3 * root.fontSizePx;
                         }
                         return root.blurAmountEm * root.fontSizePx;
                     }
@@ -2221,11 +2262,11 @@ Item {
                                 id: metadataSourceText
                                 visible: root.lyricsSource.length > 0
                                 width: parent.width
-                                textFormat: Text.RichText
+                                textFormat: Text.StyledText
                                 text: root.buildSourceCreditHtml()
                                 color: root.lyricColor
                                 linkColor: root.lyricColor
-                                opacity: root.isPlainTextMode ? 0.65 : 0.25
+                                opacity: root.isPlainTextMode ? 0.65 : 0.45
                                 font.family: root.fontFamily
                                 font.contextFontMerging: true
                                 font.pixelSize: Math.round(root.fontSizePx * 0.5)
@@ -2583,6 +2624,11 @@ Item {
                                                 sylFlipAnim.start();
                                             }
 
+                                            function forceInnerLayout() {
+                                                sylLettersRow.forceLayout();
+                                                sylWrap.forceLayout();
+                                            }
+
                                             function collectPieceBoxes(lineIdx, trackId, rowIdx, wrapBaseX, containerW, trailingGap) {
                                                 var out = [];
                                                 for (var p = 0; p < pieceRepeater.count; ++p) {
@@ -2595,8 +2641,8 @@ Item {
                                                         rowIndex: rowIdx,
                                                         rowX: wrapBaseX + sylLettersRow.x + pi.x,
                                                         width: pi.pieceWidth,
-                                                        wrapWidth: sylWrap.width,
-                                                        groupWidth: sylLettersRow.width,
+                                                        wrapWidth: isLast ? sylWrap.width : pi.pieceWidth,
+                                                        groupWidth: isLast ? sylLettersRow.width : pi.pieceWidth,
                                                         padding: pi.piecePadX,
                                                         gapAfter: isLast ? trailingGap : 0.0,
                                                         rowContainerWidth: containerW,
@@ -3640,6 +3686,11 @@ Item {
                                                 bgSylFlipAnim.start();
                                             }
 
+                                            function forceInnerLayout() {
+                                                bgLettersRow.forceLayout();
+                                                bgSylWrap.forceLayout();
+                                            }
+
                                             function collectPieceBoxes(lineIdx, trackId, rowIdx, wrapBaseX, containerW, trailingGap) {
                                                 var out = [];
                                                 for (var p = 0; p < bgPieceRepeater.count; ++p) {
@@ -3652,8 +3703,8 @@ Item {
                                                         rowIndex: rowIdx,
                                                         rowX: wrapBaseX + bgLettersRow.x + pi.x,
                                                         width: pi.width,
-                                                        wrapWidth: bgSylWrap.width,
-                                                        groupWidth: bgLettersRow.width,
+                                                        wrapWidth: isLast ? bgSylWrap.width : pi.width,
+                                                        groupWidth: isLast ? bgLettersRow.width : pi.width,
                                                         padding: root.bgPadX,
                                                         gapAfter: isLast ? trailingGap : 0.0,
                                                         rowContainerWidth: containerW,
@@ -3949,14 +4000,13 @@ Item {
                                                         layer.smooth: true
                                                         layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
                                                         layer.effect: ShaderEffect {
-                                                            property variant src
-                                                            property real maskPosX: bgRtlSubSylItem.wordEval ? bgRtlSubSylItem.wordEval.maskPosX : 0.0
-                                                            property real itemWidth: Math.max(1.0, bgRtlSubSylText.implicitWidth + root.bgRubyPadX * 2)
-                                                            property real fadeWidth: bgRtlSubSylItem.wordEval ? bgRtlSubSylItem.wordEval.fadeWidth : Math.max(1.0, 0.88 * root.fontSizePx)
-                                                            property real dimAlpha: bgRtlSubSylItem.wordEval ? bgRtlSubSylItem.wordEval.dimAlpha : 0.35
-                                                            property real maskState: bgRtlSubSylItem.maskState
-                                                            property real rtl: (bgRtlSubSylItem.wordEval && bgRtlSubSylItem.wordEval.rtl) ? 1.0 : 0.0
-                                                            fragmentShader: root.sweepShaderUrl
+                                                            property real uMaskPosX: bgRtlSubSylItem.wordEval ? bgRtlSubSylItem.wordEval.maskPosX : 0.0
+                                                            property real uItemWidth: bgRtlSubSylItem.wordEval ? bgRtlSubSylItem.wordEval.itemWidth : Math.max(1.0, bgRtlSubSylText.implicitWidth + root.bgRubyPadX * 2)
+                                                            property real uFadeWidth: bgRtlSubSylItem.wordEval ? bgRtlSubSylItem.wordEval.fadeWidth : Math.max(1.0, 0.88 * root.fontSizePx)
+                                                            property real uDimAlpha: bgRtlSubSylItem.wordEval ? bgRtlSubSylItem.wordEval.dimAlpha : 0.35
+                                                            property real uRtl: (bgRtlSubSylItem.wordEval && bgRtlSubSylItem.wordEval.rtl) ? 1.0 : 0.0
+                                                            property real uState: bgRtlSubSylItem.maskState
+                                                            fragmentShader: "qrc:/amuseic_lyrics/shaders/syllable_mask.frag.qsb"
                                                         }
                                                         Text {
                                                             id: bgRtlSubSylText

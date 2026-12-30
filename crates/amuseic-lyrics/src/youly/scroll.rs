@@ -87,17 +87,21 @@ pub fn resolve_pre_lead_window(
     if target_idx == 0 || target_idx <= real_vis_start || lines.is_empty() {
         return (real_vis_start, 0);
     }
+    let end_idx = lines.len().min(target_idx);
     let mut steps = 0usize;
-    let mut first_stagger_idx = target_idx;
-    let mut i = target_idx;
-    while i > real_vis_start && steps < max_steps {
+    let mut start_idx = end_idx;
+    let mut i = end_idx;
+    while i > real_vis_start {
         i -= 1;
-        first_stagger_idx = i;
         if !lines[i].is_gap {
+            if steps >= max_steps {
+                break;
+            }
             steps += 1;
         }
+        start_idx = i;
     }
-    (first_stagger_idx, steps)
+    (if steps > 0 { start_idx } else { real_vis_start }, steps)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -1125,9 +1129,10 @@ pub fn plan_animate_scroll_with_pre_lead(
             let group_end_idx = pl.active_group_end.max(target_idx);
             let pre_lead_ms = pl.pre_lead_ms;
             let late_ms = pl.late_ms.max(0.0);
+            let loop_start = start.min(pre_vis_start);
             let mut above_counter = 0usize;
             let mut below_counter = 0usize;
-            for i in start..end {
+            for i in loop_start..end {
                 let delay = if i < pre_vis_start {
                     0.0
                 } else if i < target_idx {

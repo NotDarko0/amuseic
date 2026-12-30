@@ -580,20 +580,40 @@ fn build_word_groups_and_syllables(
         || roman_by_merged
             .iter()
             .any(|r| r.as_deref().is_some_and(is_rtl));
-    let has_per_syllable = !line_or_translit_is_rtl
-        && merged.iter().enumerate().any(|(i, s)| {
-            roman_by_merged[i].as_deref().is_some_and(|r| {
-                let r = r.trim();
-                let o = s.text.trim();
-                !r.is_empty() && !o.is_empty() && r != o
+    let has_per_syllable_for = |want_bg: bool| -> bool {
+        !line_or_translit_is_rtl
+            && merged.iter().enumerate().any(|(i, s)| {
+                s.is_background == want_bg
+                    && roman_by_merged[i].as_deref().is_some_and(|r| {
+                        let r = r.trim();
+                        let o = s.text.trim();
+                        !r.is_empty() && !o.is_empty() && r != o
+                    })
             })
-        });
+    };
+    let has_per_syllable_main = has_per_syllable_for(false);
+    let has_per_syllable_bg = has_per_syllable_for(true);
+    // Parity with lyricsRenderer.js:663-678 (_getDataText) & 1981-1995:
+    // When a track has per-syllable romanization, syllables without explicit transliteration
+    // (e.g. Latin words like "Mrs." or "real" on a Korean/Japanese line) fall back to their
+    // original text unless `hide_phonetic_dup` is enabled.
     for (i, s) in merged.iter().enumerate() {
-        if !has_per_syllable
-            || (opts.hide_phonetic_dup
-                && roman_by_merged[i]
-                    .as_deref()
-                    .is_some_and(|r| r.trim() == s.text.trim()))
+        let track_has_per_syl = if s.is_background {
+            has_per_syllable_bg
+        } else {
+            has_per_syllable_main
+        };
+        if !track_has_per_syl {
+            roman_by_merged[i] = None;
+            continue;
+        }
+        if roman_by_merged[i].is_none() && !opts.hide_phonetic_dup && !s.text.trim().is_empty() {
+            roman_by_merged[i] = Some(s.text.clone());
+        }
+        if opts.hide_phonetic_dup
+            && roman_by_merged[i]
+                .as_deref()
+                .is_some_and(|r| r.trim() == s.text.trim())
         {
             roman_by_merged[i] = None;
         }
@@ -1776,5 +1796,45 @@ mod tests {
             .collect();
         assert_eq!(bg_tr.len(), 1);
         assert_eq!(bg_tr[0].text, "ya habibi");
+    }
+
+    #[test]
+    fn latin_syllables_keep_romanization_fallback_unless_hide_phonetic_dup() {
+        let mk_syl = |text: &str, time: f64, dur: f64, rom: Option<&str>| RawSyllable {
+            text: text.to_string(),
+            time,
+            duration: dur,
+            is_background: false,
+            is_line_ending: None,
+            romanized_text: rom.map(str::to_string),
+            parts: None,
+        };
+        let syllabus = vec![
+            mk_syl("블루마블 ", 1000.0, 400.0, Some("beulrumabeul ")),
+            mk_syl("Mrs. ", 1400.0, 300.0, None),
+            mk_syl("모노폴리", 1700.0, 400.0, Some("monopori")),
+        ];
+
+        // Default (hide_phonetic_dup = false): "Mrs. " falls back to its original text.
+        let built = build_word_groups_and_syllables(&syllabus, &[], &AssembleOptions::default(), false);
+        let mrs = built.syllables.iter().find(|s| s.text.trim() == "Mrs.").expect("Mrs.");
+        assert_eq!(mrs.romanized_text.as_deref(), Some("Mrs. "));
+
+        // With hide_phonetic_dup = true: "Mrs. " is hidden.
+        let built_hidden = build_word_groups_and_syllables(
+            &syllabus,
+            &[],
+            &AssembleOptions {
+                hide_phonetic_dup: true,
+                ..AssembleOptions::default()
+            },
+            false,
+        );
+        let mrs_hidden = built_hidden
+            .syllables
+            .iter()
+            .find(|s| s.text.trim() == "Mrs.")
+            .expect("Mrs.");
+        assert_eq!(mrs_hidden.romanized_text, None);
     }
 }
