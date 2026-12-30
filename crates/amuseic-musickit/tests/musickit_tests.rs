@@ -77,6 +77,7 @@ struct CountingBackend {
     clears: AtomicUsize,
     volumes: Mutex<Vec<f32>>,
     position: AtomicU64,
+    played_from: Mutex<Vec<u64>>,
     /// Hold this lock to keep `load` and `prepare_video` pending.
     load_hold: tokio::sync::Mutex<()>,
     tx: tokio::sync::broadcast::Sender<PlaybackEvent>,
@@ -89,6 +90,7 @@ impl CountingBackend {
             clears: AtomicUsize::new(0),
             volumes: Mutex::new(Vec::new()),
             position: AtomicU64::new(0),
+            played_from: Mutex::new(Vec::new()),
             load_hold: tokio::sync::Mutex::new(()),
             tx,
         }
@@ -104,7 +106,10 @@ impl PlaybackBackend for CountingBackend {
         })
     }
     fn play(&self) -> BoxFuture<'_, Result<(), PlaybackError>> {
-        Box::pin(async { Ok(()) })
+        Box::pin(async {
+            self.played_from.lock().unwrap().push(self.position_ms());
+            Ok(())
+        })
     }
     fn pause(&self) -> BoxFuture<'_, Result<(), PlaybackError>> {
         Box::pin(async { Ok(()) })
@@ -971,7 +976,7 @@ async fn wait_for_state(ctrl: &MusicKitController, state: PlaybackStates) {
 }
 
 #[tokio::test]
-async fn seek_while_loading_starts_the_track_at_the_seeked_position() {
+async fn last_seek_while_loading_is_where_the_track_starts() {
     let wav = make_wav_file("seek_loading");
     let backend = Arc::new(CountingBackend::new());
     let ctrl = controller_with_backend(backend.clone());
@@ -983,11 +988,17 @@ async fn seek_while_loading_starts_the_track_at_the_seeked_position() {
         async move { ctrl.play_track_from(&track, 5_000).await }
     });
     wait_for_state(&ctrl, PlaybackStates::Loading).await;
+    ctrl.seek_ms(8_000).await.unwrap();
+    backend
+        .tx
+        .send(PlaybackEvent::StateChanged(BackendState::Paused))
+        .unwrap();
+    wait_for_state(&ctrl, PlaybackStates::Paused).await;
     ctrl.seek_ms(12_000).await.unwrap();
     drop(hold);
     start.await.unwrap().unwrap();
 
-    assert_eq!(backend.position_ms(), 12_000);
+    assert_eq!(*backend.played_from.lock().unwrap(), [12_000]);
     assert_eq!(ctrl.snapshot().await.position_ms, 12_000);
     let _ = std::fs::remove_file(wav);
 }
@@ -1022,7 +1033,7 @@ async fn seek_while_loading_does_not_carry_over_to_another_track() {
     start.await.unwrap().unwrap();
     skip.await.unwrap().unwrap();
 
-    assert_eq!(backend.position_ms(), 0);
+    assert_eq!(*backend.played_from.lock().unwrap(), [0]);
     let _ = std::fs::remove_file(wav);
 }
 
