@@ -514,6 +514,44 @@ static bool amuseic_item_can_scroll_left(QQuickItem *item, const QPointF &sceneP
     return false;
 }
 
+static bool amuseic_is_editable_text(const QObject *obj) {
+    return obj && (obj->inherits("QQuickTextInput") || obj->inherits("QQuickTextEdit"))
+        && !obj->property("readOnly").toBool();
+}
+
+static int amuseic_arrow_key(NSEvent *event) {
+    NSString *chars = event.charactersIgnoringModifiers;
+    switch (chars.length == 1 ? [chars characterAtIndex:0] : 0) {
+        case NSLeftArrowFunctionKey: return Qt::Key_Left;
+        case NSRightArrowFunctionKey: return Qt::Key_Right;
+        case NSUpArrowFunctionKey: return Qt::Key_Up;
+        case NSDownArrowFunctionKey: return Qt::Key_Down;
+        default: return 0;
+    }
+}
+
+// Cmd+arrow are menu shortcuts for tracks and volume, and the menu sees keys before Qt does.
+// This hands them to the focused text field instead, where they move the cursor.
+extern "C" void amuseic_install_text_arrow_monitor() {
+    [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
+        const NSEventModifierFlags modifiers = event.modifierFlags
+            & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift);
+        int key = amuseic_arrow_key(event);
+        QObject *focus = QGuiApplication::focusObject();
+        if (modifiers != NSEventModifierFlagCommand || !key || !amuseic_is_editable_text(focus)) {
+            return event;
+        }
+        // Qt ignores Cmd+Up and Cmd+Down in single-line fields.
+        if (focus->inherits("QQuickTextInput")) {
+            key = key == Qt::Key_Up ? Qt::Key_Left : key == Qt::Key_Down ? Qt::Key_Right : key;
+        }
+        // Qt reports Cmd as ControlModifier on macOS.
+        QKeyEvent press(QEvent::KeyPress, key, Qt::ControlModifier);
+        QCoreApplication::sendEvent(focus, &press);
+        return nil;
+    }];
+}
+
 // Makes Cmd+Backspace and Ctrl+Backspace delete to the start of the line in text fields.
 // Qt 6.12 has no key binding for it on macOS.
 class AmuseicDeleteLineFilter final : public QObject {
@@ -532,8 +570,7 @@ protected:
         if (press->key() != Qt::Key_Backspace || !isCmdOrCtrl) {
             return false;
         }
-        const bool isTextField = obj->inherits("QQuickTextInput") || obj->inherits("QQuickTextEdit");
-        if (!isTextField || obj->property("readOnly").toBool()) {
+        if (!amuseic_is_editable_text(obj)) {
             return false;
         }
         if (obj->property("selectedText").toString().isEmpty()) {

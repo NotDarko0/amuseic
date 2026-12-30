@@ -30,6 +30,8 @@ unsafe extern "C" {
     fn amuseic_install_desktop_flickable_filter();
     #[cfg(target_os = "macos")]
     fn amuseic_install_delete_line_filter();
+    #[cfg(target_os = "macos")]
+    fn amuseic_install_text_arrow_monitor();
     fn amuseic_qml_has_root_objects() -> i32;
 }
 
@@ -181,6 +183,8 @@ fn main() {
         amuseic_install_desktop_flickable_filter();
         #[cfg(target_os = "macos")]
         amuseic_install_delete_line_filter();
+        #[cfg(target_os = "macos")]
+        amuseic_install_text_arrow_monitor();
     }
     let mut engine = QQmlApplicationEngine::new();
 
