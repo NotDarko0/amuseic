@@ -199,4 +199,4 @@ Supports **x64** and **arm64**.
 .\build.ps1 check
 ```
 
-`run` builds `amuseic-auth-helper` before launching `AMuseic`. The `test` helper selects the core, API, lyrics, MusicKit, and playback crates. The `check` helper checks the app and auth helper; its optional `qmllint` step is not comprehensive and currently ignores lint errors. See [Contributing](../CONTRIBUTING.md) for targeted Cargo commands.
+`run` builds `amuseic-auth-helper` before launching `AMuseic`. The `test` helper selects the core, API, lyrics, MusicKit, and playback crates. `build.sh test` also covers the auth helper, and the app when it finds Qt 6. The `check` helper checks the app and auth helper; its optional `qmllint` step is not comprehensive and currently ignores lint errors. See [Contributing](../CONTRIBUTING.md) for targeted Cargo commands.
