@@ -6,6 +6,7 @@ pub mod library_sync;
 pub mod lyrics;
 pub mod lyrics_prompts;
 pub mod lyrics_translation;
+pub mod page;
 pub mod platform;
 pub mod settings;
 pub mod state;
