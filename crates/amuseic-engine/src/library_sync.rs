@@ -1590,6 +1590,23 @@ pub async fn load_daap_playlist_detail(
     id: &str,
 ) -> Result<PageData, String> {
     let store = shared_library_store();
+    loop {
+        let removals = store.removals();
+        let page = load_and_save_daap_playlist_detail(client, sf, lang, id).await;
+        if store.removals() == removals {
+            return page;
+        }
+        store.invalidate_detail(LibraryDetailKind::Playlist, id);
+    }
+}
+
+async fn load_and_save_daap_playlist_detail(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    id: &str,
+) -> Result<PageData, String> {
+    let store = shared_library_store();
     if let Some(mut cached) = store.get_detail(LibraryDetailKind::Playlist, id, lang) {
         let mut dirty = false;
         if cached.tracks.iter().any(needs_catalog_details) {
