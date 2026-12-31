@@ -1,7 +1,8 @@
 name: Retry lost runners
 
 # GitHub gives up on a job when no hosted runner picks it up in about 15 minutes, which
-# mostly hits macOS. Rerun those jobs, at most twice per run.
+# mostly hits macOS. Rerun those jobs, at most twice per run. This workflow fails only when
+# a run needs a person, so its failure email can stand in for the ones from the runs it watches.
 
 on:
   workflow_run:
@@ -15,9 +16,7 @@ permissions:
 jobs:
   retry:
     name: Rerun jobs that never got a runner
-    if: >-
-      github.event.workflow_run.conclusion == 'failure'
-      && github.event.workflow_run.run_attempt < 3
+    if: github.event.workflow_run.conclusion == 'failure'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
@@ -27,6 +26,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
@@ -35,8 +36,8 @@ jobs:
             --jq '.jobs[] | [.id, .conclusion, .runner_id // 0] | @tsv')"
 
           if grep -qE $'\t(failure|timed_out)\t' <<< "$jobs"; then
-            echo "A job really failed, so a rerun would not turn this run green."
-            exit 0
+            echo "::error::A job really failed: $RUN_URL"
+            exit 1
           fi
 
           # Jobs cancelled by a person or a newer push also have no runner; only the annotation differs.
@@ -49,8 +50,8 @@ jobs:
             fi
           done <<< "$jobs"
           if [[ "$lost" -eq 0 ]]; then
-            echo "No job was lost to a missing runner."
-            exit 0
+            echo "::error::The run failed, but not from a missing runner: $RUN_URL"
+            exit 1
           fi
 
           # Rerunning an older run would cancel the newer one in the same concurrency group.
@@ -59,6 +60,11 @@ jobs:
           if [[ "$latest" != "$RUN_ID" ]]; then
             echo "Run $latest is newer, so this one stays as it is."
             exit 0
+          fi
+
+          if [[ "$ATTEMPT" -ge 3 ]]; then
+            echo "::error::Still no runner after $ATTEMPT attempts: $RUN_URL"
+            exit 1
           fi
 
           echo "Rerunning $lost job(s) that never got a runner."
