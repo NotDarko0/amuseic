@@ -757,15 +757,7 @@
   },
   "Amuseic.Handoff.AddShortcutHint": {
     "description": "Text above the Add Shortcut button in the cast picker on macOS.",
-    "value": "Zkratka se přidá na tomto Macu a iCloud ji přenese do iPhonu."
-  },
-  "Amuseic.Handoff.AddToAmuseic": {
-    "description": "Button in the cast picker on macOS that adds the shortcut for moving playback from an iPhone to AMuseic. The quoted text is the shortcut's name.",
-    "value": "Přidat „Pokračovat v AMuseic“"
-  },
-  "Amuseic.Handoff.AddToAmuseicHint": {
-    "description": "Text above the button that adds the Continue on AMuseic shortcut.",
-    "value": "Přidá druhou zkratku, která přesune až 25 skladeb z iPhonu do AMuseic. Frontu v iPhonu čte přeskakováním skladeb, takže iPhone ztratí své místo ve frontě."
+    "value": "Zkratka se přidá na tomto Macu a iCloud ji přenese do iPhonu. Zkratka umí také přesunout až 25 skladeb z iPhonu do AMuseic. Frontu v iPhonu čte přeskakováním skladeb, takže iPhone ztratí své místo ve frontě."
   },
   "Amuseic.Handoff.AddressHint": {
     "description": "Text above the computer address in the cast picker, shown while Continue on iPhone is on.",

@@ -757,15 +757,7 @@
   },
   "Amuseic.Handoff.AddShortcutHint": {
     "description": "Text above the Add Shortcut button in the cast picker on macOS.",
-    "value": "คำสั่งลัดจะถูกเพิ่มบน Mac เครื่องนี้ แล้ว iCloud จะเชื่อมข้อมูลไปยัง iPhone ของคุณ"
-  },
-  "Amuseic.Handoff.AddToAmuseic": {
-    "description": "Button in the cast picker on macOS that adds the shortcut for moving playback from an iPhone to AMuseic. The quoted text is the shortcut's name.",
-    "value": "เพิ่ม “เล่นต่อบน AMuseic”"
-  },
-  "Amuseic.Handoff.AddToAmuseicHint": {
-    "description": "Text above the button that adds the Continue on AMuseic shortcut.",
-    "value": "เพิ่มคำสั่งลัดที่สองซึ่งย้ายเพลงสูงสุด 25 เพลงจาก iPhone ไปยัง AMuseic คำสั่งลัดนี้อ่านคิวโดยข้ามเพลงไปทีละเพลง iPhone จึงไม่ได้อยู่ที่ตำแหน่งเดิมในคิว"
+    "value": "คำสั่งลัดจะถูกเพิ่มบน Mac เครื่องนี้ แล้ว iCloud จะเชื่อมข้อมูลไปยัง iPhone ของคุณ คำสั่งลัดนี้ยังย้ายเพลงได้สูงสุด 25 เพลงจาก iPhone ไปยัง AMuseic คำสั่งลัดนี้อ่านคิวโดยข้ามเพลงไปทีละเพลง iPhone จึงไม่ได้อยู่ที่ตำแหน่งเดิมในคิว"
   },
   "Amuseic.Handoff.AddressHint": {
     "description": "Text above the computer address in the cast picker, shown while Continue on iPhone is on.",

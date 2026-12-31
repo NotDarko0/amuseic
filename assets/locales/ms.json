@@ -757,15 +757,7 @@
   },
   "Amuseic.Handoff.AddShortcutHint": {
     "description": "Text above the Add Shortcut button in the cast picker on macOS.",
-    "value": "Pintasan ditambahkan pada Mac ini dan iCloud menyegerakkannya ke iPhone anda."
-  },
-  "Amuseic.Handoff.AddToAmuseic": {
-    "description": "Button in the cast picker on macOS that adds the shortcut for moving playback from an iPhone to AMuseic. The quoted text is the shortcut's name.",
-    "value": "Tambah “Teruskan pada AMuseic”"
-  },
-  "Amuseic.Handoff.AddToAmuseicHint": {
-    "description": "Text above the button that adds the Continue on AMuseic shortcut.",
-    "value": "Menambah pintasan kedua yang memindahkan sehingga 25 lagu dari iPhone ke AMuseic. Pintasan ini membaca baris gilir iPhone dengan melangkau lagu satu demi satu, jadi iPhone kehilangan kedudukannya."
+    "value": "Pintasan ditambahkan pada Mac ini dan iCloud menyegerakkannya ke iPhone anda. Pintasan ini juga boleh memindahkan sehingga 25 lagu dari iPhone ke AMuseic. Pintasan ini membaca baris gilir iPhone dengan melangkau lagu satu demi satu, jadi iPhone kehilangan kedudukannya."
   },
   "Amuseic.Handoff.AddressHint": {
     "description": "Text above the computer address in the cast picker, shown while Continue on iPhone is on.",

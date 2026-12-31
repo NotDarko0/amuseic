@@ -28,7 +28,8 @@ AMuseic introduces this once after you sign in.
 2. On a Mac, click **Add Shortcut** and confirm in the Shortcuts app. iCloud
    syncs it to your iPhone. On Windows and Linux, open the link shown under the
    switch on your iPhone, then paste the address shown below it when asked.
-3. Run the shortcut. AMuseic pauses and the iPhone plays from the same position.
+3. Run the shortcut and choose **From AMuseic**. AMuseic pauses and the iPhone plays
+   from the same position.
 
 Up to 100 songs are moved. If the queue contains a song you uploaded, every song
 is looked up in the iPhone's library, so Apple Music songs that are not in your
@@ -44,16 +45,14 @@ private.
 ## Continue on AMuseic
 
 Move the current song, position and queue from Apple Music on your iPhone to
-AMuseic. Adding this shortcut needs a Mac for now.
+AMuseic with the same shortcut.
 
-1. Open **Speakers & TVs** and turn on **Continue on iPhone**. Both shortcuts use
-   the same switch.
-2. Click **Add "Continue on AMuseic"** and confirm in the Shortcuts app. iCloud
-   syncs it to your iPhone.
-3. Keep AMuseic open and run the shortcut. The first song starts in AMuseic, and
-   the others are added while the shortcut runs.
+1. Open **Speakers & TVs** and turn on **Continue on iPhone**.
+2. If you haven't added the shortcut yet, add it as described above.
+3. Keep AMuseic open, run the shortcut and choose **To AMuseic**. The first song
+   starts in AMuseic, and the others are added while the shortcut runs.
 
-Shortcuts can't read the queue, so this one skips through it, which takes a few
+Shortcuts can't read the queue, so the shortcut skips through it, which takes a few
 seconds per song. The iPhone is muted while it does this, and loses its place in the
 queue. If you cancel the shortcut or it loses the connection to AMuseic, turn the
 volume back up yourself. Up to 25 songs are moved, and the transfer ends early at a
@@ -63,7 +62,7 @@ Songs are matched by title, artist, album and duration, first in your library an
 then in Apple Music. The shortcut lists the songs it could not find. If you play
 something else in AMuseic during the transfer, the transfer stops.
 
-`scripts/build-handoff-shortcut.py` builds both shortcuts.
+`scripts/build-handoff-shortcut.py` builds the shortcut.
 
 ## Requirements
 

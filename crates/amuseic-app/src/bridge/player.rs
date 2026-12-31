@@ -2533,13 +2533,13 @@ impl qobject::PlayerBridge {
         self.show_ios_handoff(super::ios_handoff::set_enabled(enabled));
     }
 
-    pub fn add_ios_handoff_shortcut(mut self: Pin<&mut Self>, to_amuseic: bool) {
+    pub fn add_ios_handoff_shortcut(mut self: Pin<&mut Self>) {
         self.as_mut().set_ios_handoff_adding(true);
         self.as_mut().set_ios_handoff_error(QString::default());
         let address = self.ios_handoff_address().to_string();
         let qt_thread = self.qt_thread();
         shared_runtime().spawn_blocking(move || {
-            let error = super::ios_handoff::add_to_shortcuts(&address, to_amuseic)
+            let error = super::ios_handoff::add_to_shortcuts(&address)
                 .err()
                 .unwrap_or_default();
             if !error.is_empty() {

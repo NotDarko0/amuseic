@@ -757,15 +757,7 @@
   },
   "Amuseic.Handoff.AddShortcutHint": {
     "description": "Text above the Add Shortcut button in the cast picker on macOS.",
-    "value": "De opdracht wordt op deze Mac toegevoegd en iCloud synchroniseert deze met je iPhone."
-  },
-  "Amuseic.Handoff.AddToAmuseic": {
-    "description": "Button in the cast picker on macOS that adds the shortcut for moving playback from an iPhone to AMuseic. The quoted text is the shortcut's name.",
-    "value": "Voeg ‘Ga verder op AMuseic’ toe"
-  },
-  "Amuseic.Handoff.AddToAmuseicHint": {
-    "description": "Text above the button that adds the Continue on AMuseic shortcut.",
-    "value": "Voegt een tweede opdracht toe die maximaal 25 nummers van je iPhone naar AMuseic verplaatst. De opdracht leest de wachtrij door nummers over te slaan, dus je iPhone raakt zijn plek in de wachtrij kwijt."
+    "value": "De opdracht wordt op deze Mac toegevoegd en iCloud synchroniseert deze met je iPhone. De opdracht kan ook maximaal 25 nummers van je iPhone naar AMuseic verplaatsen. De opdracht leest de wachtrij door nummers over te slaan, dus je iPhone raakt zijn plek in de wachtrij kwijt."
   },
   "Amuseic.Handoff.AddressHint": {
     "description": "Text above the computer address in the cast picker, shown while Continue on iPhone is on.",

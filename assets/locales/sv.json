@@ -757,15 +757,7 @@
   },
   "Amuseic.Handoff.AddShortcutHint": {
     "description": "Text above the Add Shortcut button in the cast picker on macOS.",
-    "value": "Genvägen läggs till på den här datorn och iCloud synkroniserar den till din iPhone."
-  },
-  "Amuseic.Handoff.AddToAmuseic": {
-    "description": "Button in the cast picker on macOS that adds the shortcut for moving playback from an iPhone to AMuseic. The quoted text is the shortcut's name.",
-    "value": "Lägg till ”Fortsätt på AMuseic”"
-  },
-  "Amuseic.Handoff.AddToAmuseicHint": {
-    "description": "Text above the button that adds the Continue on AMuseic shortcut.",
-    "value": "Lägger till en andra genväg som flyttar upp till 25 låtar från din iPhone till AMuseic. Den läser kön på din iPhone genom att hoppa mellan låtarna, så din iPhone tappar sin plats i kön."
+    "value": "Genvägen läggs till på den här datorn och iCloud synkroniserar den till din iPhone. Genvägen kan också flytta upp till 25 låtar från din iPhone till AMuseic. Den läser kön på din iPhone genom att hoppa mellan låtarna, så din iPhone tappar sin plats i kön."
   },
   "Amuseic.Handoff.AddressHint": {
     "description": "Text above the computer address in the cast picker, shown while Continue on iPhone is on.",

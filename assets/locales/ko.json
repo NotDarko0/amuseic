@@ -757,15 +757,7 @@
   },
   "Amuseic.Handoff.AddShortcutHint": {
     "description": "Text above the Add Shortcut button in the cast picker on macOS.",
-    "value": "이 Mac에 추가되고 iCloud를 통해 iPhone에 동기화됩니다."
-  },
-  "Amuseic.Handoff.AddToAmuseic": {
-    "description": "Button in the cast picker on macOS that adds the shortcut for moving playback from an iPhone to AMuseic. The quoted text is the shortcut's name.",
-    "value": "‘AMuseic에서 계속하기’ 추가"
-  },
-  "Amuseic.Handoff.AddToAmuseicHint": {
-    "description": "Text above the button that adds the Continue on AMuseic shortcut.",
-    "value": "iPhone에서 AMuseic으로 최대 25곡을 옮기는 두 번째 단축어를 추가합니다. 곡을 건너뛰며 iPhone의 대기열을 읽기 때문에 iPhone의 재생 위치는 사라집니다."
+    "value": "이 Mac에 추가되고 iCloud를 통해 iPhone에 동기화됩니다. 이 단축어로 iPhone에서 AMuseic으로 최대 25곡을 옮길 수도 있습니다. 곡을 건너뛰며 iPhone의 대기열을 읽기 때문에 iPhone의 재생 위치는 사라집니다."
   },
   "Amuseic.Handoff.AddressHint": {
     "description": "Text above the computer address in the cast picker, shown while Continue on iPhone is on.",
