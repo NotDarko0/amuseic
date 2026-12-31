@@ -1,4 +1,3 @@
-use super::page::offline_album_key;
 use super::qobject;
 use super::state::{
     current_locale, is_local_cast_flag_enabled, load_persisted_playback_state, log_error,
@@ -8,37 +7,24 @@ use super::state::{
 };
 use amuseic_api::endpoints;
 use amuseic_core::models::TrackItem;
+use amuseic_engine::page::offline_album_key;
+pub use amuseic_engine::player::init_sing_model;
+#[cfg(target_os = "macos")]
+use amuseic_engine::player::prewarm_mlmodelc_subprocess;
+use amuseic_engine::player::{
+    DOWNLOAD_DOLBY_ATMOS, RESTRICT_MUSIC_VIDEOS, SING_UVR_COREML_DIRNAME, SING_UVR_ONNX_FILENAME,
+    apple_store_2fa_sender, download_audio_quality_store, download_sing_model, format_wvd_info,
+    friendly_sing_ready_label, is_music_video_track, parse_queue_indices, parse_track_from_payload,
+    resolve_cast_inputs, resolve_tracks_from_payload_json, sing_cache_dir, spawn_cast_sing_refresh,
+};
 use amuseic_musickit::controller::{MusicKitController, PlaybackSnapshot};
 use amuseic_musickit::queue::{QueueItems, upcoming_window};
-use amuseic_playback::WvdDeviceInfo;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 use std::collections::HashMap;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock as StdRwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
-
-fn apple_store_2fa_sender() -> &'static Mutex<Option<std::sync::mpsc::Sender<String>>> {
-    static TX: OnceLock<Mutex<Option<std::sync::mpsc::Sender<String>>>> = OnceLock::new();
-    TX.get_or_init(|| Mutex::new(None))
-}
-
-fn download_audio_quality_store() -> &'static StdRwLock<String> {
-    static Q: OnceLock<StdRwLock<String>> = OnceLock::new();
-    Q.get_or_init(|| StdRwLock::new("aac".to_owned()))
-}
-
-static DOWNLOAD_DOLBY_ATMOS: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-static RESTRICT_MUSIC_VIDEOS: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-
-fn is_music_video_track(t: &TrackItem) -> bool {
-    matches!(
-        t.kind.as_str(),
-        "music-videos" | "library-music-videos" | "uploaded-videos"
-    )
-}
 
 pub struct PlayerBridgeRust {
     pub(super) is_playing: bool,
@@ -228,65 +214,6 @@ impl Default for PlayerBridgeRust {
     }
 }
 
-fn format_wvd_info(info: &WvdDeviceInfo) -> String {
-    let label = [info.company_name.as_str(), info.model_name.as_str()]
-        .into_iter()
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ");
-    if label.is_empty() {
-        format!("Widevine L{}", info.security_level)
-    } else {
-        format!("Widevine L{} ({label})", info.security_level)
-    }
-}
-
-fn resolve_cast_inputs(
-    snap: &PlaybackSnapshot,
-) -> (
-    amuseic_playback::CastTrackMetadata,
-    Option<amuseic_playback::CastDirectSource>,
-    bool,
-) {
-    let meta = amuseic_playback::CastTrackMetadata {
-        title: snap.track_title.clone(),
-        artist: snap.track_artist.clone(),
-        album: snap.track_album.clone(),
-        artwork_url: snap.track_artwork_url.clone(),
-        duration_ms: snap.duration_ms,
-        is_video: snap.is_video,
-    };
-    if snap.is_video && !snap.video_url.trim().is_empty() {
-        let lan_ip = amuseic_playback::cast::detect_lan_ipv4();
-        let lan_url = snap
-            .video_url
-            .replace("http://127.0.0.1:", &format!("http://{lan_ip}:"))
-            .replace("http://localhost:", &format!("http://{lan_ip}:"));
-        let ctype = if lan_url.contains(".m3u8") {
-            "application/vnd.apple.mpegurl"
-        } else {
-            "video/mp4"
-        };
-        return (
-            meta,
-            Some(amuseic_playback::CastDirectSource::DirectUrl {
-                url: lan_url,
-                content_type: ctype.to_owned(),
-                is_live: false,
-            }),
-            false,
-        );
-    }
-    let backend = shared_hls_backend();
-    let sing_on = backend.sing_engine().is_enabled();
-    let direct_source = if sing_on {
-        None
-    } else {
-        backend.current_cast_source()
-    };
-    (meta, direct_source, sing_on)
-}
-
 fn apply_cast_status_to_qt(
     qt_thread: &cxx_qt::CxxQtThread<qobject::PlayerBridge>,
     st: amuseic_playback::CastStatus,
@@ -307,20 +234,6 @@ fn apply_cast_status_to_qt(
         qobj.as_mut().set_cast_error(QString::from(&st.error));
         qobj.as_mut()
             .set_cast_tv_visuals_active(st.tv_visuals_active);
-    });
-}
-
-fn spawn_cast_sing_refresh() {
-    let cast = Arc::clone(shared_cast_manager());
-    if !cast.is_active() {
-        return;
-    }
-    let ctrl = Arc::clone(shared_controller());
-    shared_runtime().spawn(async move {
-        let snap = ctrl.snapshot().await;
-        let (meta, direct_source, sing_on) = resolve_cast_inputs(&snap);
-        cast.update_track(meta, direct_source, sing_on, snap.position_ms)
-            .await;
     });
 }
 
@@ -696,136 +609,6 @@ fn push_snapshot_to_qt(
     });
 }
 
-fn parse_track_from_payload(val: &serde_json::Value) -> Option<TrackItem> {
-    if let Ok(t) = serde_json::from_value::<TrackItem>(val.clone())
-        && (!t.id.is_empty() || !t.preview_url.is_empty())
-    {
-        return Some(t);
-    }
-    None
-}
-
-async fn resolve_tracks_from_payload_json(
-    payload_str: &str,
-    sf: &str,
-    lang: &str,
-) -> Result<(Vec<TrackItem>, Option<String>, Option<String>), String> {
-    let val: serde_json::Value =
-        serde_json::from_str(payload_str).map_err(|e| format!("invalid payload: {e}"))?;
-    if val.is_array() {
-        let tracks: Vec<TrackItem> =
-            serde_json::from_value(val).map_err(|e| format!("invalid tracks payload: {e}"))?;
-        return Ok((tracks, None, None));
-    }
-    let kind = val
-        .get("kind")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_owned();
-    let id = val
-        .get("id")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_owned();
-    let payload_title = val
-        .get("title")
-        .or_else(|| val.get("name"))
-        .and_then(|v| v.as_str())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned);
-
-    let has_full_track_fields = val.get("preview_url").and_then(|v| v.as_str()).is_some()
-        || val.get("track_number").is_some();
-    if has_full_track_fields
-        && let Some(t) = parse_track_from_payload(&val)
-        && (!t.preview_url.is_empty() || !t.id.is_empty())
-    {
-        return Ok((vec![t], None, None));
-    }
-
-    if !id.is_empty() && kind == "downloaded-albums" {
-        let mut album_tracks: Vec<TrackItem> = shared_controller()
-            .list_downloaded_tracks()
-            .into_iter()
-            .filter(|t| offline_album_key(t) == id)
-            .collect();
-        album_tracks.sort_by(|a, b| {
-            a.disc_number
-                .cmp(&b.disc_number)
-                .then_with(|| a.track_number.cmp(&b.track_number))
-                .then_with(|| a.title.cmp(&b.title))
-        });
-        return Ok((album_tracks, Some(id), payload_title));
-    }
-
-    if !id.is_empty() && !kind.is_empty() {
-        let is_daap = shared_hls_backend().apple_store().is_signed_in();
-        let context_title = (!matches!(
-            kind.as_str(),
-            "songs" | "library-songs" | "music-videos" | "library-music-videos" | "uploaded-videos"
-        ))
-        .then_some(payload_title)
-        .flatten();
-
-        if is_daap {
-            match kind.as_str() {
-                "library-albums" => {
-                    if let Some(page) = shared_library_store().local_album_detail(&id) {
-                        return Ok((page.tracks, Some(id), context_title.or(Some(page.title))));
-                    }
-                    return Err(format!(
-                        "Library album '{id}' not found in local DAAP cache"
-                    ));
-                }
-                "library-artists" => {
-                    if let Some(page) = shared_library_store().local_artist_detail(&id) {
-                        return Ok((page.tracks, Some(id), context_title.or(Some(page.title))));
-                    }
-                    return Err(format!(
-                        "Library artist '{id}' not found in local DAAP cache"
-                    ));
-                }
-                "library-playlists" => {
-                    let page = super::library_sync::load_daap_playlist_detail(
-                        shared_client(),
-                        sf,
-                        lang,
-                        &id,
-                    )
-                    .await?;
-                    return Ok((page.tracks, Some(id), context_title.or(Some(page.title))));
-                }
-                "library-songs" => {
-                    if let Some(found) = shared_library_store().song(&id) {
-                        return Ok((vec![found], Some(id), context_title));
-                    }
-                    return Err(format!("Library song '{id}' not found in local DAAP cache"));
-                }
-                "library-music-videos" => {
-                    if let Some(mv_page) = shared_library_store().music_videos_page()
-                        && let Some(found) = mv_page.tracks.iter().find(|t| {
-                            t.id == id || (!t.catalog_id.is_empty() && t.catalog_id == id)
-                        })
-                    {
-                        return Ok((vec![found.clone()], Some(id), context_title));
-                    }
-                    return Err(format!(
-                        "Library music video '{id}' not found in local DAAP cache"
-                    ));
-                }
-                _ => {}
-            }
-        }
-
-        let tracks = endpoints::fetch_container_tracks(shared_client(), sf, lang, &kind, &id)
-            .await
-            .map_err(|e| e.to_string())?;
-        return Ok((tracks, Some(id), context_title));
-    }
-    Err("missing playable id or track payload".into())
-}
-
 fn spawn_batch_track_downloads(
     qt_thread: cxx_qt::CxxQtThread<qobject::PlayerBridge>,
     ctrl: Arc<MusicKitController>,
@@ -921,12 +704,6 @@ fn spawn_batch_track_downloads(
             q.as_mut().set_offline_revision(rev);
         });
     });
-}
-
-fn parse_queue_indices(raw: &str) -> Vec<usize> {
-    raw.split(',')
-        .filter_map(|part| part.trim().parse::<usize>().ok())
-        .collect()
 }
 
 impl qobject::PlayerBridge {
@@ -1201,16 +978,7 @@ impl qobject::PlayerBridge {
     }
 
     pub fn save_playback_state(&self) {
-        let ctrl = Arc::clone(shared_controller());
-        if let Ok(state) = shared_runtime().block_on(async move {
-            tokio::time::timeout(
-                std::time::Duration::from_millis(800),
-                ctrl.export_persisted_state(),
-            )
-            .await
-        }) {
-            save_persisted_playback_state(&state);
-        }
+        amuseic_engine::player::save_playback_state();
     }
 
     pub fn play_tracks_json(
@@ -1536,41 +1304,23 @@ impl qobject::PlayerBridge {
     }
 
     pub fn toggle_play(self: Pin<&mut Self>) {
-        let ctrl = Arc::clone(shared_controller());
-        shared_runtime().spawn(async move {
-            let _ = ctrl.toggle_play().await;
-        });
+        amuseic_engine::player::toggle_play();
     }
 
     pub fn pause_playback(self: Pin<&mut Self>) {
-        let ctrl = Arc::clone(shared_controller());
-        shared_runtime().spawn(async move {
-            let _ = ctrl.pause().await;
-        });
+        amuseic_engine::player::pause_playback();
     }
 
     pub fn next_track(self: Pin<&mut Self>) {
-        let ctrl = Arc::clone(shared_controller());
-        shared_runtime().spawn(async move {
-            let _ = ctrl.next().await;
-        });
+        amuseic_engine::player::next_track();
     }
 
     pub fn previous_track(self: Pin<&mut Self>) {
-        let ctrl = Arc::clone(shared_controller());
-        shared_runtime().spawn(async move {
-            let _ = ctrl.previous().await;
-        });
+        amuseic_engine::player::previous_track();
     }
 
     pub fn seek_ms(self: Pin<&mut Self>, pos_ms: i64) {
-        let ctrl = Arc::clone(shared_controller());
-        let cast = Arc::clone(shared_cast_manager());
-        let target = pos_ms.max(0) as u64;
-        shared_runtime().spawn(async move {
-            let _ = ctrl.seek_ms(target).await;
-            cast.seek(target).await;
-        });
+        amuseic_engine::player::seek_ms(pos_ms.max(0) as u64);
     }
 
     pub fn seek_fraction(self: Pin<&mut Self>, fraction: f64) {
@@ -1592,63 +1342,37 @@ impl qobject::PlayerBridge {
     }
 
     pub fn set_volume_level(self: Pin<&mut Self>, volume: f64) {
-        let ctrl = Arc::clone(shared_controller());
-        let cast = Arc::clone(shared_cast_manager());
-        shared_runtime().spawn(async move {
-            let _ = ctrl.set_volume(volume as f32).await;
-            cast.set_volume(volume as f32).await;
-        });
+        amuseic_engine::player::set_volume_level(volume);
     }
 
     pub fn toggle_mute(self: Pin<&mut Self>) {
-        let ctrl = Arc::clone(shared_controller());
-        let cast = Arc::clone(shared_cast_manager());
-        shared_runtime().spawn(async move {
-            let _ = ctrl.toggle_mute().await;
-            let snap = ctrl.snapshot().await;
-            cast.set_muted(snap.is_muted).await;
-        });
+        amuseic_engine::player::toggle_mute();
     }
 
     pub fn toggle_shuffle(self: Pin<&mut Self>) {
-        let ctrl = Arc::clone(shared_controller());
-        shared_runtime().spawn(async move {
-            ctrl.toggle_shuffle().await;
-        });
+        amuseic_engine::player::toggle_shuffle();
     }
 
     pub fn cycle_repeat(self: Pin<&mut Self>) {
-        let ctrl = Arc::clone(shared_controller());
-        shared_runtime().spawn(async move {
-            ctrl.cycle_repeat().await;
-        });
+        amuseic_engine::player::cycle_repeat();
     }
 
     pub fn toggle_autoplay(self: Pin<&mut Self>) {
-        let ctrl = Arc::clone(shared_controller());
-        shared_runtime().spawn(async move {
-            ctrl.toggle_autoplay().await;
-        });
+        amuseic_engine::player::toggle_autoplay();
     }
 
     pub fn play_queue_index(self: Pin<&mut Self>, index: i32) {
         if index < 0 {
             return;
         }
-        let ctrl = Arc::clone(shared_controller());
-        shared_runtime().spawn(async move {
-            let _ = ctrl.play_queue_index(index as usize).await;
-        });
+        amuseic_engine::player::play_queue_index(index as usize);
     }
 
     pub fn remove_queue_item(self: Pin<&mut Self>, index: i32) {
         if index < 0 {
             return;
         }
-        let ctrl = Arc::clone(shared_controller());
-        shared_runtime().spawn(async move {
-            ctrl.remove_queue_item(index as usize).await;
-        });
+        amuseic_engine::player::remove_queue_item(index as usize);
     }
 
     /// Sends the queue panel at least `count` upcoming tracks; 0 goes back to one page.
@@ -1661,39 +1385,25 @@ impl qobject::PlayerBridge {
     }
 
     pub fn remove_queue_items(self: Pin<&mut Self>, indices: &QString) {
-        let indices = parse_queue_indices(&indices.to_string());
-        if indices.is_empty() {
-            return;
-        }
-        let ctrl = Arc::clone(shared_controller());
-        shared_runtime().spawn(async move {
-            ctrl.remove_queue_items(&indices).await;
-        });
+        amuseic_engine::player::remove_queue_items(parse_queue_indices(&indices.to_string()));
     }
 
     pub fn move_queue_items(self: Pin<&mut Self>, indices: &QString, slot: i32) {
-        let indices = parse_queue_indices(&indices.to_string());
-        if indices.is_empty() || slot < 0 {
+        if slot < 0 {
             return;
         }
-        let ctrl = Arc::clone(shared_controller());
-        shared_runtime().spawn(async move {
-            ctrl.move_queue_items(&indices, slot as usize).await;
-        });
+        amuseic_engine::player::move_queue_items(
+            parse_queue_indices(&indices.to_string()),
+            slot as usize,
+        );
     }
 
     pub fn clear_queue(self: Pin<&mut Self>) {
-        let ctrl = Arc::clone(shared_controller());
-        shared_runtime().spawn(async move {
-            ctrl.clear_upcoming_queue().await;
-        });
+        amuseic_engine::player::clear_queue();
     }
 
     pub fn clear_history(self: Pin<&mut Self>) {
-        let ctrl = Arc::clone(shared_controller());
-        shared_runtime().spawn(async move {
-            ctrl.clear_history().await;
-        });
+        amuseic_engine::player::clear_history();
     }
 
     pub fn load_preview_mock(mut self: Pin<&mut Self>) {
@@ -2000,7 +1710,15 @@ impl qobject::PlayerBridge {
         let qt_thread = self.qt_thread();
 
         shared_runtime().spawn(async move {
-            let res = download_sing_model(&cache_dir, &qt_thread, model_kind, want_ane).await;
+            let qt_prog = qt_thread.clone();
+            let res =
+                download_sing_model(&cache_dir, model_kind, want_ane, &move |frac, status| {
+                    let _ = qt_prog.queue(move |mut q| {
+                        q.as_mut().set_sing_download_progress(frac);
+                        q.as_mut().set_sing_status(QString::from(&status));
+                    });
+                })
+                .await;
             let _ = qt_thread.queue(move |mut q| {
                 q.as_mut().set_sing_downloading(false);
                 match res {
@@ -2986,198 +2704,4 @@ impl qobject::PlayerBridge {
             apply_cast_status_to_qt(&qt_thread, st);
         });
     }
-}
-
-pub fn init_sing_model(path: &std::path::Path) {
-    if let Err(err) = shared_hls_backend().register_sing_model_path(path) {
-        eprintln!("[amuseic-sing] failed to register Sing model: {err}");
-    }
-}
-
-const SING_ONNX_URL: &str = "https://github.com/ibratabian17/download-mirror/releases/download/htdemucs/htdemucs_fp16_v2.onnx";
-#[cfg(target_os = "macos")]
-const SING_COREML_ZIP_URL: &str = "https://github.com/ibratabian17/download-mirror/releases/download/htdemucs/htdemucs_fp16_v2.mlmodelc.zip";
-const SING_UVR_ONNX_URL: &str =
-    "https://github.com/ibratabian17/download-mirror/releases/download/uvr/UVR-MDX-NET-Voc_FT.onnx";
-#[cfg(target_os = "macos")]
-const SING_UVR_COREML_ZIP_URL: &str = "https://github.com/ibratabian17/download-mirror/releases/download/uvr/UVR-MDX-NET-Voc_FT.mlmodelc.zip";
-const SING_UVR_ONNX_FILENAME: &str = "UVR-MDX-NET-Voc_FT.onnx";
-const SING_UVR_COREML_DIRNAME: &str = "UVR-MDX-NET-Voc_FT.mlmodelc";
-
-fn friendly_sing_ready_label(kind: amuseic_playback::SingModelKind) -> &'static str {
-    match kind {
-        amuseic_playback::SingModelKind::UvrMdxNet => "Ready (UVR)",
-        amuseic_playback::SingModelKind::HtDemucs => "Ready (HTDemucs)",
-    }
-}
-
-fn sing_cache_dir() -> std::path::PathBuf {
-    #[cfg(target_os = "macos")]
-    {
-        let home = std::env::var_os("HOME")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(std::env::temp_dir);
-        home.join("Library").join("Caches").join("amuseic")
-    }
-    #[cfg(target_os = "windows")]
-    {
-        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-            if !local.is_empty() {
-                return std::path::PathBuf::from(local).join("amuseic");
-            }
-        }
-        let home = std::env::var_os("USERPROFILE")
-            .or_else(|| std::env::var_os("HOME"))
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(std::env::temp_dir);
-        home.join(".cache").join("amuseic")
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        if let Some(xdg) = std::env::var_os("XDG_CACHE_HOME")
-            && !xdg.is_empty()
-        {
-            return std::path::PathBuf::from(xdg).join("amuseic");
-        }
-        let home = std::env::var_os("HOME")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(std::env::temp_dir);
-        home.join(".cache").join("amuseic")
-    }
-}
-
-#[cfg(target_os = "macos")]
-async fn prewarm_mlmodelc_subprocess(mlmodelc_dir: &std::path::Path) -> Result<(), String> {
-    let dir = mlmodelc_dir.to_path_buf();
-    let exe = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
-    let status = tokio::task::spawn_blocking(move || {
-        std::process::Command::new(exe)
-            .arg("--compile-sing-model")
-            .arg(&dir)
-            .status()
-    })
-    .await
-    .map_err(|e| format!("spawn_blocking: {e}"))?
-    .map_err(|e| format!("compile subprocess: {e}"))?;
-
-    if !status.success() {
-        return Err(format!("compile helper exited with {status}"));
-    }
-    let _ = std::fs::write(mlmodelc_dir.join(".e5_warmed"), b"1");
-    shared_hls_backend()
-        .register_sing_model_path(mlmodelc_dir)
-        .map_err(|e| e.to_string())?;
-    Ok(())
-}
-
-async fn download_sing_model(
-    cache_dir: &std::path::Path,
-    qt_thread: &cxx_qt::CxxQtThread<qobject::PlayerBridge>,
-    model_kind: amuseic_playback::SingModelKind,
-    #[cfg_attr(not(target_os = "macos"), allow(unused_variables))] want_ane: bool,
-) -> Result<std::path::PathBuf, String> {
-    std::fs::create_dir_all(cache_dir).map_err(|e| format!("create cache dir: {e}"))?;
-    let http = reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(10))
-        .read_timeout(std::time::Duration::from_secs(30))
-        .user_agent("amuseic-app/0.1")
-        .build()
-        .map_err(|e| format!("http client: {e}"))?;
-
-    #[cfg(target_os = "macos")]
-    if want_ane {
-        let (zip_url, mlmodelc_name) = match model_kind {
-            amuseic_playback::SingModelKind::UvrMdxNet => {
-                (SING_UVR_COREML_ZIP_URL, SING_UVR_COREML_DIRNAME)
-            }
-            amuseic_playback::SingModelKind::HtDemucs => {
-                (SING_COREML_ZIP_URL, "htdemucs_fp16_v2.mlmodelc")
-            }
-        };
-        let zip_part = cache_dir.join(format!("{mlmodelc_name}.zip.part"));
-        let zip_dst = cache_dir.join(format!("{mlmodelc_name}.zip"));
-        let mlmodelc_dir = cache_dir.join(mlmodelc_name);
-        if let Ok(resp) = http.get(zip_url).send().await
-            && resp.status().is_success()
-        {
-            stream_response_to_file(resp, &zip_part, qt_thread).await?;
-            std::fs::rename(&zip_part, &zip_dst).map_err(|e| format!("rename zip: {e}"))?;
-            let _ = std::fs::remove_dir_all(&mlmodelc_dir);
-            let cache_dir_owned = cache_dir.to_path_buf();
-            let zip_dst_owned = zip_dst.clone();
-            let ok = tokio::task::spawn_blocking(move || {
-                std::process::Command::new("/usr/bin/ditto")
-                    .arg("-xk")
-                    .arg(&zip_dst_owned)
-                    .arg(&cache_dir_owned)
-                    .status()
-                    .map(|s| s.success())
-                    .unwrap_or(false)
-            })
-            .await
-            .unwrap_or(false);
-            let _ = std::fs::remove_file(&zip_dst);
-            if ok && mlmodelc_dir.is_dir() {
-                let _ = qt_thread.queue(|mut q| {
-                    q.as_mut().set_sing_download_progress(0.95);
-                    q.as_mut()
-                        .set_sing_status(QString::from("Setting up for first use..."));
-                });
-                prewarm_mlmodelc_subprocess(&mlmodelc_dir).await?;
-                return Ok(mlmodelc_dir);
-            }
-        }
-    }
-
-    let (onnx_url, onnx_name) = match model_kind {
-        amuseic_playback::SingModelKind::UvrMdxNet => (SING_UVR_ONNX_URL, SING_UVR_ONNX_FILENAME),
-        amuseic_playback::SingModelKind::HtDemucs => (SING_ONNX_URL, "htdemucs_fp16_v2.onnx"),
-    };
-    let onnx_part = cache_dir.join(format!("{onnx_name}.part"));
-    let onnx_dst = cache_dir.join(onnx_name);
-    let resp = http
-        .get(onnx_url)
-        .send()
-        .await
-        .map_err(|e| format!("request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(format!("HTTP {}", resp.status()));
-    }
-    stream_response_to_file(resp, &onnx_part, qt_thread).await?;
-    std::fs::rename(&onnx_part, &onnx_dst).map_err(|e| format!("rename onnx: {e}"))?;
-    shared_hls_backend()
-        .register_sing_model_path(&onnx_dst)
-        .map_err(|e| e.to_string())?;
-    Ok(onnx_dst)
-}
-
-async fn stream_response_to_file(
-    mut resp: reqwest::Response,
-    part_path: &std::path::Path,
-    qt_thread: &cxx_qt::CxxQtThread<qobject::PlayerBridge>,
-) -> Result<(), String> {
-    use std::io::Write;
-    let total = resp.content_length().unwrap_or(0);
-    let mut file = std::fs::File::create(part_path).map_err(|e| format!("create file: {e}"))?;
-    let mut downloaded: u64 = 0;
-    let mut last_pct: i32 = -1;
-    while let Some(chunk) = resp.chunk().await.map_err(|e| format!("read chunk: {e}"))? {
-        file.write_all(&chunk)
-            .map_err(|e| format!("write file: {e}"))?;
-        downloaded += chunk.len() as u64;
-        if let Some(ratio) = (downloaded * 100).checked_div(total) {
-            let pct = ratio.min(100) as i32;
-            if pct != last_pct {
-                last_pct = pct;
-                let frac = (downloaded as f64) / (total as f64);
-                let _ = qt_thread.queue(move |mut q| {
-                    q.as_mut().set_sing_download_progress(frac);
-                    q.as_mut()
-                        .set_sing_status(QString::from(&format!("Downloading {pct}%...")));
-                });
-            }
-        }
-    }
-    file.flush().map_err(|e| format!("flush file: {e}"))?;
-    Ok(())
 }
