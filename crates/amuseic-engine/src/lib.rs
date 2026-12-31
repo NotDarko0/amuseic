@@ -8,6 +8,7 @@ pub mod lyrics_prompts;
 pub mod lyrics_translation;
 pub mod page;
 pub mod platform;
+pub mod player;
 pub mod settings;
 pub mod state;
 
