@@ -681,6 +681,15 @@ fn probe_dir_writable(dir: &Path, pid: u32, ts: u64, hint: &str) -> Result<(), S
     Ok(())
 }
 
+/// Client for release archives. No total timeout: a large archive on a slow link outlasts any fixed limit.
+fn download_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .read_timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| format!("Failed to create update download client: {e}"))
+}
+
 async fn download_to_file<F>(
     http: &reqwest::Client,
     url: &str,
@@ -734,11 +743,7 @@ where
     Ok(())
 }
 
-pub async fn install_update<F>(
-    http: &reqwest::Client,
-    download_url: &str,
-    on_progress: F,
-) -> Result<InstallOutcome, String>
+pub async fn install_update<F>(download_url: &str, on_progress: F) -> Result<InstallOutcome, String>
 where
     F: Fn(InstallProgress) + Send + Sync + 'static,
 {
@@ -752,6 +757,7 @@ where
         return Err("Downloaded asset format does not match the current installation.".to_owned());
     }
 
+    let http = &download_client()?;
     match target {
         #[cfg(target_os = "macos")]
         InstallTarget::MacosAppBundle(target_app) => {
