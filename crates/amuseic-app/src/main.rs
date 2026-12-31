@@ -3,15 +3,10 @@
     windows_subsystem = "windows"
 )]
 
-mod animated_artwork_cache;
 mod artwork_color;
 #[cfg(target_os = "macos")]
 mod big_blocks;
 mod bridge;
-mod external_lyrics;
-mod integrations;
-mod lyrics_prompts;
-mod lyrics_translation;
 mod panic_log;
 mod qml_patcher;
 #[cfg(all(test, target_os = "macos"))]
@@ -144,7 +139,7 @@ fn main() {
         if let Some(base) = cfg_base {
             let settings_path = base.join("amuseic").join("settings.json");
             let loaded = settings::AppSettings::load_from_path(&settings_path);
-            let raw_scale = loaded.ui_scale;
+            let raw_scale = loaded.desktop.ui_scale;
             if raw_scale.is_finite() {
                 let clamped = raw_scale.clamp(0.75, 1.50);
                 let snapped = (clamped * 20.0).round() / 20.0;
@@ -188,6 +183,13 @@ fn main() {
     }
 
     let mut app = QGuiApplication::new();
+    let preferred_lang = {
+        let lang = bridge::qobject::amuseic_preferred_language().to_string();
+        (!lang.trim().is_empty()).then(|| lang.trim().to_owned())
+    };
+    let _ = amuseic_engine::init_platform(
+        amuseic_engine::PlatformContext::desktop_default().with_preferred_language(preferred_lang),
+    );
     unsafe {
         amuseic_configure_platform_fonts();
         amuseic_apply_early_application_icon();

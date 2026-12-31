@@ -107,7 +107,7 @@ pub struct LyricsBridgeRust {
     pub(super) snippet_req_id: u64,
     pub(super) loaded_song_id: String,
     pub(super) drawer_open: bool,
-    pub(super) lyrics_config: crate::external_lyrics::LyricsConfig,
+    pub(super) lyrics_config: amuseic_engine::external_lyrics::LyricsConfig,
 }
 
 impl Default for LyricsBridgeRust {
@@ -155,7 +155,7 @@ impl Default for LyricsBridgeRust {
             snippet_req_id: 0,
             loaded_song_id: String::new(),
             drawer_open: false,
-            lyrics_config: crate::external_lyrics::LyricsConfig::default(),
+            lyrics_config: amuseic_engine::external_lyrics::LyricsConfig::default(),
         }
     }
 }
@@ -237,7 +237,7 @@ async fn load_saved_lyrics(song_id: &str, opts: ParseOptions) -> Option<ParsedLy
     })
 }
 
-fn prefers_offline_romanization(cfg: &crate::external_lyrics::LyricsConfig) -> bool {
+fn prefers_offline_romanization(cfg: &amuseic_engine::external_lyrics::LyricsConfig) -> bool {
     let prov = cfg.romanization_provider.trim();
     let script = cfg.transliteration_target_script.trim();
     (prov.is_empty() || prov.eq_ignore_ascii_case("offline"))
@@ -246,7 +246,7 @@ fn prefers_offline_romanization(cfg: &crate::external_lyrics::LyricsConfig) -> b
 
 fn needs_transliteration_fetch(
     parsed: &ParsedLyrics,
-    cfg: &crate::external_lyrics::LyricsConfig,
+    cfg: &amuseic_engine::external_lyrics::LyricsConfig,
 ) -> bool {
     let script = cfg.transliteration_target_script.trim();
     let non_latin = !script.is_empty() && !script.eq_ignore_ascii_case("latin");
@@ -507,7 +507,7 @@ impl qobject::LyricsBridge {
 
             if outcome_opt.is_none() && !force_reload {
                 if let Some(cached) =
-                    crate::external_lyrics::get_cached_session_lyrics(&session_key)
+                    amuseic_engine::external_lyrics::get_cached_session_lyrics(&session_key)
                 {
                     outcome_opt = Some(LyricsOutcome::Found {
                         song_id: cached.song_id,
@@ -517,16 +517,16 @@ impl qobject::LyricsBridge {
                 } else if source_mode != "apple" && source_mode != "auto" && external_enabled {
                     let disk_key = ext_disk_key.clone();
                     if let Ok(Some(cached)) = tokio::task::spawn_blocking(move || {
-                        crate::external_lyrics::get_cached_external_disk(&disk_key, cache_ttl)
+                        amuseic_engine::external_lyrics::get_cached_external_disk(&disk_key, cache_ttl)
                     })
                     .await
                     {
-                        let entry = crate::external_lyrics::CachedLyricsEntry {
+                        let entry = amuseic_engine::external_lyrics::CachedLyricsEntry {
                             song_id: cached.song_id.clone(),
                             provider: cached.provider.clone(),
                             parsed: cached.parsed.clone(),
                         };
-                        crate::external_lyrics::put_cached_session_lyrics(
+                        amuseic_engine::external_lyrics::put_cached_session_lyrics(
                             session_key.clone(),
                             entry,
                         );
@@ -552,7 +552,7 @@ impl qobject::LyricsBridge {
                 let query = if snap.track_id == sid
                     && (!snap.track_title.is_empty() || !snap.track_artist.is_empty())
                 {
-                    Some(crate::external_lyrics::TrackLyricsQuery {
+                    Some(amuseic_engine::external_lyrics::TrackLyricsQuery {
                         title: snap.track_title,
                         artist: snap.track_artist,
                         album: snap.track_album,
@@ -600,7 +600,7 @@ impl qobject::LyricsBridge {
                 } else if source_mode != "auto" {
                     if let Some(ref q) = query {
                         if let Some((prov, mut ext_parsed)) =
-                            crate::external_lyrics::fetch_external_specific(
+                            amuseic_engine::external_lyrics::fetch_external_specific(
                                 &source_mode,
                                 q,
                                 &lyrics_cfg,
@@ -639,7 +639,7 @@ impl qobject::LyricsBridge {
                                     let disk_ext = if !force_reload {
                                         let dk = ext_disk_key.clone();
                                         tokio::task::spawn_blocking(move || {
-                                            crate::external_lyrics::get_cached_external_disk(&dk, cache_ttl)
+                                            amuseic_engine::external_lyrics::get_cached_external_disk(&dk, cache_ttl)
                                                 .map(|c| (c.provider, c.parsed))
                                         })
                                         .await
@@ -651,7 +651,7 @@ impl qobject::LyricsBridge {
                                     let fetched_ext = if disk_ext.is_some() {
                                         disk_ext
                                     } else if let Some(ref q) = query {
-                                        crate::external_lyrics::fetch_external_best(
+                                        amuseic_engine::external_lyrics::fetch_external_best(
                                             q,
                                             &lyrics_cfg,
                                             force_reload,
@@ -723,7 +723,7 @@ impl qobject::LyricsBridge {
                                 let disk_ext = if !force_reload {
                                     let dk = ext_disk_key.clone();
                                     tokio::task::spawn_blocking(move || {
-                                        crate::external_lyrics::get_cached_external_disk(&dk, cache_ttl)
+                                        amuseic_engine::external_lyrics::get_cached_external_disk(&dk, cache_ttl)
                                             .map(|c| (c.provider, c.parsed))
                                     })
                                     .await
@@ -735,7 +735,7 @@ impl qobject::LyricsBridge {
                                 let fetched_ext = if disk_ext.is_some() {
                                     disk_ext
                                 } else if let Some(ref q) = query {
-                                    crate::external_lyrics::fetch_external_best(
+                                    amuseic_engine::external_lyrics::fetch_external_best(
                                         q,
                                         &lyrics_cfg,
                                         force_reload,
@@ -837,19 +837,19 @@ impl qobject::LyricsBridge {
                     ref parsed,
                 } = res
                 {
-                    let entry = crate::external_lyrics::CachedLyricsEntry {
+                    let entry = amuseic_engine::external_lyrics::CachedLyricsEntry {
                         song_id: song_id.clone(),
                         provider: provider.clone(),
                         parsed: parsed.clone(),
                     };
-                    crate::external_lyrics::put_cached_session_lyrics(
+                    amuseic_engine::external_lyrics::put_cached_session_lyrics(
                         session_key,
                         entry.clone(),
                     );
                     if provider != "apple" {
                         let dk = ext_disk_key.clone();
                         tokio::task::spawn_blocking(move || {
-                            crate::external_lyrics::put_cached_external_disk(&dk, &entry, cache_ttl);
+                            amuseic_engine::external_lyrics::put_cached_external_disk(&dk, &entry, cache_ttl);
                         });
                     }
                 }
@@ -941,7 +941,8 @@ impl qobject::LyricsBridge {
     }
 
     pub fn update_lyrics_config(mut self: Pin<&mut Self>, config_json: &QString) {
-        let cfg = crate::external_lyrics::LyricsConfig::from_json(&config_json.to_string());
+        let cfg =
+            amuseic_engine::external_lyrics::LyricsConfig::from_json(&config_json.to_string());
         let rom_cfg_changed = {
             let prev = &self.as_ref().lyrics_config;
             prev.romanization_provider != cfg.romanization_provider
@@ -972,8 +973,10 @@ impl qobject::LyricsBridge {
 
     pub fn clear_lyrics_cache(self: Pin<&mut Self>) {
         shared_runtime().spawn(async {
-            let _ =
-                tokio::task::spawn_blocking(crate::external_lyrics::clear_all_lyrics_caches).await;
+            let _ = tokio::task::spawn_blocking(
+                amuseic_engine::external_lyrics::clear_all_lyrics_caches,
+            )
+            .await;
         });
     }
 
@@ -1001,7 +1004,7 @@ impl qobject::LyricsBridge {
             let query = if snap.track_id == sid
                 && (!snap.track_title.is_empty() || !snap.track_artist.is_empty())
             {
-                Some(crate::external_lyrics::TrackLyricsQuery {
+                Some(amuseic_engine::external_lyrics::TrackLyricsQuery {
                     title: snap.track_title,
                     artist: snap.track_artist,
                     album: snap.track_album,
@@ -1013,7 +1016,7 @@ impl qobject::LyricsBridge {
                 None
             };
 
-            let res = crate::lyrics_translation::translate_parsed_lyrics(
+            let res = amuseic_engine::lyrics_translation::translate_parsed_lyrics(
                 &parsed,
                 &sid,
                 &active_prov,
@@ -1088,7 +1091,7 @@ impl qobject::LyricsBridge {
             let query = if snap.track_id == sid
                 && (!snap.track_title.is_empty() || !snap.track_artist.is_empty())
             {
-                Some(crate::external_lyrics::TrackLyricsQuery {
+                Some(amuseic_engine::external_lyrics::TrackLyricsQuery {
                     title: snap.track_title,
                     artist: snap.track_artist,
                     album: snap.track_album,
@@ -1100,7 +1103,7 @@ impl qobject::LyricsBridge {
                 None
             };
 
-            let res = crate::lyrics_translation::romanize_parsed_lyrics(
+            let res = amuseic_engine::lyrics_translation::romanize_parsed_lyrics(
                 &parsed,
                 &sid,
                 &active_prov,

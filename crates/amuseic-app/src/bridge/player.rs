@@ -419,7 +419,7 @@ fn push_snapshot_to_qt(
     }
     {
         let (sf, _) = current_locale();
-        let track_snap = crate::integrations::TrackSnapshot {
+        let track_snap = amuseic_engine::integrations::TrackSnapshot {
             has_track: snap.has_track,
             is_playing: snap.is_playing,
             track_id: snap.track_id.clone(),
@@ -433,7 +433,7 @@ fn push_snapshot_to_qt(
         };
         let qt_int = qt_thread.clone();
         shared_runtime().spawn(async move {
-            let (d_st, l_st, lb_st) = crate::integrations::shared_integrations()
+            let (d_st, l_st, lb_st) = amuseic_engine::integrations::shared_integrations()
                 .on_playback_tick(track_snap)
                 .await;
             if d_st.is_some() || l_st.is_some() || lb_st.is_some() {
@@ -1139,7 +1139,7 @@ impl qobject::PlayerBridge {
                         });
                         let qt_thread_scrobble = qt_thread_pos.clone();
                         shared_runtime().spawn(async move {
-                            let (l_st, lb_st) = crate::integrations::shared_integrations()
+                            let (l_st, lb_st) = amuseic_engine::integrations::shared_integrations()
                                 .on_position_tick(
                                     &tick.track_id,
                                     tick.position_ms,
@@ -1780,7 +1780,7 @@ impl qobject::PlayerBridge {
         match cdm.load_wvd_bytes(&bytes) {
             Ok(info) => {
                 if let Some(cfg) = amuseic_playback::widevine_cdm::default_wvd_config_path() {
-                    let _ = crate::external_lyrics::atomic_write(&cfg, &bytes);
+                    let _ = amuseic_engine::external_lyrics::atomic_write(&cfg, &bytes);
                 }
                 self.as_mut().set_playback_error(QString::default());
                 self.as_mut().set_drm_cdm_loaded(true);
@@ -1848,7 +1848,7 @@ impl qobject::PlayerBridge {
         if let Some(dir) = amuseic_playback::widevine_cdm::default_wvd_config_path()
             .and_then(|p| p.parent().map(|d| d.to_path_buf()))
         {
-            let _ = crate::external_lyrics::atomic_write(
+            let _ = amuseic_engine::external_lyrics::atomic_write(
                 &dir.join("audio_quality.txt"),
                 parsed.as_str_key().as_bytes(),
             );
@@ -2108,7 +2108,7 @@ impl qobject::PlayerBridge {
 
     pub fn update_integrations_config(self: Pin<&mut Self>, config_json: &QString) {
         let raw = config_json.to_string();
-        let cfg: crate::integrations::IntegrationConfig =
+        let cfg: amuseic_engine::integrations::IntegrationConfig =
             serde_json::from_str(&raw).unwrap_or_default();
         let wrapper_url = cfg.wrapper_url.clone();
         let qt_thread = self.qt_thread();
@@ -2127,7 +2127,8 @@ impl qobject::PlayerBridge {
                 Ok(()) => "Configured".to_owned(),
                 Err(err) => format!("Configuration error: {err}"),
             };
-            let (d_st, l_st, lb_st) = crate::integrations::shared_integrations().update_config(cfg);
+            let (d_st, l_st, lb_st) =
+                amuseic_engine::integrations::shared_integrations().update_config(cfg);
             let _ = qt_thread.queue(move |mut qobj| {
                 qobj.as_mut().set_discord_rpc_status(QString::from(&d_st));
                 qobj.as_mut().set_lastfm_status(QString::from(&l_st));
@@ -2328,7 +2329,7 @@ impl qobject::PlayerBridge {
         self.as_mut().set_lastfm_auth_url(QString::default());
         let qt_thread = self.qt_thread();
         shared_runtime().spawn(async move {
-            match crate::integrations::shared_integrations()
+            match amuseic_engine::integrations::shared_integrations()
                 .start_lastfm_auth(&key, &secret)
                 .await
             {
@@ -2364,7 +2365,7 @@ impl qobject::PlayerBridge {
             .set_lastfm_status(QString::from("Completing Last.fm authorization..."));
         let qt_thread = self.qt_thread();
         shared_runtime().spawn(async move {
-            match crate::integrations::shared_integrations()
+            match amuseic_engine::integrations::shared_integrations()
                 .complete_lastfm_auth(&key, &secret, &tok)
                 .await
             {
@@ -2403,7 +2404,7 @@ impl qobject::PlayerBridge {
             .set_listenbrainz_status(QString::from("Validating ListenBrainz token..."));
         let qt_thread = self.qt_thread();
         shared_runtime().spawn(async move {
-            match crate::integrations::shared_integrations()
+            match amuseic_engine::integrations::shared_integrations()
                 .validate_listenbrainz_token(&tok)
                 .await
             {

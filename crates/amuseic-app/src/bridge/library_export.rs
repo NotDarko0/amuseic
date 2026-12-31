@@ -1,7 +1,7 @@
 use super::auth::{queue_library_toast, resolve_local_file_path};
 use super::qobject;
 use super::state::{log_error, log_info, shared_hls_backend};
-use crate::integrations::unix_now_secs;
+use amuseic_engine::integrations::unix_now_secs;
 use cxx_qt::Threading;
 use cxx_qt_lib::QString;
 use std::path::Path;

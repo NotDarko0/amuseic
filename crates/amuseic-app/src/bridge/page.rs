@@ -414,7 +414,7 @@ fn save_concert_location(geohash: &str, name: &str) {
     if let Some(path) = concert_active_location_path()
         && let Ok(json) = serde_json::to_string(&payload)
     {
-        let _ = crate::external_lyrics::atomic_write(&path, json.as_bytes());
+        let _ = amuseic_engine::external_lyrics::atomic_write(&path, json.as_bytes());
     }
 }
 
