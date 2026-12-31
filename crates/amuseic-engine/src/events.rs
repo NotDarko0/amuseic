@@ -50,6 +50,11 @@ pub enum EngineEvent {
     LibraryRefreshed {
         playlists: Option<Vec<LockupItem>>,
     },
+    AuthChanged {
+        authenticated: bool,
+        storefront: String,
+        language: String,
+    },
 }
 
 pub fn shared_event_bus() -> &'static broadcast::Sender<EngineEvent> {

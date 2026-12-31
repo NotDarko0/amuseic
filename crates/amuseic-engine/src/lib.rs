@@ -1,4 +1,5 @@
 pub mod animated_artwork_cache;
+pub mod auth;
 pub mod events;
 pub mod external_lyrics;
 pub mod integrations;
