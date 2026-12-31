@@ -882,9 +882,8 @@ impl qobject::AppBridge {
             .set_update_install_stage(QString::from("downloading"));
         let qt_thread = self.qt_thread();
         let progress_thread = qt_thread.clone();
-        let http = shared_client().http().clone();
         shared_runtime().spawn(async move {
-            let res = crate::updater::install_update(&http, &dl_url, move |prog| {
+            let res = crate::updater::install_update(&dl_url, move |prog| {
                 let (stage, ratio) = match prog {
                     crate::updater::InstallProgress::Downloading { downloaded, total } => {
                         let r = total
