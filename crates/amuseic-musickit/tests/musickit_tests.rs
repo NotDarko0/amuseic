@@ -321,7 +321,7 @@ fn resolver_should_play_preview_matches_musickit_spec() {
             ..Default::default()
         }
     ));
-    assert!(MKPlayableAssetResolver::should_play_preview(
+    assert!(!MKPlayableAssetResolver::should_play_preview(
         &item,
         &ResolverOptions {
             has_subscription: true,
