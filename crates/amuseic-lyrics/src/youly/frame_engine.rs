@@ -246,6 +246,7 @@ struct DeactivatingLineState {
     deactivate_wall_ms: f64,
     word_clock_at_deact_ms: f64,
     catch_start_t_by_track: HashMap<u8, f64>,
+    finished_tracks: HashSet<u8>,
     lift_at_deact_by_word: HashMap<(u8, usize), f64>,
     no_fade: bool,
     max_emphasis_end_ms: f64,
@@ -1165,6 +1166,7 @@ impl YouLyFrameEngine {
                 }
 
                 let mut catch_by_track: HashMap<u8, f64> = HashMap::new();
+                let mut finished_tracks: HashSet<u8> = HashSet::new();
                 let mut lift_by_word: HashMap<(u8, usize), f64> = HashMap::new();
                 let mut max_emph_end = 0.0_f64;
                 let mut has_growable_words = false;
@@ -1177,6 +1179,8 @@ impl YouLyFrameEngine {
                                 ((word_clock_now_ms - m.track_start_ms) / dur).clamp(0.0, 1.0);
                             if t_live > 0.0 && t_live < 1.0 {
                                 catch_by_track.entry(m.track).or_insert(t_live);
+                            } else if t_live >= 1.0 {
+                                finished_tracks.insert(m.track);
                             }
                         }
                         if !is_lightweight && (m.track == 0 || m.track == 1) && !m.is_growable {
@@ -1216,6 +1220,7 @@ impl YouLyFrameEngine {
                         deactivate_wall_ms: wall_time_ms,
                         word_clock_at_deact_ms: prev_word_clock_ms,
                         catch_start_t_by_track: catch_by_track,
+                        finished_tracks,
                         lift_at_deact_by_word: lift_by_word,
                         no_fade,
                         max_emphasis_end_ms: max_emph_end,
@@ -1939,6 +1944,10 @@ impl YouLyFrameEngine {
                                     1u8
                                 };
                                 (st, eval_mask_x_px(&m.frames, cur_t))
+                            } else if !deact_st.catch_start_t_by_track.is_empty()
+                                && deact_st.finished_tracks.contains(&m.track)
+                            {
+                                (2u8, eval_mask_x_px(&m.frames, 1.0))
                             } else {
                                 (0u8, 0.0)
                             }
@@ -3334,5 +3343,166 @@ mod tests {
             "expected enrichment reload to preserve pinned scroll 165.0, got {}",
             r2.target_scroll_top
         );
+    }
+
+    #[test]
+    fn finished_track_stays_bright_while_sibling_track_catches_up() {
+        let payload = r#"{
+            "lines": [
+                {
+                    "time": 1.0,
+                    "duration": 3.5,
+                    "text": "Main line",
+                    "syllabus": [
+                        { "text": "Main", "time": 1.0, "duration": 3.5, "isBackground": false },
+                        { "text": "bg", "time": 1.5, "duration": 1.0, "isBackground": true }
+                    ]
+                },
+                {
+                    "time": 3.0,
+                    "duration": 2.5,
+                    "text": "Next line",
+                    "syllabus": [
+                        { "text": "Next", "time": 3.0, "duration": 1.5, "isBackground": false },
+                        { "text": "bg2", "time": 4.2, "duration": 1.3, "isBackground": true }
+                    ]
+                },
+                {
+                    "time": 4.0,
+                    "duration": 2.0,
+                    "text": "Third line",
+                    "syllabus": [
+                        { "text": "Third", "time": 4.0, "duration": 2.0, "isBackground": false }
+                    ]
+                }
+            ],
+            "wordByWord": true
+        }"#;
+        let mut engine = YouLyFrameEngine::default();
+        engine.load_lyrics_json(payload).expect("load");
+        let geoms = vec![
+            LineGeomPayload {
+                offset_top: 100.0,
+                offset_height: 80.0,
+                bg_height: 30.0,
+            },
+            LineGeomPayload {
+                offset_top: 220.0,
+                offset_height: 80.0,
+                bg_height: 30.0,
+            },
+            LineGeomPayload {
+                offset_top: 340.0,
+                offset_height: 80.0,
+                bg_height: 0.0,
+            },
+        ];
+        let words = vec![
+            MeasuredWordPayload {
+                line_index: 0,
+                word_index: 0,
+                row_index: 0,
+                row_x: 0.0,
+                width: 80.0,
+                wrap_width: 80.0,
+                group_width: 80.0,
+                padding: 4.0,
+                gap_after: 0.0,
+                row_container_width: 600.0,
+                track: 0,
+                char_widths: Vec::new(),
+            },
+            MeasuredWordPayload {
+                line_index: 0,
+                word_index: 1,
+                row_index: 0,
+                row_x: 0.0,
+                width: 40.0,
+                wrap_width: 40.0,
+                group_width: 40.0,
+                padding: 4.0,
+                gap_after: 0.0,
+                row_container_width: 600.0,
+                track: 1,
+                char_widths: Vec::new(),
+            },
+            MeasuredWordPayload {
+                line_index: 1,
+                word_index: 0,
+                row_index: 0,
+                row_x: 0.0,
+                width: 80.0,
+                wrap_width: 80.0,
+                group_width: 80.0,
+                padding: 4.0,
+                gap_after: 0.0,
+                row_container_width: 600.0,
+                track: 0,
+                char_widths: Vec::new(),
+            },
+        ];
+        engine.set_measured_geometry(words, &geoms, 800.0, 500.0, 0.0, 120.0, 32.0);
+
+        let assembled = engine.assembled.clone().expect("assembled");
+        let mut active = HashSet::new();
+        active.insert(0);
+        engine.apply_activation_diff(&assembled, &active, 2800.0, 2700.0, 1000.0, false, false);
+
+        // Deactivate line 0 at 3500ms: bg (track 1, 1500..2500) finished while main (track 0, 1000..4500) is mid-sweep.
+        let empty = HashSet::new();
+        engine.apply_activation_diff(&assembled, &empty, 3500.0, 3450.0, 1050.0, false, false);
+
+        let dummy_tick = super::super::sync_engine::HighlightTickResult {
+            effective_time_ms: 3500.0,
+            predictive_time_ms: 3500.0,
+            is_seek: false,
+            is_backward_seek: false,
+            active_indices: Vec::new(),
+            primary_active_index: Some(0),
+            is_non_empty_subset_of_current: false,
+            scroll_duration_ms: 0.0,
+            suggested_line_offset_ms: 0.0,
+            scroll_base_duration_ms: 0.0,
+            scroll_gap_t: None,
+            next_boundary_ms: None,
+            deactivating_indices: vec![0],
+            activating_indices: Vec::new(),
+            fullscreen_focused_index: None,
+            active_set_changed: true,
+            should_scroll: false,
+        };
+        let frame_deact =
+            engine.build_frame(&assembled, &dummy_tick, &empty, 3500.0, 1050.0, 0.0, false);
+        let snap_deact = frame_deact.snapshot.expect("deact snapshot");
+        let line0 = &snap_deact.lines[0];
+        assert!(!line0.is_active);
+        assert!(line0.is_catching_up);
+        let bg_word = line0
+            .words
+            .iter()
+            .find(|w| w.track == 1)
+            .expect("finished bg word emitted during sibling catch-up");
+        assert_eq!(bg_word.state, 2);
+        let main_word = line0
+            .words
+            .iter()
+            .find(|w| w.track == 0)
+            .expect("main word catching up");
+        assert!(main_word.state >= 1);
+
+        // Once FILL_TO_END_DURATION_MS passes, catch-up ends so QML fades all tracks out together.
+        let post_wall = 1050.0 + FILL_TO_END_DURATION_MS + 10.0;
+        engine.apply_activation_diff(&assembled, &empty, 3800.0, 3750.0, post_wall, false, false);
+        let frame_done = engine.build_frame(
+            &assembled,
+            &dummy_tick,
+            &empty,
+            3800.0,
+            post_wall,
+            0.0,
+            false,
+        );
+        let snap_done = frame_done.snapshot.expect("done snapshot");
+        assert!(!snap_done.lines[0].is_catching_up);
     }
 }
