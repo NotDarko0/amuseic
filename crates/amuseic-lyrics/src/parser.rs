@@ -443,13 +443,17 @@ fn parse_songwriters(root: Node<'_, '_>) -> Vec<String> {
         .collect()
 }
 
-fn parse_auto_created(root: Node<'_, '_>, kind: &str) -> Option<bool> {
-    let scope = find_path(root, &["head"]).unwrap_or(root);
-    let entry = scope.descendants().find(|c| tag_eq(*c, kind))?;
-    match attr_local(entry, "automaticallyCreated") {
+fn node_auto_created(node: Node<'_, '_>) -> Option<bool> {
+    match attr_local(node, "automaticallyCreated") {
         Some("true") => Some(true),
         _ => None,
     }
+}
+
+fn parse_auto_created(root: Node<'_, '_>, kind: &str) -> Option<bool> {
+    let scope = find_path(root, &["head"]).unwrap_or(root);
+    let entry = scope.descendants().find(|c| tag_eq(*c, kind))?;
+    node_auto_created(entry)
 }
 
 fn parse_agents(root: Node<'_, '_>) -> (Vec<String>, HashMap<String, String>) {
@@ -495,7 +499,6 @@ pub fn parse_lyrics_with_options(
     let (explicit_timing, lang) = parse_root_meta(root);
     let songwriters = parse_songwriters(root);
     let is_translation_automatically_created = parse_auto_created(root, "translation");
-    let mut is_transliteration_automatically_created = parse_auto_created(root, "transliteration");
     let (mut agents_order, mut agent_types) = parse_agents(root);
 
     let itunes_meta = find_path(root, &["head", "metadata", "iTunesMetadata"]);
@@ -528,14 +531,19 @@ pub fn parse_lyrics_with_options(
             let has_timed_spans = n
                 .descendants()
                 .any(|c| tag_eq(c, "span") && attr_nonempty(c, "begin").is_some());
+            let is_latn =
+                attr_local(*n, "lang").is_some_and(|l| l.to_ascii_lowercase().ends_with("-latn"));
             (
                 text_count > 0,
+                is_latn,
                 has_timed_spans,
                 text_count,
                 std::cmp::Reverse(*idx),
             )
         })
         .map(|(_, n)| n);
+    let mut is_transliteration_automatically_created =
+        primary_transliteration.and_then(node_auto_created);
 
     let body = find_path(root, &["body"]);
     let duration_ms = body

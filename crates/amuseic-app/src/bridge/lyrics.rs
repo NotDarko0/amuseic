@@ -250,11 +250,7 @@ fn needs_transliteration_fetch(
 ) -> bool {
     let script = cfg.transliteration_target_script.trim();
     let non_latin = !script.is_empty() && !script.eq_ignore_ascii_case("latin");
-    if !parsed.has_transliterations || non_latin {
-        return true;
-    }
-    parsed.is_transliteration_automatically_created == Some(true)
-        && !prefers_offline_romanization(cfg)
+    !parsed.has_transliterations || non_latin
 }
 
 fn apply_parsed_lyrics(
