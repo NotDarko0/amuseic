@@ -7,13 +7,15 @@ Qt Quick/QML and communicates with Rust through `cxx-qt`.
 
 ```mermaid
 flowchart TD
-    UI["amuseic-app<br/>Qt 6 / QML interface"] --> BR["Rust ↔ QML bridge"]
-    BR --> CORE["amuseic-core<br/>models, routing, i18n"]
-    BR --> API["amuseic-api<br/>Apple Music requests"]
-    BR --> MK["amuseic-musickit<br/>account, controller, queue"]
+    UI["amuseic-app<br/>Qt 6 / QML desktop shell"] --> BR["Rust ↔ QML bridge"]
+    BR --> ENG["amuseic-engine<br/>headless state, settings, services"]
+    ENG --> CORE["amuseic-core<br/>models, routing, i18n"]
+    ENG --> API["amuseic-api<br/>Apple Music requests"]
+    ENG --> MK["amuseic-musickit<br/>account, controller, queue"]
     MK --> API
     MK --> PB["amuseic-playback<br/>streaming, decode, DSP"]
     UI --> LY["amuseic-lyrics<br/>parse, sync, YouLy view"]
+    ENG --> LY
     MK --> LY
     AUTH["amuseic-auth-helper<br/>authorization webview"] --> MK
     ASSETS["assets / bundle / scripts"] --> UI
@@ -45,10 +47,13 @@ sequenceDiagram
 
 ## Components
 
-- **`amuseic-app`** owns the application entry point, QML pages and overlays,
-  shared state bridges, settings access, animated artwork caching, external
-  lyrics translation/romanization, and platform/service integrations (Discord
-  Rich Presence, Last.fm, Apple Music Android Wrapper).
+- **`amuseic-app`** owns the Qt 6 desktop entry point, QML pages and overlays,
+  the `cxx-qt` bridge, desktop-specific settings (`DesktopSettings`), theme
+  management, updater, and platform window/rendering glue.
+- **`amuseic-engine`** is the Qt-free headless application layer: `PlatformContext`
+  injection, `EngineCommand`/`EngineEvent` bus, `CoreSettings`, shared runtime
+  state, animated artwork caching, external lyrics lookup/translation/romanization,
+  and cross-platform integrations (Last.fm, ListenBrainz, Wrapper).
 - **`amuseic-core`** contains common models, route handling, artwork helpers and
   localization (40 bundled locales in `assets/locales/`).
 - **`amuseic-api`** provides the HTTP client, endpoint operations and response

@@ -1,4 +1,5 @@
-use crate::bridge::state::{hidden_window_mode, log_error, log_info};
+use crate::events::{EngineEvent, emit_event};
+use crate::state::{hidden_window_mode, log_error, log_info};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -300,7 +301,7 @@ fn drain_reply<R: Read>(reader: &mut R) {
     }
 }
 
-pub(crate) fn unix_now_secs() -> u64 {
+pub fn unix_now_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -561,6 +562,11 @@ impl IntegrationManager {
         } else {
             "Ready".to_owned()
         };
+        emit_event(EngineEvent::IntegrationStatusChanged {
+            discord: discord_status.clone(),
+            lastfm: lastfm_status.clone(),
+            listenbrainz: listenbrainz_status.clone(),
+        });
         (discord_status, lastfm_status, listenbrainz_status)
     }
 

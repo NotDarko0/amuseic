@@ -246,41 +246,13 @@ pub(crate) fn now_epoch_secs() -> u64 {
         .as_secs()
 }
 
-pub(crate) fn external_lyrics_cache_dir() -> PathBuf {
-    #[cfg(target_os = "macos")]
-    let base = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-        .join("Library")
-        .join("Caches")
-        .join("amuseic");
-    #[cfg(target_os = "windows")]
-    let base = std::env::var_os("LOCALAPPDATA")
-        .filter(|v| !v.is_empty())
-        .map(|v| PathBuf::from(v).join("amuseic"))
-        .unwrap_or_else(|| {
-            std::env::var_os("USERPROFILE")
-                .or_else(|| std::env::var_os("HOME"))
-                .map(PathBuf::from)
-                .unwrap_or_else(std::env::temp_dir)
-                .join(".cache")
-                .join("amuseic")
-        });
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let base = std::env::var_os("XDG_CACHE_HOME")
-        .filter(|v| !v.is_empty())
-        .map(|v| PathBuf::from(v).join("amuseic"))
-        .unwrap_or_else(|| {
-            std::env::var_os("HOME")
-                .map(PathBuf::from)
-                .unwrap_or_else(std::env::temp_dir)
-                .join(".cache")
-                .join("amuseic")
-        });
-    base.join("external_lyrics")
+pub fn external_lyrics_cache_dir() -> PathBuf {
+    crate::platform::platform()
+        .cache_dir
+        .join("external_lyrics")
 }
 
-pub(crate) fn fnv1a_hex(input: &str) -> String {
+pub fn fnv1a_hex(input: &str) -> String {
     let mut hash: u64 = 0xcbf29ce484222325;
     for &b in input.as_bytes() {
         hash ^= b as u64;
@@ -364,7 +336,7 @@ pub fn put_cached_external_disk(key: &str, entry: &CachedLyricsEntry, ttl_secs: 
     put_cached_external_disk_at(&path, entry, now_epoch_secs());
 }
 
-pub(crate) fn atomic_write(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
+pub fn atomic_write(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
     static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;

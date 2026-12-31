@@ -94,6 +94,7 @@ dependencies = [
  "amuseic-api",
  "amuseic-apple-auth",
  "amuseic-core",
+ "amuseic-engine",
  "amuseic-lyrics",
  "amuseic-musickit",
  "amuseic-playback",
@@ -162,6 +163,25 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "unicode-normalization",
+]
+
+[[package]]
+name = "amuseic-engine"
+version = "0.1.0"
+dependencies = [
+ "amuseic-api",
+ "amuseic-apple-auth",
+ "amuseic-core",
+ "amuseic-lyrics",
+ "amuseic-musickit",
+ "amuseic-playback",
+ "rand 0.8.8",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "url",
 ]
 
 [[package]]

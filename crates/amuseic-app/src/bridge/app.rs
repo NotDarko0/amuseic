@@ -381,7 +381,7 @@ impl qobject::AppBridge {
         let Some(path) = search_history_file_path() else {
             return;
         };
-        let _ = crate::external_lyrics::atomic_write(&path, json.to_string().as_bytes());
+        let _ = amuseic_engine::external_lyrics::atomic_write(&path, json.to_string().as_bytes());
     }
 
     pub fn clear_cache(&self) {
@@ -391,12 +391,12 @@ impl qobject::AppBridge {
         unsafe {
             amuseic_clear_image_cache();
         }
-        crate::animated_artwork_cache::clear_cache();
+        amuseic_engine::animated_artwork_cache::clear_cache();
     }
 
     pub fn cached_video_url(&self, url: &QString, px: i32) -> QString {
         let raw = url.to_string();
-        QString::from(&crate::animated_artwork_cache::cached_url(
+        QString::from(&amuseic_engine::animated_artwork_cache::cached_url(
             &raw,
             px.unsigned_abs(),
             shared_runtime().handle(),
@@ -652,7 +652,7 @@ impl qobject::AppBridge {
             return;
         };
         let path = dir.join("concert_locations.json");
-        let _ = crate::external_lyrics::atomic_write(&path, json.to_string().as_bytes());
+        let _ = amuseic_engine::external_lyrics::atomic_write(&path, json.to_string().as_bytes());
     }
 
     pub fn search_concert_locations(mut self: Pin<&mut Self>, query: &QString) {

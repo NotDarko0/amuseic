@@ -29,6 +29,7 @@ amuseic-api = { path = "../amuseic-api" }
 amuseic-musickit = { path = "../amuseic-musickit" }
 amuseic-lyrics = { path = "../amuseic-lyrics", features = ["qt"] }
 amuseic-playback = { path = "../amuseic-playback" }
+amuseic-engine = { path = "../amuseic-engine" }
 cxx.workspace = true
 cxx-qt.workspace = true
 cxx-qt-lib.workspace = true

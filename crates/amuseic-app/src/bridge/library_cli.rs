@@ -2,7 +2,7 @@
 //! database itself, so AMuseic does not have to be running.
 
 use super::state::shared_library_store;
-use crate::integrations::unix_now_secs;
+use amuseic_engine::integrations::unix_now_secs;
 use amuseic_musickit::library_export::export_synced_library;
 use std::path::Path;
 

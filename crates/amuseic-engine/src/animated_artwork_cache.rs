@@ -39,37 +39,9 @@ struct CacheState {
 }
 
 fn cache_dir_path() -> PathBuf {
-    #[cfg(target_os = "macos")]
-    let base = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-        .join("Library")
-        .join("Caches")
-        .join("amuseic");
-    #[cfg(target_os = "windows")]
-    let base = std::env::var_os("LOCALAPPDATA")
-        .filter(|v| !v.is_empty())
-        .map(|v| PathBuf::from(v).join("amuseic"))
-        .unwrap_or_else(|| {
-            std::env::var_os("USERPROFILE")
-                .or_else(|| std::env::var_os("HOME"))
-                .map(PathBuf::from)
-                .unwrap_or_else(std::env::temp_dir)
-                .join(".cache")
-                .join("amuseic")
-        });
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let base = std::env::var_os("XDG_CACHE_HOME")
-        .filter(|v| !v.is_empty())
-        .map(|v| PathBuf::from(v).join("amuseic"))
-        .unwrap_or_else(|| {
-            std::env::var_os("HOME")
-                .map(PathBuf::from)
-                .unwrap_or_else(std::env::temp_dir)
-                .join(".cache")
-                .join("amuseic")
-        });
-    base.join("animated_artwork")
+    crate::platform::platform()
+        .cache_dir
+        .join("animated_artwork")
 }
 
 fn shared_state() -> &'static Arc<CacheState> {
