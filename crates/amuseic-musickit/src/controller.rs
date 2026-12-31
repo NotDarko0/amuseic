@@ -215,6 +215,25 @@ pub struct MusicKitController {
     audio_analysis_cache: Arc<RwLock<HashMap<String, endpoints::AudioAnalysisPayload>>>,
 }
 
+const LOAD_RETRY_DELAYS_MS: &[u64] = &[400, 800, 1500];
+
+fn is_retryable_load_error(err: &ControllerError) -> bool {
+    match err {
+        ControllerError::Resolver(
+            ResolverError::SubscriptionRequired
+            | ResolverError::AgeVerificationRequired
+            | ResolverError::AccessDenied(_),
+        ) => false,
+        ControllerError::Playback(msg) => !msg.contains("preempted") && msg != "Queue is empty",
+        ControllerError::Api(_)
+        | ControllerError::Resolver(
+            ResolverError::ServerError(_)
+            | ResolverError::Api(_)
+            | ResolverError::AssetUnavailable(_),
+        ) => true,
+    }
+}
+
 impl MusicKitController {
     pub fn new(
         instance: Arc<MusicKitInstance>,
@@ -1861,32 +1880,83 @@ impl MusicKitController {
             }
         }
 
-        let Some(remote_src) = self
-            .resolve_source(media_item, &lang, is_video_item, audio_quality, my_seq)
-            .await?
-        else {
-            return Ok(());
-        };
+        let mut attempt = 0usize;
+        loop {
+            let result: Result<LoadOutcome, ControllerError> = async {
+                let Some(remote_src) = self
+                    .resolve_source(media_item, &lang, is_video_item, audio_quality, my_seq)
+                    .await?
+                else {
+                    return Ok(LoadOutcome::Preempted);
+                };
+                self.load(remote_src, media_item, my_seq).await
+            }
+            .await;
 
-        match self.load(remote_src, media_item, my_seq).await? {
-            LoadOutcome::Preempted | LoadOutcome::VideoReady | LoadOutcome::LocalFailed => Ok(()),
-            LoadOutcome::AudioReady {
-                be_dur,
-                bg_cache,
-                audio_quality,
-                is_preview,
-            } => {
-                self.post_start_tasks(
-                    media_item,
-                    my_seq,
-                    resume_pos,
+            match result {
+                Ok(LoadOutcome::Preempted | LoadOutcome::VideoReady | LoadOutcome::LocalFailed) => {
+                    return Ok(());
+                }
+                Ok(LoadOutcome::AudioReady {
                     be_dur,
                     bg_cache,
                     audio_quality,
                     is_preview,
-                    false,
-                )
-                .await
+                }) => {
+                    return self
+                        .post_start_tasks(
+                            media_item,
+                            my_seq,
+                            resume_pos,
+                            be_dur,
+                            bg_cache,
+                            audio_quality,
+                            is_preview,
+                            false,
+                        )
+                        .await;
+                }
+                Err(err) => {
+                    if self.play_seq.load(Ordering::SeqCst) != my_seq {
+                        return Ok(());
+                    }
+                    let delay_ms = LOAD_RETRY_DELAYS_MS.get(attempt).copied();
+                    if is_retryable_load_error(&err)
+                        && let Some(delay_ms) = delay_ms
+                    {
+                        attempt += 1;
+                        eprintln!(
+                            "[amuseic-playback] {} load failed (attempt {}/{}), retrying in {delay_ms}ms: {err}",
+                            media_item.title,
+                            attempt,
+                            LOAD_RETRY_DELAYS_MS.len() + 1
+                        );
+                        self.resolver.invalidate_item(&media_item.id);
+                        tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+                        if self.play_seq.load(Ordering::SeqCst) != my_seq {
+                            return Ok(());
+                        }
+                        continue;
+                    }
+                    let msg = err.to_string();
+                    eprintln!(
+                        "[amuseic-playback] {} load failed after {} attempt(s): {msg}",
+                        media_item.title,
+                        attempt + 1
+                    );
+                    {
+                        let mut g = self.inner.write().await;
+                        g.is_video = false;
+                        g.loading_video = false;
+                        g.state = PlaybackStates::Stopped;
+                        g.status_notice = msg;
+                        if let Some(c) = g.queue.current_item_mut() {
+                            c.transition_state(MediaItemState::Error);
+                        }
+                    }
+                    self.emit_snapshot().await;
+                    return Err(err);
+                }
             }
         }
     }
@@ -2043,11 +2113,16 @@ impl MusicKitController {
             offline_segments: None,
         };
 
+        let fallback_preview_url = if has_sub {
+            None
+        } else {
+            resolved.fallback_preview_url
+        };
         if is_video_item {
             Ok(Some(PlaySource::RemoteVideo {
                 load_source,
                 meta,
-                fallback_preview_url: resolved.fallback_preview_url,
+                fallback_preview_url,
                 dev_tok,
                 user_tok,
                 audio_format: resolved.audio_format,
@@ -2060,7 +2135,7 @@ impl MusicKitController {
             Ok(Some(PlaySource::RemoteAudio {
                 load_source,
                 meta,
-                fallback_preview_url: resolved.fallback_preview_url,
+                fallback_preview_url,
                 dev_tok,
                 user_tok,
                 audio_quality,
@@ -2173,15 +2248,6 @@ impl MusicKitController {
                                 ControllerError::Playback(e.to_string())
                             })?
                         } else {
-                            let mut g = self.inner.write().await;
-                            g.is_video = false;
-                            g.loading_video = false;
-                            g.state = PlaybackStates::Stopped;
-                            if let Some(c) = g.queue.current_item_mut() {
-                                c.transition_state(MediaItemState::Error);
-                            }
-                            drop(g);
-                            self.emit_snapshot().await;
                             return Err(ControllerError::Playback(err.to_string()));
                         }
                     }
@@ -2270,13 +2336,6 @@ impl MusicKitController {
                             return Ok(LoadOutcome::Preempted);
                         }
                     } else {
-                        let mut g = self.inner.write().await;
-                        g.state = PlaybackStates::Stopped;
-                        if let Some(c) = g.queue.current_item_mut() {
-                            c.transition_state(MediaItemState::Error);
-                        }
-                        drop(g);
-                        self.emit_snapshot().await;
                         return Err(ControllerError::Playback(err.to_string()));
                     }
                 }
@@ -3661,5 +3720,42 @@ impl MusicKitController {
                 }
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retryable_load_error_skips_auth_and_preemption() {
+        assert!(!is_retryable_load_error(&ControllerError::Resolver(
+            ResolverError::SubscriptionRequired
+        )));
+        assert!(!is_retryable_load_error(&ControllerError::Resolver(
+            ResolverError::AgeVerificationRequired
+        )));
+        assert!(!is_retryable_load_error(&ControllerError::Resolver(
+            ResolverError::AccessDenied("denied".into())
+        )));
+        assert!(!is_retryable_load_error(&ControllerError::Playback(
+            "load preempted".into()
+        )));
+        assert!(!is_retryable_load_error(&ControllerError::Playback(
+            "Queue is empty".into()
+        )));
+
+        assert!(is_retryable_load_error(&ControllerError::Resolver(
+            ResolverError::ServerError("500".into())
+        )));
+        assert!(is_retryable_load_error(&ControllerError::Resolver(
+            ResolverError::Api("timeout".into())
+        )));
+        assert!(is_retryable_load_error(&ControllerError::Resolver(
+            ResolverError::AssetUnavailable("missing".into())
+        )));
+        assert!(is_retryable_load_error(&ControllerError::Playback(
+            "network reset".into()
+        )));
     }
 }

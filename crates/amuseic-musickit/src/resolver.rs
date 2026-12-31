@@ -164,6 +164,16 @@ impl MKPlayableAssetResolver {
         self.cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
 
+    pub fn invalidate_item(&self, item_id: &str) {
+        if item_id.is_empty() {
+            return;
+        }
+        self.cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|k, _| k.item_id != item_id);
+    }
+
     pub async fn resolve_asset_cached(
         &self,
         item: &MediaItem,
@@ -196,16 +206,10 @@ impl MKPlayableAssetResolver {
         {
             return false;
         }
-        if options.preview_only || !item.is_playable {
+        if options.preview_only {
             return true;
         }
-        if !options.has_subscription {
-            return true;
-        }
-        if item.play_params.has_drm == Some(false) {
-            return false;
-        }
-        !options.drm_available && !item.preview_url.is_empty()
+        !options.has_subscription
     }
 
     pub fn parse_play_assets_response(
@@ -377,8 +381,6 @@ impl MKPlayableAssetResolver {
                         "Not signed in with an active Apple Music subscription (using preview)"
                             .into(),
                     )
-                } else if !options.drm_available {
-                    Some("No Widevine .wvd CDM loaded (using preview)".into())
                 } else {
                     None
                 };
@@ -611,26 +613,31 @@ impl MKPlayableAssetResolver {
                                 resolved.widevine_cert_url,
                                 resolved.fairplay_cert_url
                             );
-                            if resolved.requires_drm
-                                && !options.drm_available
-                                && let Some(prev) = fallback_preview
-                            {
-                                return Ok(ResolvedAsset {
-                                    url: prev,
-                                    is_preview: true,
-                                    audio_format: AudioFormat::Aac,
-                                    requires_drm: false,
-                                    key_server_url: resolved.key_server_url,
-                                    fairplay_cert_url: resolved.fairplay_cert_url,
-                                    widevine_cert_url: resolved.widevine_cert_url,
-                                    hls_session_data: HashMap::new(),
-                                    fallback_preview_url: None,
-                                    fallback_reason: Some(
-                                        "No Widevine .wvd CDM loaded (using preview)".into(),
-                                    ),
-                                    resolved_adam_id: Some(cand_id),
-                                    resolved_is_library: resolved_is_lib,
-                                });
+                            if resolved.requires_drm && !options.drm_available {
+                                if !options.has_subscription
+                                    && let Some(prev) = fallback_preview
+                                {
+                                    return Ok(ResolvedAsset {
+                                        url: prev,
+                                        is_preview: true,
+                                        audio_format: AudioFormat::Aac,
+                                        requires_drm: false,
+                                        key_server_url: resolved.key_server_url,
+                                        fairplay_cert_url: resolved.fairplay_cert_url,
+                                        widevine_cert_url: resolved.widevine_cert_url,
+                                        hls_session_data: HashMap::new(),
+                                        fallback_preview_url: None,
+                                        fallback_reason: Some(
+                                            "Sign in required for full track playback (using preview)"
+                                                .into(),
+                                        ),
+                                        resolved_adam_id: Some(cand_id),
+                                        resolved_is_library: resolved_is_lib,
+                                    });
+                                }
+                                return Err(ResolverError::AccessDenied(
+                                    "DRM CDM unavailable for protected stream".into(),
+                                ));
                             }
                             return Ok(resolved);
                         }
@@ -677,7 +684,9 @@ impl MKPlayableAssetResolver {
         }
 
         let reason = (!errs.is_empty()).then(|| errs.join(" | "));
-        if let Some(prev) = fallback_preview {
+        if !options.has_subscription
+            && let Some(prev) = fallback_preview
+        {
             return Ok(ResolvedAsset {
                 url: prev,
                 is_preview: true,
@@ -865,6 +874,33 @@ mod tests {
         assert!(!MKPlayableAssetResolver::should_play_preview(
             &drm_free,
             &opts_sub_no_drm
+        ));
+
+        let drm_item = MediaItem {
+            id: "456".into(),
+            kind: "songs".into(),
+            is_playable: true,
+            preview_url: "https://example.com/p.m4a".into(),
+            play_params: PlayParams {
+                has_drm: Some(true),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert!(!MKPlayableAssetResolver::should_play_preview(
+            &drm_item,
+            &opts_sub_no_drm
+        ));
+
+        let opts_unpaid = ResolverOptions {
+            preview_only: false,
+            has_subscription: false,
+            drm_available: true,
+            ..Default::default()
+        };
+        assert!(MKPlayableAssetResolver::should_play_preview(
+            &drm_item,
+            &opts_unpaid
         ));
     }
 

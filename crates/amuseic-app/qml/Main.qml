@@ -969,6 +969,7 @@ ApplicationWindow {
                     return
                 }
                 console.error("[amuseic][playback]", playback_error)
+                libraryToast.show(playback_error)
             }
         }
     }
