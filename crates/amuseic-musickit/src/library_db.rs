@@ -2259,6 +2259,42 @@ impl LibraryDb {
         Ok(())
     }
 
+    pub fn remove_tracks_from_playlist_details(
+        &self,
+        track_ids: &HashSet<String>,
+    ) -> rusqlite::Result<()> {
+        let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let tx = conn.transaction()?;
+        {
+            let kind = LibraryDetailKind::Playlist.file_prefix();
+            let mut select =
+                tx.prepare("SELECT id, page_json FROM amuseic_detail_cache WHERE kind = ?1")?;
+            let mut update = tx.prepare(
+                "UPDATE amuseic_detail_cache SET page_json = ?1 WHERE kind = ?2 AND id = ?3",
+            )?;
+            let mut delete =
+                tx.prepare("DELETE FROM amuseic_detail_cache WHERE kind = ?1 AND id = ?2")?;
+            let pages: Vec<(String, String)> = select
+                .query_map([kind], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            for (id, json) in pages {
+                if !track_ids.iter().any(|track| json.contains(track.as_str())) {
+                    continue;
+                }
+                let Ok(mut page) = serde_json::from_str::<PageData>(&json) else {
+                    delete.execute(params![kind, id])?;
+                    continue;
+                };
+                page.tracks
+                    .retain(|t| !track_ids.contains(&t.id) && !track_ids.contains(&t.catalog_id));
+                let json = serde_json::to_string(&page)
+                    .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+                update.execute(params![json, kind, id])?;
+            }
+        }
+        tx.commit()
+    }
+
     pub fn update_playlist_detail_bg_color(
         &self,
         target_id: &str,

@@ -2295,7 +2295,7 @@ impl LibraryStore {
         items
     }
 
-    fn without_hidden_songs(&self, mut tracks: Vec<TrackItem>) -> Vec<TrackItem> {
+    pub fn without_hidden_songs(&self, mut tracks: Vec<TrackItem>) -> Vec<TrackItem> {
         let hidden = self.hidden.read().unwrap_or_else(|e| e.into_inner());
         tracks.retain(|track| {
             !is_hidden_song(&hidden, [&track.id, &track.catalog_id, &track.album_id])
@@ -4507,6 +4507,13 @@ impl LibraryStore {
         self.invalidate_detail(LibraryDetailKind::Artist, id);
         self.invalidate_detail(LibraryDetailKind::Playlist, id);
         self.invalidate_detail(LibraryDetailKind::PlaylistFolder, id);
+        let mut removed_tracks = removed_songs.clone();
+        removed_tracks.insert(id.to_owned());
+        if let Some(Err(err)) =
+            self.with_existing_db(|db| db.remove_tracks_from_playlist_details(&removed_tracks))
+        {
+            eprintln!("[amuseic-library] could not remove {id} from the saved playlists: {err}");
+        }
 
         if !removed_songs.is_empty()
             || albums_to_write.is_some()
@@ -6374,6 +6381,64 @@ mod tests {
 
         store.hide_item("100");
         assert_eq!(shown(), (1, 1, 1, Some(1)));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_deleted_song_leaves_cached_playlist_pages() {
+        let base = temp_base("deleted-playlist-song");
+        let store = LibraryStore::new(Some(base.clone()));
+        let song = |id: &str, catalog_id: &str| TrackItem {
+            id: id.into(),
+            catalog_id: catalog_id.into(),
+            title: id.into(),
+            kind: "library-songs".into(),
+            in_library: true,
+            ..Default::default()
+        };
+        let songs = [song("i.1", "11"), song("i.2", "22")];
+        store.apply_daap_songs_sync(
+            songs
+                .iter()
+                .cloned()
+                .zip(1..)
+                .map(|(s, n)| (n, s))
+                .collect(),
+            &[],
+            true,
+        );
+        for id in ["p.1", "p.2"] {
+            let page = PageData {
+                title: id.into(),
+                tracks: songs.to_vec(),
+                ..Default::default()
+            };
+            store.save_detail(LibraryDetailKind::Playlist, id, "en-GB", page);
+        }
+        let saved = |id: &str| {
+            store
+                .get_detail(LibraryDetailKind::Playlist, id, "en-GB")
+                .unwrap()
+        };
+        let ids =
+            |tracks: Vec<TrackItem>| -> Vec<String> { tracks.into_iter().map(|t| t.id).collect() };
+
+        store.hide_item("i.1");
+        assert_eq!(
+            ids(store.without_hidden_songs(saved("p.1").tracks)),
+            ["i.2"]
+        );
+        store.show_item("i.1");
+        assert_eq!(
+            ids(store.without_hidden_songs(saved("p.1").tracks)),
+            ["i.1", "i.2"]
+        );
+
+        store.remove_item_locally("i.1");
+        for id in ["p.1", "p.2"] {
+            assert_eq!(saved(id).title, id);
+            assert_eq!(ids(saved(id).tracks), ["i.2"]);
+        }
         let _ = std::fs::remove_dir_all(&base);
     }
 

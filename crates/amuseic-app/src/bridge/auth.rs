@@ -927,6 +927,8 @@ impl qobject::AuthBridge {
                 super::song_tags::publish(&qt_thread).await;
             }
             if !removed {
+                // Open playlists reload to show the songs again.
+                queue_library_mutated(qt_thread, "Nothing was removed from Library".into());
                 return;
             }
             // A track's album_id may be the catalog id, so drop cached pages that could list it.
