@@ -188,7 +188,9 @@ fn main() {
         (!lang.trim().is_empty()).then(|| lang.trim().to_owned())
     };
     let _ = amuseic_engine::init_platform(
-        amuseic_engine::PlatformContext::desktop_default().with_preferred_language(preferred_lang),
+        amuseic_engine::PlatformContext::desktop_default()
+            .with_preferred_language(preferred_lang)
+            .with_saved_lyrics_loader(Some(std::sync::Arc::new(bridge::saved_lyrics))),
     );
     unsafe {
         amuseic_configure_platform_fonts();
