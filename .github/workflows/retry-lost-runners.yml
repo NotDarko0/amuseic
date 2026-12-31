@@ -29,7 +29,6 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
           WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
-          EVENT: ${{ github.event.workflow_run.event }}
         run: |
           set -euo pipefail
           jobs="$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs" \
@@ -56,7 +55,7 @@ jobs:
 
           # Rerunning an older run would cancel the newer one in the same concurrency group.
           latest="$(gh run list --repo "$REPO" --workflow "$WORKFLOW_ID" --branch "$HEAD_BRANCH" \
-            --event "$EVENT" --limit 1 --json databaseId --jq '.[0].databaseId')"
+            --limit 1 --json databaseId --jq '.[0].databaseId')"
           if [[ "$latest" != "$RUN_ID" ]]; then
             echo "Run $latest is newer, so this one stays as it is."
             exit 0
