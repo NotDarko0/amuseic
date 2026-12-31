@@ -1,3 +1,5 @@
+use amuseic_core::models::LockupItem;
+use amuseic_musickit::library_store::LibrarySyncProgress;
 use std::sync::OnceLock;
 use tokio::sync::broadcast;
 
@@ -16,6 +18,10 @@ pub enum EngineCommand {
         language: String,
     },
     SetStorefront(String),
+    SyncLibrary {
+        force_full: bool,
+    },
+    ResetLibrarySync,
 }
 
 #[derive(Debug, Clone)]
@@ -39,6 +45,10 @@ pub enum EngineEvent {
         song_id: String,
         provider: String,
         has_lyrics: bool,
+    },
+    LibrarySyncProgress(LibrarySyncProgress),
+    LibraryRefreshed {
+        playlists: Option<Vec<LockupItem>>,
     },
 }
 
@@ -71,6 +81,12 @@ pub fn dispatch(cmd: EngineCommand) {
         }
         EngineCommand::SetStorefront(sf) => {
             crate::state::set_shared_storefront(&sf);
+        }
+        EngineCommand::SyncLibrary { force_full } => {
+            crate::library_sync::spawn_library_sync(force_full);
+        }
+        EngineCommand::ResetLibrarySync => {
+            crate::library_sync::reset_library_sync();
         }
     }
 }

@@ -192,6 +192,7 @@ fn main() {
             .with_preferred_language(preferred_lang)
             .with_saved_lyrics_loader(Some(std::sync::Arc::new(bridge::saved_lyrics))),
     );
+    bridge::library_sync::start_qt_event_forwarder();
     unsafe {
         amuseic_configure_platform_fonts();
         amuseic_apply_early_application_icon();
