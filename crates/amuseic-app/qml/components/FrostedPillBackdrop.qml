@@ -56,9 +56,8 @@ Item {
         && root.width > 0
         && root.height > 0
 
-    // Reading position/size of root, its immediate ancestors, and sourceItem
-    // ensures captureGeom re-evaluates once Loader/anchor layout settles
-    // (mapToItem alone does not create reactive QML property dependencies).
+    // Read ancestor geometry so captureGeom re-evaluates after Loader/anchor layout settles;
+    // mapToItem alone creates no reactive QML dependencies.
     readonly property var captureGeom: {
         if (!root.liveCapture) {
             return { rect: Qt.rect(0, 0, 1, 1), cx: 0.5, cy: 0.5 }

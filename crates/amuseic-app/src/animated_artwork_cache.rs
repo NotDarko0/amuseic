@@ -368,7 +368,6 @@ fn rewrite_m3u8(text: &str, base_url: &str) -> String {
     let clean = text.strip_prefix('\u{feff}').unwrap_or(text);
     let lines: Vec<&str> = clean.lines().collect();
 
-    // Check if this master playlist has at least one variant <= 1440px max dimension
     const MAX_ART_VIDEO_DIM: u32 = 1440;
     let has_reasonable_variant = lines.iter().any(|l| {
         let t = l.trim();

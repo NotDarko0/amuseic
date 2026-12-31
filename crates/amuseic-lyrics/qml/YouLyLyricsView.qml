@@ -554,10 +554,8 @@ Item {
             const dt = root._anchorWallMs > 0 ? Math.max(0, Math.min(2000, now - root._anchorWallMs)) : 0;
             root._anchorPosMs = root._anchorPosMs + dt * root.playbackRate;
             root._anchorWallMs = now;
-            // Parity with lyricsRenderer.js (_syncActiveAnimationsPlaybackState):
-            // freeze media-time animations (syllable sweep, growable emphasis, active gap dots)
-            // via _anchorPosMs, while letting wall-clock transitions (scroll spring, BG vocal
-            // reflow, deactivating line drop/catch-up, gap exit) settle smoothly to completion.
+            // Freeze media-time animations via _anchorPosMs while letting wall-clock
+            // transitions settle smoothly (lyricsRenderer.js _syncActiveAnimationsPlaybackState).
             root._setAnimClockRunning(now, true);
             if (bridge.has_active_animations) {
                 root._pauseSettleActive = true;
@@ -639,9 +637,8 @@ Item {
             root._displayFlipActive = false;
             return;
         }
-        // Synchronously flush bottom-up positioner layouts (sylWrap -> wordGroupRow ->
-        // Flow -> contentCol -> linesColumn) so post-mutation coordinates are final
-        // in the same frame before paint (matching JS synchronous reflow + WAAPI FLIP).
+        // Flush bottom-up positioner layouts synchronously so post-mutation coordinates
+        // are final in the same frame before paint (matching JS reflow + WAAPI FLIP).
         for (let i = 0; i < lineRepeater.count; ++i) {
             const it = lineRepeater.itemAt(i);
             if (it) it.forceLayoutSync();
@@ -886,9 +883,8 @@ Item {
 
 
         onContentYChanged: {
-            // Trackpad/mouse-wheel scrolling on macOS changes contentY without always
-            // setting moving/dragging, so treat any non-programmatic contentY change
-            // outside layout reflow/resize as user scroll.
+            // macOS trackpad/wheel scrolling changes contentY without always setting moving/dragging,
+            // so treat non-programmatic contentY changes outside reflow/resize as user scroll.
             if (!root._settingContentY && !root._displayFlipActive && !root._isResizing && !root._trackTransitionPending) {
                 root.userScrolling = true;
                 userScrollIdleTimer.restart();
@@ -1171,9 +1167,8 @@ Item {
                                         const s = syls[si];
                                         const isSplit = !!s.isSplitPiece;
                                         const oIdx = (s.origSylIdx !== undefined && s.origSylIdx !== null) ? s.origSylIdx : -1;
-                                        // Only keep split CJK pieces inside one non-wrapping sylWrap when
-                                        // per-syllable ruby is attached; otherwise emit each split piece as its
-                                        // own wrap so mainWordFlow can break cleanly across lines without clipping.
+                                        // Only merge split CJK pieces into one sylWrap when per-syllable ruby is attached;
+                                        // otherwise emit each split piece separately so mainWordFlow can wrap cleanly.
                                         const mergeIntoWrap = curWrap && isSplit && oIdx >= 0 && oIdx === prevOrig
                                             && (curWrap.rubyText.length > 0 || !!(s.romanizedText && s.romanizedText.length > 0));
                                         if (mergeIntoWrap) {

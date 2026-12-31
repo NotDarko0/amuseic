@@ -1303,8 +1303,7 @@ pub fn parse_recommendations_page(body: &Value) -> PageData {
                         .filter(|s| !s.is_empty())
                         .map(str::to_owned);
 
-                    // ONLY omit title on charts, personal-mix, or replay playlists
-                    // (whose cover art already contains the baked-in title typography).
+                    // Omit title only on charts, personal-mix, or replay playlists whose cover art bakes it in.
                     if l.kind == "playlists" || l.kind == "library-playlists" {
                         let is_chart = item
                             .pointer("/attributes/isChart")

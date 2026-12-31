@@ -813,7 +813,6 @@ Rectangle {
             }
         }
 
-        // Expandable Downloading Activity Popover (above Downloading bar & account name)
         Rectangle {
             visible: root.downloadsPopoverOpen && root.activeDownloads.length > 0
             Layout.fillWidth: true
@@ -946,7 +945,6 @@ Rectangle {
             }
         }
 
-        // Apple Music macOS-style Downloading status bar directly above the Account row
         Item {
             id: dlStatusBar
             visible: root.activeDownloads.length > 0

@@ -684,10 +684,8 @@ impl AppleMusicStore {
         Ok(lyrics)
     }
 
-    /// Uploads a local song to the cloud library and returns its cloud ID. A song that fails
-    /// after Apple listed it is removed again. Takes as long as the upload does, and leaves
-    /// the Apple session free for other requests in the meantime. `account_id` is the account
-    /// the song is for; the upload fails once another one is signed in.
+    /// Uploads a local song without holding the session lock, removing the listing on failure.
+    /// Fails with `NotSignedIn` if the signed-in account no longer matches `account_id`.
     pub fn upload_song(
         &self,
         song: &crate::SongUpload,

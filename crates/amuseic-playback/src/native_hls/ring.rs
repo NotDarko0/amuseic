@@ -277,9 +277,8 @@ impl SpscFrameRing {
     }
 }
 
-/// Callers change the state their `keep_waiting` closure reads, then call `wake()`; the lock makes
-/// that wake impossible to miss. The CPAL consumer does not call `wake()`, so the timeout bounds
-/// how late a parked decoder notices a drain.
+/// Callers mutate state read by `keep_waiting` then call `wake()`; the lock prevents missed wakes.
+/// The CPAL consumer does not call `wake()`, so the timeout bounds how late a parked decoder notices a drain.
 pub(super) struct RingSpaceGate {
     lock: Mutex<()>,
     cv: Condvar,

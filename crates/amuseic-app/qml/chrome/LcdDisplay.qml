@@ -532,7 +532,6 @@ Item {
                             Behavior on color { ColorAnimation { duration: 120 } }
                         }
 
-                        // Apple Music-style loading shimmer masked to the rounded track
                         Rectangle {
                             id: lcdShimmerMask
                             anchors.fill: parent

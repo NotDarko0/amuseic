@@ -377,7 +377,6 @@ Item {
                 anchors.fill: parent
                 spacing: 0
 
-                // Left navigation rail (Desktop / 2-pane mode)
                 Rectangle {
                     visible: !root.isCompact
                     Layout.preferredWidth: 212
@@ -547,7 +546,6 @@ Item {
                     }
                 }
 
-                // Mobile / Compact 1-pane category overview (Metrolist-style)
                 Rectangle {
                     visible: root.isCompact && !root.mobileShowingDetail
                     Layout.fillWidth: true
@@ -701,7 +699,6 @@ Item {
                                     }
                                 }
 
-                                // Mobile search results
                                 SettingsInsetGroup {
                                     visible: root.isSearching && root.filteredSearchEntries.length > 0
                                     Repeater {
@@ -735,7 +732,6 @@ Item {
                                     color: Theme.systemTertiary
                                 }
 
-                                // Mobile category list (Metrolist-style grouped inset cards)
                                 SettingsSectionTitle {
                                     visible: !root.isSearching
                                     text: Strings.t("Amuseic.Settings.Nav.Playback")
@@ -839,7 +835,6 @@ Item {
                     }
                 }
 
-                // Detail pane (Desktop right pane, or Mobile drilled-in pane)
                 Rectangle {
                     visible: !root.isCompact || root.mobileShowingDetail
                     Layout.fillWidth: true
@@ -973,7 +968,6 @@ Item {
                                 width: parent.width - (root.isCompact ? 32 : 44)
                                 spacing: 12
 
-                                // Desktop search results view
                                 SettingsInsetGroup {
                                     visible: !root.isCompact && root.isSearching && root.filteredSearchEntries.length > 0
                                     Repeater {
@@ -1007,7 +1001,6 @@ Item {
                                     color: Theme.systemTertiary
                                 }
 
-                                // Normal section content
                                 ColumnLayout {
                                     visible: root.isCompact || !root.isSearching
                                     Layout.fillWidth: true
@@ -1090,7 +1083,6 @@ Item {
         }
     }
 
-    // Theme-aware UI scale restart confirmation dialog
     Rectangle {
         visible: root.restartDialogOpen
         anchors.fill: parent
@@ -1200,7 +1192,6 @@ Item {
         }
     }
 
-    // Theme-aware Reset to Defaults confirmation dialog
     Rectangle {
         visible: root.resetDialogOpen
         anchors.fill: parent

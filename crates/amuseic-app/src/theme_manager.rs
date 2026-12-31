@@ -4287,7 +4287,7 @@ mod tests {
 
     #[test]
     fn normalize_css_color_parses_hex_rgb_hsl_hwb_oklab_and_color_mix() {
-        // Hex formats (Qt uses #AARRGGBB for 8-digit hex)
+        // Qt uses #AARRGGBB for 8-digit hex.
         assert_eq!(normalize_css_color("#abc").as_deref(), Some("#aabbcc"));
         assert_eq!(normalize_css_color("#abcd").as_deref(), Some("#ddaabbcc"));
         assert_eq!(normalize_css_color("#123456").as_deref(), Some("#123456"));
@@ -4296,7 +4296,6 @@ mod tests {
             Some("#80123456")
         );
 
-        // Named & keywords
         assert_eq!(normalize_css_color("  White ").as_deref(), Some("#ffffff"));
         assert_eq!(
             normalize_css_color("transparent").as_deref(),
@@ -4304,7 +4303,6 @@ mod tests {
         );
         assert_eq!(normalize_css_color("inherit"), None);
 
-        // rgb / rgba
         assert_eq!(
             normalize_css_color("rgb(255, 0, 128)").as_deref(),
             Some("#ff0080")
@@ -4318,7 +4316,6 @@ mod tests {
             Some("#80ff0000")
         );
 
-        // hsl / hwb / oklab / color-mix
         assert_eq!(
             normalize_css_color("hsl(0, 100%, 50%)").as_deref(),
             Some("#ff0000")

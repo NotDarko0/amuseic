@@ -1918,9 +1918,7 @@ impl LibraryStore {
             }
         }
         let mut out = Vec::with_capacity(missing_ids.len());
-        // Prefer available tracks first so partially-delisted albums don't pick
-        // a delisted track as the sole representative; fall back to unavailable
-        // tracks only when every track on the album is unavailable.
+        // Prefer available tracks so partially-delisted albums don't pick a delisted representative.
         for want_unavailable in [false, true] {
             for t in songs.iter() {
                 if missing_ids.is_empty() {
@@ -2833,10 +2831,8 @@ impl LibraryStore {
         any_changed
     }
 
-    /// Returns `(library_album_ids, library_song_ids)` for cached albums that
-    /// still have an empty `artwork_url` after DAAP and catalog hydration
-    /// (e.g. delisted catalog albums whose artwork is still available via AMP
-    /// `/v1/me/library/albums` and `/v1/me/library/songs`).
+    /// Returns `(library_album_ids, library_song_ids)` for albums still missing artwork after
+    /// DAAP and catalog hydration (e.g. delisted albums served via AMP library endpoints).
     pub fn albums_missing_library_artwork(&self) -> (Vec<String>, Vec<String>) {
         let (Some(albums), Some(songs)) = (self.read_albums(), self.read_songs()) else {
             return (Vec::new(), Vec::new());
@@ -4958,7 +4954,6 @@ fn album_lockups(
         }
     }
 
-    // Group songs into albums
     let mut album_groups: HashMap<Cow<str>, Vec<Song>> = HashMap::new();
     for song in songs.iter() {
         album_groups
@@ -5071,7 +5066,6 @@ fn artist_lockups(
         }
     }
 
-    // Group songs into artists
     let mut artist_groups: HashMap<Cow<str>, Vec<Song>> = HashMap::new();
     for song in songs.iter() {
         if song.artist_name().trim().is_empty() && song.artist_id().trim().is_empty() {

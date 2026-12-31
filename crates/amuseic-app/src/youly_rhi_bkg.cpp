@@ -1159,11 +1159,8 @@ ArtworkImageMemoryCache &artworkMemoryCache() {
     return cache;
 }
 
-// Encoded artwork bytes on disk, keyed by URL. Reads refresh the file's mtime,
-// so pruning (oldest mtime first) and the TTL drop the least recently shown
-// images instead of ones that are on screen every visit. One instance per kind
-// of picture (artist portraits vs cover art) so a large cover working set
-// cannot evict the artist list.
+// Encoded artwork bytes on disk keyed by URL; reads touch mtime for LRU pruning.
+// Separate instances per image kind keep large cover sets from evicting artist portraits.
 class ArtworkDiskCache {
 public:
     static constexpr qint64 kPruneHeadroomBytes = 32ll * 1024ll * 1024ll;
@@ -2108,10 +2105,8 @@ inline size_t qHash(const SharedKawaseKey &k, size_t seed = 0) {
     return qHashMulti(seed, k.rhi, k.provider, k.levels, k.blurKey);
 }
 
-// Shared full-source Dual Kawase pyramid reused across multiple GlassBackdrop panels
-// sampling sub-rects of the same backing layer (e.g. NavigationSidebar + LyricsDrawer + UpNextDrawer).
-// Each panel then executes only 1 final upsample pass (applying its own UV sub-rect, saturation,
-// and rounded-corner clip at full native resolution), staying 100% frame-synced.
+// Shared Dual Kawase pyramid reused across GlassBackdrop panels on the same backing layer;
+// each panel runs only one final upsample pass for its UV sub-rect, saturation, and radius.
 class SharedKawasePyramid {
 public:
     static constexpr int kMaxLevels = 4;
@@ -2733,9 +2728,8 @@ public:
         if (rtPx.isEmpty()) {
             return;
         }
-        // Project item bounds through projectionMatrix() * matrix() so viewport coordinates
-        // are exact whether rendering to the main swapchain (DPR-scaled) or an offscreen
-        // QSGDefaultLayer (e.g. a parent with layer.enabled / MultiEffect padding / scale).
+        // Project bounds through projectionMatrix() * matrix() so viewport coordinates stay
+        // exact on both the DPR-scaled swapchain and offscreen QSGDefaultLayer targets.
         const QMatrix4x4 proj = projectionMatrix() ? *projectionMatrix() : QMatrix4x4();
         const QMatrix4x4 mv = matrix() ? *matrix() : QMatrix4x4();
         const QMatrix4x4 mvp = proj * mv;
@@ -3670,10 +3664,7 @@ extern "C" void amuseic_apply_early_application_icon() {
     (void)s_appIdSet;
 #endif
 #ifdef __APPLE__
-    // When launched from an .app bundle, let macOS use the native bundle icon
-    // (AppIcon.icns / Assets.car CFBundleIconName) instead of overriding it via
-    // [NSApp setApplicationIconImage:]. Only apply a fallback icon for bare
-    // dev binaries (e.g. `cargo run`).
+    // Keep the native .app bundle icon; only apply a fallback icon for bare dev binaries.
     if (QCoreApplication::applicationFilePath().contains(QLatin1String(".app/Contents/MacOS/"))) {
         return;
     }
@@ -3729,7 +3720,7 @@ void startupQtMessageHandler(QtMsgType type, const QMessageLogContext &context, 
         prev(type, context, msg);
     }
 }
-} // namespace
+}
 
 extern "C" void amuseic_begin_startup_qt_log_capture() {
     std::lock_guard<std::mutex> lock(startupQtLogMutex());
@@ -3846,13 +3837,8 @@ struct MacosSystemFontFallbacks {
 const MacosSystemFontFallbacks &macosSystemFontFallbacks() {
     static const MacosSystemFontFallbacks s_result = []() {
         MacosSystemFontFallbacks out;
-        // On macOS, Qt's QCoreTextFontDatabase skips Apple's dot-prefixed hidden UI
-        // system fonts (such as .SF Arabic, .PingFang UI *, .Apple SD Gothic NeoI,
-        // .ThonburiUI, etc.) and resolves fallbacks for ".AppleSystemUIFont" as
-        // Regular + SynthesizedBold, which QML's distance-field renderer
-        // (Text.QtRendering) ignores. Query CoreText live via CTFontCreateForString
-        // on kCTFontUIFontSystem so we 100% follow the current macOS version and
-        // user language cascade order with zero hardcoded font names or file paths.
+        // QCoreTextFontDatabase skips dot-prefixed UI fonts and synthesizes bold, which QtRendering
+        // ignores; query CTFontCreateForString live so fallbacks follow the OS language cascade.
         CTFontRef sysFont = CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, 0.0, nullptr);
         if (!sysFont) {
             return out;
@@ -3915,7 +3901,7 @@ const MacosSystemFontFallbacks &macosSystemFontFallbacks() {
     }();
     return s_result;
 }
-} // namespace
+}
 #endif
 
 extern "C" int amuseic_register_font_file(const char *path_utf8) {
@@ -3933,10 +3919,8 @@ extern "C" int amuseic_register_font_file(const char *path_utf8) {
     if (id >= 0) {
         s_loadedFonts.insert(path);
 #ifdef __APPLE__
-        // Attach macOS CoreText system fallbacks to custom theme fonts so
-        // Latin-only theme fonts still get genuine bold CJK/Arabic fallbacks.
-        // QFont::insertSubstitutions only applies to glyphs missing from the
-        // primary font, so custom CJK/Arabic fonts are never overridden.
+        // Attach CoreText fallbacks so Latin-only theme fonts get real bold CJK/Arabic glyphs;
+        // insertSubstitutions only applies to missing glyphs.
         const auto &macFallbacks = macosSystemFontFallbacks();
         if (!macFallbacks.fallbacks.isEmpty()) {
             const QStringList families = QFontDatabase::applicationFontFamilies(id);
@@ -3952,13 +3936,8 @@ extern "C" int amuseic_register_font_file(const char *path_utf8) {
 }
 
 extern "C" void amuseic_configure_platform_fonts() {
-    // Configure the global QGuiApplication font so every window, QML Text/Control,
-    // and C++ QFont across the entire app inherits clean weight matching and
-    // cross-script font merging:
-    // 1. Clear any explicit styleName (e.g. KDE/Linux kdeglobals "Regular") that
-    //    prevents Qt from honoring font.weight / font.bold.
-    // 2. Enable QFont::ContextFontMerging (Qt 6.8+) globally so multi-script UI
-    //    strings (Latin + CJK/Arabic/etc.) resolve fallback weights cleanly.
+    // Clear explicit styleName (e.g. KDE "Regular") so font.weight/bold work,
+    // and enable ContextFontMerging (Qt 6.8+) for multi-script fallback weight matching.
     QFont appFont = QGuiApplication::font();
     bool appFontChanged = false;
     if (!appFont.styleName().isEmpty()) {
@@ -3990,9 +3969,8 @@ extern "C" void amuseic_configure_platform_fonts() {
     }
 #endif
 
-    // Register bundled default theme fonts (Inter + Noto Sans Arabic) and wire
-    // cross-script substitutions so Inter renders Latin, Noto Sans Arabic renders
-    // Arabic, and CJK/other scripts fall back to 100% OS-native system fonts.
+    // Register bundled default fonts and wire substitutions so Inter covers Latin,
+    // Noto Sans Arabic covers Arabic, and other scripts fall back to OS-native fonts.
     QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/Inter-Variable.ttf"));
     QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/Inter-Italic-Variable.ttf"));
     QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/NotoSansArabic-Variable.ttf"));

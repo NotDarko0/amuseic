@@ -780,9 +780,8 @@ pub fn step_mesh_frame(
         state.mesh_time += dt * reduced * speed * state.play_speed;
     }
 
-    // The crossfade runs before the frame is drawn, as in the animate loop. It
-    // takes the raw clamped elapsed time, so a zero-length frame does not move it
-    // (the 1/30 fallback is only for the warp and the envelopes).
+    // Crossfade runs before drawing with raw clamped elapsed time;
+    // the 1/30 zero-frame fallback applies only to warp and envelopes.
     if state.transition_progress < 1.0 {
         let elapsed = if input.dt_sec > 0.0 {
             input.dt_sec.min(0.1)

@@ -910,9 +910,8 @@ fn spawn_daap_artwork_hydration(
             }
         }
 
-        // Step 3: AMP Library fallback for albums still missing artwork after
-        // DAAP `cloud-artwork-info` and public catalog lookup (e.g. delisted
-        // catalog albums whose artwork is still returned by `/v1/me/library/*`).
+        // AMP Library fallback for albums still missing artwork after DAAP and catalog lookup
+        // (e.g. delisted albums still served by `/v1/me/library/*`).
         if is_current_epoch(epoch) {
             let (lib_album_ids, _) = store.albums_missing_library_artwork();
             if !lib_album_ids.is_empty() {
@@ -1246,10 +1245,8 @@ async fn try_run_daap_sync(
                 .filter(|(daap_id, _, item)| *daap_id > 0 || !item.id.is_empty())
                 .collect();
 
-            // Saved curated / subscribed playlists (`pl.*`) and published user playlists
-            // (`catalog_id = pl.u-*`) arrive from DAAP without artwork (and curated ones
-            // without titles); hydrate metadata from the catalog API without altering
-            // ownership (`id` / `can_edit`).
+            // Curated (`pl.*`) and published user (`pl.u-*`) playlists lack artwork (and titles
+            // for curated) from DAAP; hydrate from catalog without altering ownership (`id` / `can_edit`).
             let mut lookup_ids: Vec<String> = incoming_containers
                 .iter()
                 .filter_map(|(_, _, item)| {

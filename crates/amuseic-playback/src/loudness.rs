@@ -1,17 +1,5 @@
-//! Backdrop loudness, from yourLyrics' C++ analyzer.
-//!
-//! The analyzer itself (`vendor/loudness-common/analyzer.h`) is yourLyrics'
-//! own and is compiled through `loudness_ffi.cpp`, so a kick produces the same
-//! low / mid / high / overall numbers here as it does there. This module owns
-//! the parts yourLyrics keeps on the JavaScript side of its pipeline:
-//!
-//! * the freshness rule (`kMaxSampleAgeMs` in `loudness.js`): a sample older
-//!   than 200 ms is not believed, so a paused or dead source reads as silence
-//!   instead of holding the backdrop at its last, loudest value;
-//! * the lane conversion of `renderer.js` (`loudnessLane`): `level * gain /
-//!   0.25`, clamped to 1, with `!(level > 0)` rejecting NaN and negatives.
-//!
-//! The audio callback publishes into lock-free atomics; any thread reads them.
+//! Backdrop loudness backed by yourLyrics' C++ analyzer (`vendor/loudness-common/analyzer.h`).
+//! Audio thread publishes via lock-free atomics; samples older than 200 ms read as silence.
 
 use std::ffi::c_void;
 use std::sync::OnceLock;

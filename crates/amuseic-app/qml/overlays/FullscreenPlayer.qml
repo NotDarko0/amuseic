@@ -1077,9 +1077,7 @@ Item {
             id: portraitLyricsPane
             readonly property bool shown: root.rightPaneMode === "lyrics"
             readonly property real pDpr: (Window.window && Window.window.devicePixelRatio > 0) ? Window.window.devicePixelRatio : Screen.devicePixelRatio
-            // Match Apple Music Android PlayerLyricsViewFragment.W1(): keep full container height
-            // and animate the 4-stop AlphaGradientFrameLayout mask between controls-visible and
-            // controls-hidden states.
+            // Keep full container height and animate the 4-stop alpha gradient mask between controls states.
             property real controlsVis: portraitPlayerArea.bottomControlsVisible ? 1.0 : 0.0
             Behavior on controlsVis {
                 enabled: !Theme.reducedMotion
@@ -2663,7 +2661,6 @@ Item {
                         color: "#ebffffff"
                     }
 
-                    // Apple Music-style loading shimmer masked to the rounded track
                     Rectangle {
                         id: fsShimmerMask
                         anchors.fill: parent

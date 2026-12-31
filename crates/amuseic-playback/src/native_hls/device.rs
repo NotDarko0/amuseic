@@ -42,11 +42,8 @@ fn write_out_frame(out: &mut [f32], base: usize, channels: usize, l: f32, r: f32
 
 #[cfg(target_os = "macos")]
 fn should_match_hw_sample_rate(shared: &SharedAudio) -> bool {
-    // On macOS (especially macOS 15 Sequoia), mutating CoreAudio's nominal
-    // sample rate per track can stall or drop AudioUnit callbacks on built-in
-    // speakers, AirPods, and virtual devices. Keep the hardware's current rate
-    // (resampling in software) unless Dolby passthrough is active or the user
-    // explicitly opts in via AMUSEIC_MACOS_MATCH_SAMPLE_RATE=1.
+    // Keep hardware rate on macOS: mutating CoreAudio's nominal rate per track can stall AudioUnit callbacks.
+    // Override only for Dolby passthrough or AMUSEIC_MACOS_MATCH_SAMPLE_RATE=1.
     shared.passthrough_active.load(Ordering::Relaxed)
         || std::env::var("AMUSEIC_MACOS_MATCH_SAMPLE_RATE")
             .is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
@@ -194,9 +191,7 @@ fn build_output_stream_with_config(
     let mut smooth_sc = 1.0f32;
     shared.cast_tap.set_sample_rate(target_rate);
     let mut sc_meter = crate::sound_check::SoundCheckMeter::new(target_rate);
-    // yourLyrics' loudness analyzer (C++), fed the pre-volume mono mix so the
-    // backdrop pulse does not depend on the volume slider. Everything it needs
-    // is allocated here, never in the callback.
+    // Fed pre-volume mono mix so backdrop pulse ignores the slider; allocated here, never in the callback.
     let mut backdrop_loudness = crate::loudness::LoudnessAnalyzer::new();
     let mut mono_tap: Vec<f32> = vec![0.0; RT_LOCAL_BUF_FRAMES];
     let mut last_sc_seq = shared.sound_check_track_seq.load(Ordering::Relaxed);
@@ -1299,9 +1294,7 @@ impl AudioDeviceThread {
                             let _ = reply_tx.send(current_sr);
                         }
                         Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                            // Suspend the CoreAudio/OS output stream when paused or idle so
-                            // coreaudiod releases PreventUserIdleSystemSleep and this thread
-                            // stops waking up until playback resumes.
+                            // Suspend output stream when idle so coreaudiod releases PreventUserIdleSystemSleep.
                             let cur_state = u8_to_state(shared.state.load(Ordering::Relaxed));
                             let is_paused_idle = shared.paused.load(Ordering::Relaxed)
                                 && cur_state != BackendState::Loading;
@@ -1332,7 +1325,6 @@ impl AudioDeviceThread {
                             }
                             paused_since = None;
 
-                            // Recover immediately if cpal reported a stream error.
                             if stream_errored.swap(false, Ordering::AcqRel) {
                                 eprintln!(
                                     "[amuseic-audio] recovering from output stream error; rebuilding stream"
@@ -1352,7 +1344,6 @@ impl AudioDeviceThread {
                                 continue;
                             }
 
-                            // Periodically retry if no output stream is currently active.
                             if current_stream.is_none() {
                                 if last_retry.elapsed() >= Duration::from_secs(1) {
                                     last_retry = Instant::now();
@@ -1370,9 +1361,7 @@ impl AudioDeviceThread {
                                 continue;
                             }
 
-                            // Detect macOS/OS default output device changes (AirPods,
-                            // headphones, HDMI/DisplayPort, Control Center switch) and
-                            // external CoreAudio nominal sample-rate changes.
+                            // Detect default output device or external CoreAudio sample-rate changes.
                             if last_device_poll.elapsed() >= Duration::from_millis(500) {
                                 last_device_poll = Instant::now();
                                 match host.default_output_device() {
@@ -1427,8 +1416,7 @@ impl AudioDeviceThread {
                                 }
                             }
 
-                            // Watchdog for silent CoreAudio callback stalls (no error
-                            // callback fired, e.g. after sleep/wake or Sequoia HAL glitch).
+                            // Watchdog for silent CoreAudio callback stalls (e.g. post-sleep or Sequoia HAL glitch).
                             let is_playing = !shared.paused.load(Ordering::Relaxed)
                                 && u8_to_state(shared.state.load(Ordering::Relaxed))
                                     == BackendState::Playing;

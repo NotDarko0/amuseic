@@ -1685,7 +1685,7 @@ impl qobject::PageModel {
                 current_bg_color,
             )) = extract_bg_job
             {
-                // Utamakan bgColor dari server AMP (menimpa cache/recipe lama) sebelum fallback lokal.
+                // Prefer AMP server bgColor over cached/recipe values before local fallback.
                 let mut resolved = endpoints::fetch_playlist_bg_color(
                     &client,
                     &sf,

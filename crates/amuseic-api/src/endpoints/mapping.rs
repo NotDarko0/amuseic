@@ -94,8 +94,7 @@ fn parse_bg_hex(raw: &str) -> Option<(String, bool)> {
 }
 
 pub(super) fn bg_color_and_dark(v: &Value) -> (String, bool) {
-    // Sesuai referensi Apple Music Android (E7/c.java, controller/b.java):
-    // utamakan editorialVideo/editorialArtwork bgColor sebelum artwork.bgColor standar.
+    // Prefer editorialVideo/editorialArtwork bgColor over artwork.bgColor (matches Apple Music Android).
     const BG_POINTERS: &[&str] = &[
         "/attributes/editorialVideo/motionDetailSquare/previewFrame/bgColor",
         "/attributes/editorialVideo/motionSquareVideo1x1/previewFrame/bgColor",

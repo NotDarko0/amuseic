@@ -1,9 +1,7 @@
 import QtQuick
 
-// Windows a long list of rows inside a page that an outer Flickable scrolls.
-// Put a Repeater over slotCount inside it, give each delegate `rowAt(index)` as its row and
-// `rowTop(row)` as its y. Delegates are reused for other rows as the page scrolls, and one
-// whose row is -1 has nothing to show.
+// Windows a long list inside an outer Flickable via a Repeater over slotCount.
+// Delegates bind rowAt(index) (or -1 when unused) and y: rowTop(row).
 Item {
     id: root
     property int count: 0

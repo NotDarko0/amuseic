@@ -223,9 +223,8 @@ impl KeychainWithFallbackStore {
         if std::env::var_os("AMUSEIC_USE_KEYCHAIN").is_some() {
             return true;
         }
-        // On macOS, unbundled ad-hoc debug binaries change CDHash on every rebuild and
-        // trigger repeated Keychain password prompts with a generic exec icon. Only query
-        // macOS Keychain from a release build or an `.app` bundle (or when explicitly opted in).
+        // Unbundled ad-hoc macOS debug builds change CDHash each rebuild and prompt Keychain;
+        // only query it from release builds, `.app` bundles, or explicit opt-in.
         !crate::offline::is_unbundled_macos_debug_build()
     }
 

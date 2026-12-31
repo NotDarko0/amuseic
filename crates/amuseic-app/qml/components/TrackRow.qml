@@ -171,7 +171,6 @@ Rectangle {
     readonly property int addedByColW: showCollabCols ? (root.width < 880 ? 116 : 152) : 0
     readonly property int reactionsColW: showCollabCols ? 72 : 0
     readonly property int playlistFixedWidth: {
-        // margins + dot + (number?) + (artwork?) + (addedBy + reactions?) + time + actionsGroup + spacing between visible items
         let count = 5 // dot, title, artist, album, time, actionsGroup -> 6 items => 5 gaps
         if (showNumber) count += 1
         if (showArtwork) count += 1
@@ -594,7 +593,6 @@ Rectangle {
             }
         }
 
-        // Dedicated "Added By" column (Apple Music desktop collaborative playlist layout)
         Item {
             visible: root.showCollabCols
             Layout.fillWidth: false
@@ -657,7 +655,6 @@ Rectangle {
             }
         }
 
-        // Dedicated "Reactions" column (Apple Music desktop collaborative playlist layout)
         Item {
             visible: root.showCollabCols
             Layout.fillWidth: false

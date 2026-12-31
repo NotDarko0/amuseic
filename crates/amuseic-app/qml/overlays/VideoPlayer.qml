@@ -1086,7 +1086,6 @@ Window {
             }
         }
 
-        // Cinematic subtitles overlay
         Rectangle {
             id: subtitleOverlay
             readonly property int padH: root.miniMode ? 18 : 34
@@ -1129,7 +1128,6 @@ Window {
             }
         }
 
-        // Subtle top vignette + minimal corner buttons
         Rectangle {
             id: topHud
             z: 20
@@ -1206,7 +1204,6 @@ Window {
 
                 Item { Layout.fillWidth: true }
 
-                // PiP / Mini-player toggle
                 Item {
                     Layout.preferredWidth: root.miniMode ? 28 : 34
                     Layout.preferredHeight: root.miniMode ? 28 : 34
@@ -1246,7 +1243,6 @@ Window {
             }
         }
 
-        // Apple TV+ / Infuse Center Stage Transport Controls (full mode)
         Row {
             id: centerStageControls
             z: 20
@@ -1257,7 +1253,6 @@ Window {
             enabled: !root.miniMode && root.hudVisible
             Behavior on opacity { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
 
-            // Previous track
             Item {
                 width: 40
                 height: 40
@@ -1302,7 +1297,6 @@ Window {
                 }
             }
 
-            // Seek -10s
             Item {
                 width: 48
                 height: 48
@@ -1347,7 +1341,6 @@ Window {
                 }
             }
 
-            // Hero Play / Pause
             Item {
                 width: 68
                 height: 68
@@ -1394,7 +1387,6 @@ Window {
                 }
             }
 
-            // Seek +10s
             Item {
                 width: 48
                 height: 48
@@ -1440,7 +1432,6 @@ Window {
                 }
             }
 
-            // Next track
             Item {
                 width: 40
                 height: 40
@@ -1486,7 +1477,6 @@ Window {
             }
         }
 
-        // Mini-mode center transport controls
         Row {
             id: miniCenterControls
             z: 20
@@ -1628,7 +1618,6 @@ Window {
             }
         }
 
-        // Mini-mode bottom slim scrubber
         Rectangle {
             id: miniBottomBar
             z: 20
@@ -1698,7 +1687,6 @@ Window {
             }
         }
 
-        // Click-outside dismiss catcher for Audio & CC popovers
         MouseArea {
             id: menuDismissCatcher
             z: 40
@@ -1711,7 +1699,6 @@ Window {
             }
         }
 
-        // Audio Track Switcher Popover
         Item {
             id: audioMenuContainer
             z: 45
@@ -1839,7 +1826,6 @@ Window {
             }
         }
 
-        // Subtitles / CC Popover
         Item {
             id: ccMenuContainer
             z: 45
@@ -2016,7 +2002,6 @@ Window {
             }
         }
 
-        // Apple TV+ / Infuse Full-Bleed Cinematic Bottom HUD (no QuickTime pill box!)
         Rectangle {
             id: bottomHud
             z: 20
@@ -2043,7 +2028,6 @@ Window {
                 anchors.bottomMargin: 20
                 spacing: 12
 
-                // Row 1: Title & Artist (left) | Volume, Audio Track, CC, Fullscreen (right)
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 16
@@ -2108,12 +2092,10 @@ Window {
                         }
                     }
 
-                    // Right utility cluster: Volume + Audio Switch + CC + Fullscreen
                     RowLayout {
                         Layout.alignment: Qt.AlignBottom
                         spacing: 8
 
-                        // Volume mute + inline slider
                         // @style "VideoPlayer > .controls" hover=muteBtnMouse.containsMouse pressed=muteBtnMouse.pressed morph
                         Rectangle {
                             width: 34
@@ -2206,7 +2188,6 @@ Window {
                             }
                         }
 
-                        // Audio track switcher button
                         // @style "VideoPlayer > .controls" hover=audioBtnMouse.containsMouse pressed=audioBtnMouse.pressed selected=isHighlighted morph
                         Rectangle {
                             id: audioTrackBtn
@@ -2244,7 +2225,6 @@ Window {
                             }
                         }
 
-                        // Subtitles / CC button
                         // @style "VideoPlayer > .controls" hover=ccBtnMouse.containsMouse pressed=ccBtnMouse.pressed selected=isHighlighted morph
                         Rectangle {
                             id: ccTrackBtn
@@ -2285,7 +2265,6 @@ Window {
                             }
                         }
 
-                        // Fullscreen toggle button
                         // @style "VideoPlayer > .controls" hover=fsBtnMouse.containsMouse pressed=fsBtnMouse.pressed morph
                         Rectangle {
                             width: 34
@@ -2317,7 +2296,6 @@ Window {
                     }
                 }
 
-                // Row 2: Full-width cinematic scrubber + elapsed / remaining below
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 4
@@ -2327,7 +2305,6 @@ Window {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 20
 
-                        // Hover timestamp pill
                         Rectangle {
                             visible: (scrubMouse.containsMouse || root.isScrubbing) && videoMedia.duration > 0 && root.hoverScrubFraction >= 0
                             width: hoverTimeLabel.implicitWidth + 14
@@ -2443,7 +2420,6 @@ Window {
             }
         }
 
-        // Mini-mode bottom-right resize corner
         MouseArea {
             visible: root.miniMode
             anchors.right: parent.right
@@ -2456,7 +2432,6 @@ Window {
             onPressed: root.startSystemResize(Qt.RightEdge | Qt.BottomEdge)
         }
 
-        // Linux CSD window controls
         Row {
             id: linuxVideoWindowControls
             visible: root.isLinuxCsdChrome && !root.miniMode && !root.isWindowFullscreen && opacity > 0.01
@@ -2565,7 +2540,6 @@ Window {
             }
         }
 
-        // Linux CSD window resize edges
         Item {
             visible: root.isLinuxCsdChrome && !root.miniMode && root.visibility === Window.Windowed
             anchors.fill: parent

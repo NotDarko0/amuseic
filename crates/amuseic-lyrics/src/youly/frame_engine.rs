@@ -1488,10 +1488,8 @@ impl YouLyFrameEngine {
         let mut shifts_vec: Vec<LayoutShift> = Vec::new();
         let mut physical_gap_shifts: Vec<LayoutShift> = Vec::new();
         if self.user_scrolled && !is_force_scroll && !gap_plan.to_open.is_empty() {
-            // Parity with lyricsRenderer.js:7520-7557 (_openActiveGapsNow / _openGapUnanimated):
-            // when a gap opens above the current viewport while user-scrolled, compensate scrollTop
-            // silently and only FLIP lines below by the unapplied remainder, while always updating
-            // physical line_geoms and scroll_height by the full gap height.
+            // Compensate scrollTop silently when a gap opens above the viewport while user-scrolled,
+            // only FLIP-shifting lines below by the remainder (lyricsRenderer.js:7520-7557).
             let mut running_scroll_top = self.container_geom.scroll_top;
             let mut running_scroll_height = self.container_geom.scroll_height;
             for &g in &gap_plan.to_open {

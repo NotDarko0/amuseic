@@ -593,10 +593,8 @@ fn build_word_groups_and_syllables(
     };
     let has_per_syllable_main = has_per_syllable_for(false);
     let has_per_syllable_bg = has_per_syllable_for(true);
-    // Parity with lyricsRenderer.js:663-678 (_getDataText) & 1981-1995:
-    // When a track has per-syllable romanization, syllables without explicit transliteration
-    // (e.g. Latin words like "Mrs." or "real" on a Korean/Japanese line) fall back to their
-    // original text unless `hide_phonetic_dup` is enabled.
+    // Without explicit transliteration on a per-syllable romanized track, non-transliterated
+    // syllables fall back to original text unless `hide_phonetic_dup` is set (lyricsRenderer.js:663-678, 1981-1995).
     for (i, s) in merged.iter().enumerate() {
         let track_has_per_syl = if s.is_background {
             has_per_syllable_bg
@@ -1694,10 +1692,8 @@ mod tests {
             is_line_ending: None,
             parts: None,
         };
-        // Preceding phrase-end syllable "右手" has a held end timestamp (1000..2500)
-        // enclosing the next syllable "一个" (1600..2100).
-        // Transliteration has 3 items ("you ", "shou ", "yi ge") vs 2 merged syllables so it hits
-        // the time-overlap fallback. Both syllables have identical 500ms raw overlap with "yi ge".
+        // "右手" (1000..2500) encloses "一个" (1600..2100); 3 translit items vs 2 merged
+        // syllables triggers time-overlap fallback with identical 500ms raw overlap.
         let raw_syllables = vec![
             mk_syl("右手", 1000.0, 1500.0),
             mk_syl("一个", 1600.0, 500.0),

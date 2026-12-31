@@ -501,8 +501,8 @@ impl MKPlayableAssetResolver {
             asset_candidates.push((item_id.to_owned(), normalized_kind.to_owned(), None));
         }
 
-        // For live/3rd-party radio stations, Apple's MusicKit forwards EVERY field
-        // of attributes.playParams   to /v1/play/assets?keyFormat=web
+        // For live/3rd-party radio stations, MusicKit forwards every field of
+        // attributes.playParams to /v1/play/assets?keyFormat=web.
         let mut station_play_params: Vec<(String, String)> = Vec::new();
         if is_live && !item_id.is_empty() {
             let sf = storekit.storefront_country_code().await;

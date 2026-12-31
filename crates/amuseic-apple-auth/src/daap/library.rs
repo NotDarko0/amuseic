@@ -333,10 +333,8 @@ pub(crate) fn sync_library(
     let (mut upserted_containers, deleted_container_ids) =
         parse_containers_response(&containers_body);
 
-    // Step 2 (matching Apple Music Android's `DAAPSubscribedContainersRequest`):
-    // Subscribed/curated and friend-shared containers arrive from `/containers`
-    // as stubs (often missing `minm` / description). Fetch their full metadata
-    // via `POST /databases/{id}/subscribed-containers`.
+    // Subscribed/curated and friend-shared containers arrive from `/containers` as stubs;
+    // fetch full metadata via `POST /databases/{id}/subscribed-containers`.
     for chunk in subscribed_ids(&upserted_containers).chunks(50) {
         match fetch_subscribed_containers_raw(&daap, db_id, server_revision, chunk) {
             Ok(body) => {
@@ -741,9 +739,8 @@ pub(crate) fn fetch_container_items(
     match items_res {
         Ok(items) if !items.is_empty() => Ok(items),
         Ok(empty) => {
-            // Subscribed/curated and friend-shared playlists often return 0 items
-            // from `/containers/{cid}/items` and serve their tracks (`aeAi`) via
-            // `POST /databases/{id}/subscribed-containers`.
+            // Subscribed/curated and friend-shared playlists often return 0 items from
+            // `/containers/{cid}/items` and serve tracks (`aeAi`) via `POST /databases/{id}/subscribed-containers`.
             if let Ok(sub_body) =
                 fetch_subscribed_containers_raw(&daap, db_id, server_revision, &[resolved_cid])
             {
@@ -2062,7 +2059,7 @@ fn extract_artwork_url_and_bg(entries: &HashMap<String, String>) -> (String, Str
 }
 
 fn extract_bg_color_from_recipe(recipe: &str) -> String {
-    // Sesuai referensi Apple Music Android (E7/c.java), coverArtworkRecipe memakai color4 untuk latar.
+    // coverArtworkRecipe uses color4 for the background (Apple Music Android E7/c.java).
     if let Ok(val) = serde_json::from_str::<serde_json::Value>(recipe) {
         for path in [
             val.pointer("/colorInfo/color4"),

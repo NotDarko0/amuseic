@@ -981,8 +981,7 @@ impl qobject::AuthBridge {
         let (_, lang) = current_locale();
         let liked_state = if favorited { 2i64 } else { 1i64 };
         let revert_state = if favorited { 1i64 } else { 2i64 };
-        // Optimistic local SQLite write (Android MediaLibraryCore style): persists immediately
-        // without triggering a full-page reload since QML already updated the star in-place.
+        // Optimistic SQLite write: QML already updated the star in-place, so skip a full-page reload.
         super::state::shared_library_store().set_item_liked_state_locally(
             &kind_s,
             &id_s,

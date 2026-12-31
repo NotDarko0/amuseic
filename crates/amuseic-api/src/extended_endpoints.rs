@@ -503,9 +503,8 @@ pub async fn fetch_library_playlist_track_ids(
     lang: &str,
     playlist_id: &str,
 ) -> Result<Vec<(String, String)>, ApiError> {
-    // Match Apple Music web JS (requestAllPlaylistTrackIds / Hwe):
-    // paginate GET /v1/me/library/playlists/{id}/tracks?omit[resource]=autos and validate meta.total
-    // so we never risk overwriting a large playlist with a truncated prefix on PUT.
+    // Paginate /tracks?omit[resource]=autos and validate meta.total (matches Apple Music Web)
+    // so PUT never overwrites a large playlist with a truncated prefix.
     let q = AmpQuery::new(lang)
         .without_format_map()
         .param("omit[resource]", "autos");

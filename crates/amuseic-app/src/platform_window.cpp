@@ -544,10 +544,8 @@ static void amuseic_wl_registry_global_remove(void *data, void *registry, uint32
 }
 
 static void amuseic_apply_linux_wayland_miniplayer_blur() {
-    // On Wayland (KDE Plasma / KWin), bind org_kde_kwin_blur_manager via dynamically
-    // loaded libwayland-client so no build-time Wayland headers or link flags are needed.
-    // Compositors like Hyprland/SwayFX/Wayfire blur transparent surfaces via compositor rules;
-    // GNOME/Mutter has no blur protocol and falls back cleanly to the translucent surface.
+    // Dynamically load libwayland-client to bind org_kde_kwin_blur_manager without build-time
+    // Wayland headers/libs; GNOME/Mutter has no blur protocol and falls back to translucency.
     QPlatformNativeInterface *native = QGuiApplication::platformNativeInterface();
     if (!native) {
         return;

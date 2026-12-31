@@ -175,7 +175,6 @@ ColumnLayout {
         }
     }
 
-    // Calendar date picker state
     property int calYear: (new Date()).getFullYear()
     property int calMonth: (new Date()).getMonth() // 0..11
     property string pendingDatePreset: ""
@@ -627,7 +626,6 @@ ColumnLayout {
         }
     }
 
-    // Concerts Filter Bar (Apple Music Web style)
     ColumnLayout {
         visible: root.routeKind === "concerts"
         Layout.fillWidth: true
@@ -638,7 +636,6 @@ ColumnLayout {
         Row {
             spacing: 8
 
-            // Location pill
             // @style "CatalogPage > .pill" hover=locChipM.containsMouse selected=isFiltered morph
             Rectangle {
                 readonly property bool isFiltered: (root.concertGeoHash || "").length > 0
@@ -695,7 +692,6 @@ ColumnLayout {
                 }
             }
 
-            // Dates pill
             // @style "CatalogPage > .pill" hover=dateChipM.containsMouse selected=isFiltered morph
             Rectangle {
                 readonly property bool isFiltered: (root.concertDatePreset || "all") !== "all"
@@ -738,7 +734,6 @@ ColumnLayout {
                 }
             }
 
-            // Genres pill
             // @style "CatalogPage > .pill" hover=genreChipM.containsMouse selected=isFiltered morph
             Rectangle {
                 readonly property bool isFiltered: (root.concertGenreId || "").length > 0
@@ -781,7 +776,6 @@ ColumnLayout {
             }
         }
 
-        // Location Search + Recents Popover
         // @style ContextMenu
         Rectangle {
             visible: root.cityMenuOpen
@@ -801,7 +795,6 @@ ColumnLayout {
                 anchors.margins: 12
                 spacing: 10
 
-                // Search input
                 // @style "Window Input" focus=locSearchInput.activeFocus
                 Rectangle {
                     Layout.fillWidth: true
@@ -893,7 +886,6 @@ ColumnLayout {
                     }
                 }
 
-                // Live geocoding results
                 ColumnLayout {
                     visible: locSearchInput.text.trim().length >= 2
                     Layout.fillWidth: true
@@ -974,7 +966,6 @@ ColumnLayout {
                     }
                 }
 
-                // Recents section (when search is empty)
                 ColumnLayout {
                     visible: locSearchInput.text.trim().length < 2 && root.recentLocations.length > 0
                     Layout.fillWidth: true
@@ -1072,7 +1063,6 @@ ColumnLayout {
                     }
                 }
 
-                // Clear active location filter option
                 Rectangle {
                     visible: locSearchInput.text.trim().length < 2 && (root.concertGeoHash || "").length > 0
                     Layout.fillWidth: true
@@ -1105,7 +1095,6 @@ ColumnLayout {
             }
         }
 
-        // Dates Popover (Presets + Interactive Monthly Calendar)
         // @style ContextMenu
         Rectangle {
             visible: root.dateMenuOpen
@@ -1125,7 +1114,6 @@ ColumnLayout {
                 anchors.margins: 14
                 spacing: 12
 
-                // Preset pills
                 Flow {
                     Layout.fillWidth: true
                     spacing: 6
@@ -1165,7 +1153,6 @@ ColumnLayout {
                     }
                 }
 
-                // Month navigation header
                 RowLayout {
                     Layout.fillWidth: true
 
@@ -1245,7 +1232,6 @@ ColumnLayout {
                     }
                 }
 
-                // Weekday labels
                 GridLayout {
                     Layout.fillWidth: true
                     columns: 7
@@ -1266,7 +1252,6 @@ ColumnLayout {
                     }
                 }
 
-                // Calendar days grid
                 GridLayout {
                     Layout.fillWidth: true
                     columns: 7
@@ -1332,7 +1317,6 @@ ColumnLayout {
                     }
                 }
 
-                // Action buttons
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
@@ -1414,7 +1398,6 @@ ColumnLayout {
             }
         }
 
-        // Genres Scrollable Dropdown Popover
         // @style ContextMenu
         Rectangle {
             visible: root.genreMenuOpen
@@ -1668,7 +1651,6 @@ ColumnLayout {
                                     bgColor: modelData.bg_color || ""
                                 }
 
-                                // Progressive bottom blur matching Apple Music Web concert posters
                                 Item {
                                     anchors.left: parent.left
                                     anchors.right: parent.right
@@ -1690,7 +1672,6 @@ ColumnLayout {
                                     }
                                 }
 
-                                // Bottom legibility gradient
                                 Rectangle {
                                     anchors.left: parent.left
                                     anchors.right: parent.right
@@ -1704,14 +1685,12 @@ ColumnLayout {
                                     }
                                 }
 
-                                // Subtle hover brighten
                                 Rectangle {
                                     anchors.fill: parent
                                     radius: 14
                                     color: posterCardM.containsMouse ? "#12ffffff" : "transparent"
                                 }
 
-                                // Top-left white calendar badge
                                 Rectangle {
                                     visible: (badge.month || "").length > 0 || (badge.day || "").length > 0
                                     x: 12
@@ -1745,7 +1724,6 @@ ColumnLayout {
                                     }
                                 }
 
-                                // Bottom text overlay
                                 ColumnLayout {
                                     anchors.left: parent.left
                                     anchors.right: parent.right
@@ -1887,7 +1865,6 @@ ColumnLayout {
                                     anchors.rightMargin: 8
                                     spacing: 12
 
-                                    // Circular artist avatar + bottom-right mini calendar badge
                                     Item {
                                         Layout.preferredWidth: 54
                                         Layout.preferredHeight: 54

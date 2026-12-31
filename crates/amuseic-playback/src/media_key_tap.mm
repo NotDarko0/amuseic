@@ -46,8 +46,7 @@ static CGEventRef amuseic_media_key_callback(CGEventTapProxy proxy, CGEventType 
     return NULL;
 }
 
-// Blocks the calling thread until keep_running returns false. Waits for Accessibility
-// permission first (prompting once), since an active event tap cannot be created without it.
+// Blocks until keep_running returns false; waits/prompts for Accessibility since active taps require it.
 // Returns false only when the tap could not be created.
 extern "C" bool amuseic_media_key_tap_run(void *ctx, amuseic_media_key_fn on_key, amuseic_keep_running_fn keep_running) {
     @autoreleasepool {

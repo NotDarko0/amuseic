@@ -144,7 +144,6 @@ Item {
         onWheel: (wheel) => { wheel.accepted = true }
     }
 
-    // Follows fragment_manage_collaborators.xml + AMuseic modal glass chrome
     Item {
         id: dialogCard
         anchors.centerIn: parent
@@ -201,7 +200,6 @@ Item {
             preventStealing: true
         }
 
-        // Toolbar matching fragment_manage_collaborators.xml: close icon left (keyAccentColor) + title
         Item {
             id: headerBar
             anchors.top: parent.top
@@ -278,7 +276,6 @@ Item {
                 y: 16
                 spacing: 0
 
-                // manage_collab_header.xml: 84dp centered artwork + Title1Emphasized playlist title
                 Item {
                     Layout.alignment: Qt.AlignHCenter
                     width: 84
@@ -315,7 +312,6 @@ Item {
                     wrapMode: Text.WordWrap
                 }
 
-                // Store sign-in notice
                 Rectangle {
                     visible: !modal.appleStoreSignedIn
                     Layout.fillWidth: true
@@ -338,7 +334,6 @@ Item {
                     }
                 }
 
-                // Error banner
                 Rectangle {
                     visible: modal.errorText.length > 0
                     Layout.fillWidth: true
@@ -361,7 +356,6 @@ Item {
                     }
                 }
 
-                // === State 1: Not collaborating yet (host/editor) ===
                 ColumnLayout {
                     visible: !modal.hasCollaboration && modal.canEdit
                     Layout.fillWidth: true
@@ -377,7 +371,6 @@ Item {
                         color: Theme.systemSecondary
                     }
 
-                    // collab_upsell_insert_approve_switch.xml: 54dp height platter
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.topMargin: 4
@@ -470,17 +463,13 @@ Item {
                     }
                 }
 
-                // === State 2: Active collaboration (manage_collab_header.xml) ===
                 ColumnLayout {
                     visible: modal.hasCollaboration
                     Layout.fillWidth: true
                     spacing: 0
 
-                    // Action button (manage_collab_header.xml: Share Invite Link)
-                    // 1:1 Android ManageCollabEpoxyController + ManageCollabViewModel:
-                    // - Visible when isHost || inviteType == 1 (AnyoneWithLink)
-                    // - Enabled only when collaborationInviteUrl (ajCi) is present
-                    // - NEVER calls resetCollabInviteURL; only copies/shares the current link
+                    // Share link is shown when isHost or inviteType == 1 and enabled only with collaborationInviteUrl.
+                    // Never calls resetCollabInviteURL; only copies/shares the current link.
                     // @style Button hover=copyLinkMouse.containsMouse pressed=copyLinkMouse.pressed morph
                     Rectangle {
                         visible: modal.isHost || modal.inviteType === 1
@@ -527,7 +516,6 @@ Item {
                         }
                     }
 
-                    // manage_collab_header.xml: link_expiry_text (Android strings: collab_link_expiry + reset_collaboration_subtext_replace)
                     Text {
                         visible: modal.isHost
                         Layout.fillWidth: true
@@ -550,7 +538,6 @@ Item {
                         }
                     }
 
-                    // Approve Collaborators switch (Host only)
                     Rectangle {
                         visible: modal.isHost
                         Layout.fillWidth: true
@@ -618,7 +605,6 @@ Item {
                         color: Theme.systemSecondary
                     }
 
-                    // Pending Approval section (manage_collab_subheader.xml + list_item_collaborator.xml)
                     Text {
                         visible: modal.isHost && modal.pendingCollaborators.length > 0
                         Layout.fillWidth: true
@@ -642,7 +628,6 @@ Item {
                                 anchors.fill: parent
                                 spacing: 12
 
-                                // 48dp circular monogram/avatar (collab_badge_diameter)
                                 Item {
                                     width: 48
                                     height: 48
@@ -759,7 +744,6 @@ Item {
                         }
                     }
 
-                    // Active Collaborators section (manage_collab_subheader.xml + list_item_collaborator.xml)
                     Text {
                         Layout.fillWidth: true
                         Layout.topMargin: 18
@@ -792,7 +776,6 @@ Item {
                                 anchors.fill: parent
                                 spacing: 12
 
-                                // 48dp circular monogram/avatar (collab_badge_diameter)
                                 Item {
                                     width: 48
                                     height: 48
@@ -887,7 +870,6 @@ Item {
                         }
                     }
 
-                    // Footer: Stop Collaboration (host) / Leave Collaboration (collaborator)
                     // @style Button:destructive hover=stopOrLeaveMouse.containsMouse pressed=stopOrLeaveMouse.pressed morph
                     Rectangle {
                         visible: modal.isHost || modal.canEdit
@@ -926,7 +908,6 @@ Item {
                     }
                 }
 
-                // === State 3: Join via Invite Link (non-host who cannot yet edit) ===
                 ColumnLayout {
                     visible: !modal.isHost && !modal.canEdit
                     Layout.fillWidth: true
@@ -1025,7 +1006,6 @@ Item {
             }
         }
 
-        // Loading overlay matching fragment_manage_collaborators.xml
         Rectangle {
             anchors.fill: parent
             radius: Theme.radiusLg

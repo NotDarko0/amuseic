@@ -968,10 +968,8 @@ fn target_kids_from_defaults(defaults: Option<&cenc::TrackEncryptionDefaults>) -
 
 const MAX_PREFETCH_MANIFEST_BYTES: usize = 4 * 1024 * 1024;
 
-/// The media id FairPlay and Widevine license requests send: prefer a numeric Adam ID,
-/// then a numeric catalog ID, then whatever raw id the source carries. Library songs
-/// whose catalog entry was delisted only license as catalog id + `isLibrary: true`,
-/// which is what music.apple.com sends.
+/// Media id for FairPlay/Widevine license requests: numeric Adam ID, then catalog ID, then raw id.
+/// Delisted library songs only license as catalog id + `isLibrary: true`, matching music.apple.com.
 fn fairplay_media_id(source: &LoadSource) -> &str {
     source
         .adam_id
@@ -1787,9 +1785,8 @@ async fn parse_media_playlist_parts(
     }
 }
 
-/// Attempts to prepare an ALAC stream using only clear/prefetch-key segments
-/// (no Widevine content key) paired with an already-prepared AAC fallback.
-/// Returns `None` if segment 0 cannot be decrypted without a Widevine key.
+/// Prepares an ALAC stream using only clear/prefetch-key segments paired with an AAC fallback.
+/// Returns `None` if segment 0 requires a Widevine key.
 async fn try_prepare_alac_prefetch_with_fallback(
     client: &Client,
     source: &LoadSource,

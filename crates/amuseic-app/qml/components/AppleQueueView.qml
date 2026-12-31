@@ -11,7 +11,6 @@ Item {
     property bool compact: true
     property bool panelOpen: false
 
-    // Visual palette (customizable by UpNextDrawer vs FullscreenPlayer)
     // @style-prop AppleQueueView color
     property color fgPrimary: "#f2ffffff"
     // @style-prop "AppleQueueView > .secondary" color
@@ -96,7 +95,7 @@ Item {
         return ""
     }
 
-    // Exact deterministic heights so anchorY and tailSpacerHeight are always exact on frame 1
+    // Fixed heights so anchorY and tailSpacerHeight are exact on frame 1.
     readonly property real historyBlockHeight: historyEntries.length > 0
         ? (historyHeaderHeight + historyEntries.length * trackRowHeight)
         : 0
@@ -118,7 +117,7 @@ Item {
         ? (continueBodyHeight + autoplayTopGap + autoplayBodyHeight)
         : autoplayBodyHeight
 
-    // Apple-style bottom empty space so History stays completely hidden above the viewport
+    // Bottom spacer keeps History above the viewport.
     readonly property real tailSpacerHeight: {
         if (historyEntries.length === 0) return 16
         return Math.max(16, flick.height - belowAnchorHeight)
@@ -134,7 +133,6 @@ Item {
     property real prevAnchorY: 0
     property bool initialAnchorDone: false
 
-    // Drag-to-reorder state
     property bool dragActive: false
     property bool justFinishedDrag: false
     property int dragSourceQueueIdx: -1
@@ -148,7 +146,7 @@ Item {
     property var dragBlockIndices: []
     property bool externalDropActive: false
 
-    // Click-to-select state. A selection is always a contiguous run in on-screen order.
+    // Selection is always a contiguous run in on-screen order.
     property var selectedQueueIndices: []
     property int selectionAnchor: -1
 
@@ -781,9 +779,8 @@ Item {
                 return ""
             }
 
-            // Vertical top + bottom opacity fade mask for the queue list.
-            // Uses a 4px-wide live ShaderEffectSource (hideSource: true) so it never goes stale
-            // when panelOpen toggles or queueViewport resizes.
+            // Vertical opacity fade mask using a 4px live ShaderEffectSource (hideSource: true)
+            // so it never goes stale on panelOpen toggle or resize.
             Rectangle {
                 id: queueTopFadeMask
                 width: 4

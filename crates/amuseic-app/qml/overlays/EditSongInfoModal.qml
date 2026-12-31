@@ -626,7 +626,6 @@ Item {
             border.color: Theme.isDark ? "#28ffffff" : "#20000000"
         }
 
-        // Top song header band
         Item {
             id: headerBand
             anchors.left: parent.left
@@ -743,7 +742,6 @@ Item {
             }
         }
 
-        // Full-width macOS segmented control
         Rectangle {
             id: tabBar
             anchors.left: parent.left
@@ -814,7 +812,6 @@ Item {
             }
         }
 
-        // Tab content area
         Item {
             id: tabStack
             anchors.left: parent.left
@@ -825,7 +822,6 @@ Item {
             anchors.bottomMargin: 8
             visible: modal.loaded
 
-            // DETAILS TAB
             Flickable {
                 anchors.fill: parent
                 visible: modal.activeTab === "details"
@@ -992,7 +988,6 @@ Item {
                 }
             }
 
-            // ARTWORK TAB
             Item {
                 id: artworkTab
                 // Leaves room for the buttons and a line of error text.
@@ -1075,7 +1070,6 @@ Item {
                 }
             }
 
-            // LYRICS TAB (single song)
             ColumnLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 16
@@ -1157,7 +1151,6 @@ Item {
                 }
             }
 
-            // SONGS TAB (multi-song batch tools & track list)
             ColumnLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 16
@@ -1427,7 +1420,6 @@ Item {
             }
         }
 
-        // Autocomplete dropdown
         Item {
             id: suggestionList
             readonly property point below: modal.suggestField
@@ -1499,7 +1491,6 @@ Item {
             }
         }
 
-        // Footer bar
         Item {
             id: footerBar
             anchors.left: parent.left

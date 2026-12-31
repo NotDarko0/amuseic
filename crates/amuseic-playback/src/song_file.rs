@@ -432,9 +432,7 @@ fn run_afconvert(input: &Path, out_path: &Path, target_sr: Option<u32>) -> Optio
         None => "aac".to_owned(),
     };
 
-    // 1. Apple CoreAudio True VBR max quality (TVBR 127) with mastering SRC (`bats`).
-    // 2. Fallback to Constrained VBR 320 kbps if TVBR fails or exceeds Apple's 200 MB limit.
-    // 3. Fallback to Constrained VBR 256 kbps for very long tracks (> ~80 min).
+    // Try TVBR 127 (`bats` SRC), then CVBR 320 kbps if over 200 MB, then CVBR 256 kbps for very long tracks.
     let profiles: [&[&str]; 3] = [
         &[
             "-s",
@@ -590,8 +588,7 @@ fn transcode_to_m4a(input: &Path) -> Result<Vec<u8>, SongFileError> {
     let _guard = TempFileGuard(out_path.clone());
     let target_sr = target_aac_sample_rate(probe_source_sample_rate(input));
 
-    // On macOS, prefer Apple's native CoreAudio AAC encoder (`afconvert`) first:
-    // it requires no FFmpeg installation and produces mastering-grade TVBR AAC.
+    // Prefer native CoreAudio `afconvert` on macOS: no FFmpeg required and supports TVBR AAC.
     #[cfg(target_os = "macos")]
     {
         if let Some(bytes) = run_afconvert(input, &out_path, target_sr) {

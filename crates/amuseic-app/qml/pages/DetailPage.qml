@@ -902,7 +902,6 @@ ColumnLayout {
         }
     }
 
-    // Dedicated Centered Concert Detail Header (Apple Music Web style)
     ColumnLayout {
         id: concertDetailHeader
         visible: root.isConcert
@@ -920,7 +919,6 @@ ColumnLayout {
         }
         readonly property string formattedTime: root.formatConcertDate(root.concertStartIso, root.concertTimezone, "time")
 
-        // Circular artist avatar + bottom-right calendar badge
         Item {
             Layout.alignment: Qt.AlignHCenter
             Layout.preferredWidth: 124
@@ -985,7 +983,6 @@ ColumnLayout {
             }
         }
 
-        // Centered artist title
         Text {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
@@ -1007,7 +1004,6 @@ ColumnLayout {
             }
         }
 
-        // Two equal-width frosted pill buttons: Get Tickets + Artist Station
         RowLayout {
             Layout.fillWidth: true
             Layout.topMargin: 4
@@ -1106,7 +1102,6 @@ ColumnLayout {
             }
         }
 
-        // Expandable ticket vendors row when multiple vendors exist
         Flow {
             visible: root.ticketVendorsOpen && root.parsedConcertTickets.length > 1
             Layout.fillWidth: true
@@ -1146,7 +1141,6 @@ ColumnLayout {
             }
         }
 
-        // Grouped frosted info card (Date/Time + Venue/Address)
         // @style "DetailPage > .card"
         Rectangle {
             visible: concertDetailHeader.formattedFullDate.length > 0 || root.concertVenueName.length > 0
@@ -1164,7 +1158,6 @@ ColumnLayout {
                 anchors.right: parent.right
                 spacing: 0
 
-                // Row 1: Date & Time + Add to Calendar button
                 Item {
                     visible: concertDetailHeader.formattedFullDate.length > 0
                     Layout.fillWidth: true
@@ -1249,7 +1242,6 @@ ColumnLayout {
                     }
                 }
 
-                // Hairline divider
                 Rectangle {
                     visible: concertDetailHeader.formattedFullDate.length > 0 && root.concertVenueName.length > 0
                     Layout.fillWidth: true
@@ -1259,7 +1251,6 @@ ColumnLayout {
                     color: root.effectiveDark ? "#1cffffff" : "#14000000"
                 }
 
-                // Row 2: Venue & Address + Open in Maps button
                 Item {
                     visible: root.concertVenueName.length > 0
                     Layout.fillWidth: true
@@ -1333,7 +1324,6 @@ ColumnLayout {
             }
         }
 
-        // Centered Ticket Provider attribution
         Text {
             visible: root.concertTicketProvider.length > 0
             Layout.fillWidth: true

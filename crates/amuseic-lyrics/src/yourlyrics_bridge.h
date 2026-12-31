@@ -8,9 +8,8 @@
 
 class QQmlContext;
 
-// Thin host item that embeds the unmodified official yourLyrics Qt `LyricsColumn.qml`
-// inside a per-instance child QQmlContext with its own `lyricsEngine` and `appSettings`
-// properties. Keeps upstream files untouched while supporting multiple simultaneous views.
+// Embeds unmodified upstream `LyricsColumn.qml` inside a per-instance child QQmlContext
+// with its own `lyricsEngine` and `appSettings`, supporting multiple simultaneous views.
 class YourLyricsColumnHost : public QQuickItem {
     Q_OBJECT
     Q_PROPERTY(QVariant nowPlaying READ nowPlaying WRITE setNowPlaying NOTIFY nowPlayingChanged)

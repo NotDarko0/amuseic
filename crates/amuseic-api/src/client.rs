@@ -151,10 +151,8 @@ impl AmpClient {
             .cookie_store(true)
             .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15")
             .connect_timeout(Duration::from_secs(10))
-            // The developer-token bootstrap downloads ~5.7 MB from
-            // music.apple.com (HTML + JS bundle), which needs far more than a
-            // tight total budget on a slow link; when it fires mid-read the
-            // failure surfaces as an opaque "error decoding response body".
+            // Bootstrap fetches ~5.7 MB of HTML+JS from music.apple.com, so it needs a larger
+            // timeout to avoid mid-read "error decoding response body" failures on slow links.
             .timeout(Duration::from_secs(60))
             .build()?;
         Ok(Self {
@@ -341,10 +339,7 @@ impl AmpClient {
             }
         }
 
-        // Single-flight the scrape: a page load racing the sign-in flow (or
-        // several concurrent 401 retries) would otherwise each download the
-        // multi-megabyte music.apple.com bundle, and the slowest copy is the
-        // one most likely to blow the request deadline.
+        // Single-flight the scrape so concurrent sign-in or 401 retries share one download.
         let _fetch_guard = self.dev_token_fetch.lock().await;
         if !force_refresh {
             if let Some(tok) = self.dev_token.read().await.as_ref() {
@@ -530,9 +525,7 @@ impl AmpClient {
                 req = req.body(String::new());
             }
 
-            // Connection resets and mid-read body failures are transient; GETs
-            // are idempotent, so give them one more try before surfacing the
-            // error to the caller.
+            // Retry idempotent GETs once on transient connection reset or mid-read body failures.
             let resp = match req.send().await {
                 Ok(resp) => resp,
                 Err(err) if method == Method::GET && attempt < 2 && is_retryable_http(&err) => {
@@ -591,9 +584,7 @@ impl AmpClient {
                 return Ok((status, body_text, url, None));
             }
 
-            // Apple sometimes omits Cache-Control on library song pages. Give
-            // those a short default expiry so the complete-library snapshot can
-            // reuse them; an explicit header (no-store, max-age=0, ...) wins.
+            // Default expiry when Cache-Control is omitted on library song pages; explicit headers win.
             let mut expiration_ms = compute_expiration_unix_ms(resp.headers());
             if method == Method::GET
                 && !resp.headers().contains_key("cache-control")

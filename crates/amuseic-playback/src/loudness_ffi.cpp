@@ -1,13 +1,5 @@
-// C ABI around yourLyrics' shared loudness analyzer.
-//
-// `vendor/loudness-common/analyzer.h` is yourLyrics' analyzer, byte for byte:
-// a 2048-point Hann FFT every 512 frames, 48 log-spaced bands from 40 Hz up to
-// min(16 kHz, Nyquist), a 66 dB window per band, instant attack with a 0.43 s
-// release, and low / mid / high / overall weighted 0.5 / 0.35 / 0.15.
-// Nothing here changes those numbers; this file only gives Rust a handle.
-//
-// This translation unit is the only one that includes the header, because the
-// portable FFT keeps its twiddle tables in a non-inline global.
+// C ABI around yourLyrics' `vendor/loudness-common/analyzer.h`.
+// Only this TU may include that header: the portable FFT keeps twiddle tables in a non-inline global.
 #include "../vendor/loudness-common/analyzer.h"
 
 #include <cstddef>
@@ -30,12 +22,11 @@ struct LoudnessHandle {
           }) {}
 };
 
-}  // namespace
+}
 
 extern "C" {
 
-// Allocates the analyzer and runs one silent hop through it, so the portable
-// FFT builds its tables here and never on the audio thread.
+// Pre-run one silent hop so FFT twiddle tables build off the audio thread.
 void* yl_loudness_new(void) {
     auto* h = new LoudnessHandle();
     std::vector<float> silence(static_cast<std::size_t>(yl::kHopFrames), 0.0F);
@@ -49,8 +40,7 @@ void yl_loudness_free(void* handle) {
     delete static_cast<LoudnessHandle*>(handle);
 }
 
-// Feeds mono samples. Returns how many analysis blocks finished during the
-// call; when it is non-zero `yl_loudness_latest` holds a new sample.
+// Returns blocks finished; non-zero means `yl_loudness_latest` holds a new sample.
 std::uint32_t yl_loudness_ingest_mono(void* handle, const float* frames, std::size_t count,
                                       double rate) {
     if (handle == nullptr) {
@@ -89,4 +79,4 @@ void yl_loudness_bands(const void* handle, float* out) {
     }
 }
 
-}  // extern "C"
+}
