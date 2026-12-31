@@ -757,15 +757,7 @@
   },
   "Amuseic.Handoff.AddShortcutHint": {
     "description": "Text above the Add Shortcut button in the cast picker on macOS.",
-    "value": "Der Kurzbefehl wird auf diesem Mac hinzugefügt und über iCloud mit deinem iPhone synchronisiert."
-  },
-  "Amuseic.Handoff.AddToAmuseic": {
-    "description": "Button in the cast picker on macOS that adds the shortcut for moving playback from an iPhone to AMuseic. The quoted text is the shortcut's name.",
-    "value": "„In AMuseic fortsetzen“ hinzufügen"
-  },
-  "Amuseic.Handoff.AddToAmuseicHint": {
-    "description": "Text above the button that adds the Continue on AMuseic shortcut.",
-    "value": "Fügt einen zweiten Kurzbefehl hinzu, der bis zu 25 Titel von deinem iPhone zu AMuseic überträgt. Er liest die Warteschlange, indem er die Titel überspringt. Das iPhone verliert dabei seine Position."
+    "value": "Der Kurzbefehl wird auf diesem Mac hinzugefügt und über iCloud mit deinem iPhone synchronisiert. Der Kurzbefehl kann auch bis zu 25 Titel von deinem iPhone zu AMuseic übertragen. Er liest die Warteschlange, indem er die Titel überspringt. Das iPhone verliert dabei seine Position."
   },
   "Amuseic.Handoff.AddressHint": {
     "description": "Text above the computer address in the cast picker, shown while Continue on iPhone is on.",

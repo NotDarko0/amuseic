@@ -1203,7 +1203,7 @@ pub mod qobject {
         fn set_ios_handoff_enabled(self: Pin<&mut PlayerBridge>, enabled: bool);
 
         #[qinvokable]
-        fn add_ios_handoff_shortcut(self: Pin<&mut PlayerBridge>, to_amuseic: bool);
+        fn add_ios_handoff_shortcut(self: Pin<&mut PlayerBridge>);
 
         #[qinvokable]
         fn scan_cast_devices(self: Pin<&mut PlayerBridge>);

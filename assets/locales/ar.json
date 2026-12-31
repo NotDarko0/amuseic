@@ -757,15 +757,7 @@
   },
   "Amuseic.Handoff.AddShortcutHint": {
     "description": "Text above the Add Shortcut button in the cast picker on macOS.",
-    "value": "يُضاف الاختصار على هذا الـ Mac، ثم ينقله iCloud إلى iPhone."
-  },
-  "Amuseic.Handoff.AddToAmuseic": {
-    "description": "Button in the cast picker on macOS that adds the shortcut for moving playback from an iPhone to AMuseic. The quoted text is the shortcut's name.",
-    "value": "إضافة «المتابعة على AMuseic»"
-  },
-  "Amuseic.Handoff.AddToAmuseicHint": {
-    "description": "Text above the button that adds the Continue on AMuseic shortcut.",
-    "value": "يضيف اختصارًا ثانيًا ينقل ما يصل إلى 25 أغنية من iPhone إلى AMuseic. يقرأ الاختصار قائمة الانتظار بتخطي أغانيها، لذا يفقد iPhone موضعه فيها."
+    "value": "يُضاف الاختصار على هذا الـ Mac، ثم ينقله iCloud إلى iPhone. يمكن للاختصار أيضًا نقل ما يصل إلى 25 أغنية من iPhone إلى AMuseic. يقرأ الاختصار قائمة الانتظار بتخطي أغانيها، لذا يفقد iPhone موضعه فيها."
   },
   "Amuseic.Handoff.AddressHint": {
     "description": "Text above the computer address in the cast picker, shown while Continue on iPhone is on.",

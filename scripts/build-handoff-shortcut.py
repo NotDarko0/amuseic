@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Build the handoff shortcuts, which talk to the server in
-crates/amuseic-app/src/bridge/ios_handoff.rs. "from-amuseic" plays AMuseic's queue on the
-iPhone, "to-amuseic" sends the iPhone's queue to AMuseic.
+"""Build the handoff shortcut, which talks to the server in
+crates/amuseic-app/src/bridge/ios_handoff.rs. Its menu asks whether to play AMuseic's queue
+on the iPhone or to send the iPhone's queue to AMuseic.
 
 Usage:
   scripts/build-handoff-shortcut.py
-      Update the templates that AMuseic on macOS fills with its own address and signs.
-  scripts/build-handoff-shortcut.py from-amuseic|to-amuseic OUTPUT.shortcut
+      Update the template that AMuseic on macOS fills with its own address and signs.
+  scripts/build-handoff-shortcut.py OUTPUT.shortcut
       Sign one that asks for the address when added, for Windows and Linux users.
       macOS only.
 """
@@ -22,11 +22,12 @@ from pathlib import Path
 GREATER, LESS, BEGINS_WITH, CONTAINS, HAS_VALUE, NO_VALUE = 2, 0, 8, 99, 100, 101
 VALUE = "Dictionary Value"
 SLOT = "\ufffc"
-TEMPLATES = Path(__file__).resolve().parent.parent / "assets/shortcuts"
+TEMPLATE = Path(__file__).resolve().parent.parent / "assets/shortcuts/ios-handoff.plist"
 # Shortcuts can't read the queue, so each song costs a skip and a wait.
 MAX_SONGS_TO_AMUSEIC = 25
 SKIP_SECONDS = 2.0
 ADDRESS_PLACEHOLDER = "@@address@@"
+SIGN_ATTEMPTS = 3
 ids = itertools.count(1)
 
 
@@ -101,6 +102,18 @@ def repeat(items, body):
     ]
 
 
+def menu(prompt, choices):
+    """Ask which of `choices`, a dictionary of titles and their actions, to run."""
+    group = new_id()
+    start = action(
+        "choosefrommenu", GroupingIdentifier=group, WFControlFlowMode=0, WFMenuPrompt=prompt, WFMenuItems=list(choices)
+    )
+    cases = []
+    for title, body in choices.items():
+        cases += [action("choosefrommenu", GroupingIdentifier=group, WFControlFlowMode=1, WFMenuItemTitle=title), *body]
+    return [start, *cases, action("choosefrommenu", GroupingIdentifier=group, WFControlFlowMode=2)]
+
+
 def restart_if_first():
     """The saved position belongs to the first song, so a missing one starts the next from 0."""
     zero = action("number", WFNumberActionNumber="0")
@@ -159,8 +172,7 @@ def library_songs(queue):
     return [songs, *repeat(output(songs, VALUE), [*parts, *exact])]
 
 
-def from_amuseic(address_text):
-    address = action("gettext", WFTextActionText=address_text)
+def from_amuseic(address):
     fetch = action("downloadurl", WFURL=text(f"http://{SLOT}", output(address, "Text")), WFHTTPMethod="GET")
     queue = output(fetch, "Contents of URL")
     position = get(queue, "position")
@@ -194,7 +206,6 @@ def from_amuseic(address_text):
         ),
     )
     return [
-        address,
         fetch,
         position,
         action("setvariable", WFVariableName="Position", WFInput=token(output(position, VALUE))),
@@ -289,8 +300,7 @@ def send(address, volume, song, **extra):
     ]
 
 
-def to_amuseic(address_text):
-    address = action("gettext", WFTextActionText=address_text)
+def to_amuseic(address):
     volume = action("getdevicedetails", WFDeviceDetail="Current Volume")
     position = action("getcurrentsong", Subject="Current Playback Time")
     first = action("getcurrentsong")
@@ -306,7 +316,6 @@ def to_amuseic(address_text):
     group = new_id()
     seen = {"WFConditionalActionString": text(SLOT, output(song_label, "Text"))}
     return [
-        address,
         volume,
         action("pausemusic", WFPlayPauseBehavior="Pause"),
         position,
@@ -339,10 +348,11 @@ def as_text(value):
     return {**value, "Aggrandizements": [coercion]}
 
 
-SHORTCUTS = {
-    "from-amuseic": ("ios-handoff.plist", from_amuseic),
-    "to-amuseic": ("ios-handoff-to-amuseic.plist", to_amuseic),
-}
+def handoff(address_text):
+    """The address comes first, because the import question refers to it by index."""
+    address = action("gettext", WFTextActionText=address_text)
+    choices = {"From AMuseic": from_amuseic(address), "To AMuseic": to_amuseic(address)}
+    return [address, *menu("Move music", choices)]
 
 
 def build(actions, questions):
@@ -360,15 +370,22 @@ def build(actions, questions):
     }
 
 
+def sign(unsigned, signed):
+    """Apple signs online, and `shortcuts` says "The file doesn't exist" when that takes over 10 seconds."""
+    command = ["shortcuts", "sign", "-m", "anyone", "-i", str(unsigned), "-o", signed]
+    for _ in range(SIGN_ATTEMPTS - 1):
+        if subprocess.run(command).returncode == 0:
+            return
+        print("Signing failed, trying again.", file=sys.stderr)
+    subprocess.run(command, check=True)
+
+
 def main():
     if len(sys.argv) == 1:
-        TEMPLATES.mkdir(exist_ok=True)
-        for file_name, actions in SHORTCUTS.values():
-            (TEMPLATES / file_name).write_bytes(plistlib.dumps(build(actions(ADDRESS_PLACEHOLDER), [])))
+        TEMPLATE.write_bytes(plistlib.dumps(build(handoff(ADDRESS_PLACEHOLDER), [])))
         return
-    if len(sys.argv) != 3 or sys.argv[1] not in SHORTCUTS:
+    if len(sys.argv) != 2 or sys.argv[1].startswith("-"):
         sys.exit(__doc__)
-    _, actions = SHORTCUTS[sys.argv[1]]
     question = {
         "ActionIndex": 0,
         "Category": "Parameter",
@@ -378,8 +395,8 @@ def main():
     }
     with tempfile.TemporaryDirectory() as folder:
         unsigned = Path(folder) / "unsigned.shortcut"
-        unsigned.write_bytes(plistlib.dumps(build(actions(""), [question])))
-        subprocess.run(["shortcuts", "sign", "-m", "anyone", "-i", str(unsigned), "-o", sys.argv[2]], check=True)
+        unsigned.write_bytes(plistlib.dumps(build(handoff(""), [question])))
+        sign(unsigned, sys.argv[1])
 
 
 if __name__ == "__main__":

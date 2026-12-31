@@ -2,7 +2,7 @@
 //! Shortcut. The shortcut requests `http://<computer>.local:<PORT>/<key>`, gets the position
 //! and the songs as JSON, and playback here pauses.
 //!
-//! A second shortcut goes the other way and POSTs songs to the same address, see
+//! The same shortcut can go the other way and POST songs to that address, see
 //! `ios_handoff_receive`.
 //!
 //! Off until the user turns it on. The random key in the path is the only access control.
@@ -143,22 +143,11 @@ fn start(key: &str) -> Result<String, String> {
     Ok(address)
 }
 
-/// Builds a shortcut with this Mac's address inside, signs it and opens it in Shortcuts,
+/// Builds the shortcut with this Mac's address inside, signs it and opens it in Shortcuts,
 /// where the user confirms. Blocks for several seconds, because Apple signs it online.
 #[cfg(target_os = "macos")]
-pub(super) fn add_to_shortcuts(address: &str, to_amuseic: bool) -> Result<(), String> {
-    // Shortcuts names the shortcut after the file.
-    let (name, template) = if to_amuseic {
-        (
-            "Continue on AMuseic.shortcut",
-            include_str!("../../../../assets/shortcuts/ios-handoff-to-amuseic.plist"),
-        )
-    } else {
-        (
-            "Continue from AMuseic.shortcut",
-            include_str!("../../../../assets/shortcuts/ios-handoff.plist"),
-        )
-    };
+pub(super) fn add_to_shortcuts(address: &str) -> Result<(), String> {
+    let template = include_str!("../../../../assets/shortcuts/ios-handoff.plist");
     let run = |program: &str, args: &[&std::ffi::OsStr]| {
         let out = std::process::Command::new(program)
             .args(args)
@@ -173,27 +162,36 @@ pub(super) fn add_to_shortcuts(address: &str, to_amuseic: bool) -> Result<(), St
     };
     let dir = std::env::temp_dir().join("amuseic-shortcut");
     let unsigned = dir.join("unsigned.shortcut");
-    let signed = dir.join(name);
+    // Shortcuts names the shortcut after the file.
+    let signed = dir.join("AMuseic Handoff.shortcut");
     std::fs::create_dir_all(&dir)
         .and_then(|()| std::fs::write(&unsigned, template.replace("@@address@@", address)))
         .map_err(|e| format!("{}: {e}", dir.display()))?;
-    run(
-        "/usr/bin/shortcuts",
-        &[
-            "sign".as_ref(),
-            "--mode".as_ref(),
-            "anyone".as_ref(),
-            "--input".as_ref(),
-            unsigned.as_ref(),
-            "--output".as_ref(),
-            signed.as_ref(),
-        ],
-    )?;
+    let sign = || {
+        run(
+            "/usr/bin/shortcuts",
+            &[
+                "sign".as_ref(),
+                "--mode".as_ref(),
+                "anyone".as_ref(),
+                "--input".as_ref(),
+                unsigned.as_ref(),
+                "--output".as_ref(),
+                signed.as_ref(),
+            ],
+        )
+    };
+    // `shortcuts` says "The file doesn't exist" when Apple takes over 10 seconds to sign.
+    let retry = |e: String| {
+        log_error("ios-handoff", &format!("signing again: {e}"));
+        sign()
+    };
+    sign().or_else(retry).or_else(retry)?;
     run("/usr/bin/open", &[signed.as_ref()])
 }
 
 #[cfg(not(target_os = "macos"))]
-pub(super) fn add_to_shortcuts(_address: &str, _to_amuseic: bool) -> Result<(), String> {
+pub(super) fn add_to_shortcuts(_address: &str) -> Result<(), String> {
     Err("shortcuts can only be signed on macOS".to_owned())
 }
 

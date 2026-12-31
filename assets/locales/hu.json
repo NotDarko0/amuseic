@@ -757,15 +757,7 @@
   },
   "Amuseic.Handoff.AddShortcutHint": {
     "description": "Text above the Add Shortcut button in the cast picker on macOS.",
-    "value": "A parancs erre a Macre kerül, az iCloud pedig szinkronizálja az iPhone-nal."
-  },
-  "Amuseic.Handoff.AddToAmuseic": {
-    "description": "Button in the cast picker on macOS that adds the shortcut for moving playback from an iPhone to AMuseic. The quoted text is the shortcut's name.",
-    "value": "„Folytatás az AMuseicben” hozzáadása"
-  },
-  "Amuseic.Handoff.AddToAmuseicHint": {
-    "description": "Text above the button that adds the Continue on AMuseic shortcut.",
-    "value": "Egy második parancsot ad hozzá, amely legfeljebb 25 dalt visz át az iPhone-ról az AMuseicbe. Az iPhone várólistáját a dalok átugrásával olvassa ki, ezért az iPhone elveszíti a helyét a listában."
+    "value": "A parancs erre a Macre kerül, az iCloud pedig szinkronizálja az iPhone-nal. A parancs legfeljebb 25 dalt az iPhone-ról az AMuseicbe is át tud vinni. Az iPhone várólistáját a dalok átugrásával olvassa ki, ezért az iPhone elveszíti a helyét a listában."
   },
   "Amuseic.Handoff.AddressHint": {
     "description": "Text above the computer address in the cast picker, shown while Continue on iPhone is on.",

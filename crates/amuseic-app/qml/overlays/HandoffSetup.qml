@@ -4,7 +4,7 @@ import "../singletons"
 import "../components"
 import "settings"
 
-// The "Continue on iPhone" switch and, once it is on, the way to add the shortcuts.
+// The "Continue on iPhone" switch and, once it is on, the way to add the shortcut.
 ColumnLayout {
     id: root
     Layout.fillWidth: true
@@ -18,7 +18,7 @@ ColumnLayout {
     // Only macOS can sign a shortcut with the address already inside.
     readonly property bool canAddShortcut: Qt.platform.os === "osx"
     // Published with scripts/build-handoff-shortcut.py; asks for the address when added.
-    readonly property string shortcutLink: "https://www.icloud.com/shortcuts/c78c73093f3f4a5cab7ece519632c1b2"
+    readonly property string shortcutLink: "https://www.icloud.com/shortcuts/7399503654a14e4083bcb76e54a9f576"
     readonly property string handoffError: playerBridge ? (playerBridge.ios_handoff_error || "") : ""
 
     SettingsSwitchRow {
@@ -48,56 +48,48 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 6
 
-        Repeater {
-            model: root.canAddShortcut ? [
-                { hint: Strings.t("Amuseic.Handoff.AddShortcutHint"), label: Strings.t("Amuseic.Handoff.AddShortcut"), toAmuseic: false },
-                { hint: Strings.t("Amuseic.Handoff.AddToAmuseicHint"), label: Strings.t("Amuseic.Handoff.AddToAmuseic"), toAmuseic: true }
-            ] : []
+        ColumnLayout {
+            visible: root.canAddShortcut
+            Layout.fillWidth: true
+            spacing: 6
 
-            ColumnLayout {
-                id: addRow
-                required property var modelData
+            Text {
                 Layout.fillWidth: true
-                spacing: 6
+                text: Strings.t("Amuseic.Handoff.AddShortcutHint")
+                wrapMode: Text.WordWrap
+                font.pixelSize: 11
+                color: Theme.systemSecondary
+            }
 
+            // @style Button hover=addMouse.containsMouse pressed=addMouse.pressed morph
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 36
+                radius: Theme.radiusMd
+                opacity: root.handoffAdding ? 0.5 : 1.0
+                color: addMouse.containsMouse
+                    ? (Theme.isDark ? "#24ffffff" : "#18000000")
+                    : (Theme.isDark ? "#18ffffff" : "#0e000000")
+
+                Accessible.role: Accessible.Button
+                Accessible.name: addText.text
+
+                // @style Button kind=text hover=addMouse.containsMouse pressed=addMouse.pressed
                 Text {
-                    Layout.fillWidth: true
-                    text: addRow.modelData.hint
-                    wrapMode: Text.WordWrap
-                    font.pixelSize: 11
-                    color: Theme.systemSecondary
+                    id: addText
+                    anchors.centerIn: parent
+                    text: Strings.t("Amuseic.Handoff.AddShortcut")
+                    font.pixelSize: 13
+                    font.weight: Font.DemiBold
+                    color: Theme.systemPrimary
                 }
 
-                // @style Button hover=addMouse.containsMouse pressed=addMouse.pressed morph
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 36
-                    radius: Theme.radiusMd
-                    opacity: root.handoffAdding ? 0.5 : 1.0
-                    color: addMouse.containsMouse
-                        ? (Theme.isDark ? "#24ffffff" : "#18000000")
-                        : (Theme.isDark ? "#18ffffff" : "#0e000000")
-
-                    Accessible.role: Accessible.Button
-                    Accessible.name: addText.text
-
-                    // @style Button kind=text hover=addMouse.containsMouse pressed=addMouse.pressed
-                    Text {
-                        id: addText
-                        anchors.centerIn: parent
-                        text: addRow.modelData.label
-                        font.pixelSize: 13
-                        font.weight: Font.DemiBold
-                        color: Theme.systemPrimary
-                    }
-
-                    MouseArea {
-                        id: addMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        enabled: !root.handoffAdding
-                        onClicked: if (root.playerBridge) root.playerBridge.add_ios_handoff_shortcut(addRow.modelData.toAmuseic)
-                    }
+                MouseArea {
+                    id: addMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    enabled: !root.handoffAdding
+                    onClicked: if (root.playerBridge) root.playerBridge.add_ios_handoff_shortcut()
                 }
             }
         }

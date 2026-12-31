@@ -757,15 +757,7 @@
   },
   "Amuseic.Handoff.AddShortcutHint": {
     "description": "Text above the Add Shortcut button in the cast picker on macOS.",
-    "value": "Bližnjica se doda v ta Mac, iCloud pa jo sinhronizira z iPhonom."
-  },
-  "Amuseic.Handoff.AddToAmuseic": {
-    "description": "Button in the cast picker on macOS that adds the shortcut for moving playback from an iPhone to AMuseic. The quoted text is the shortcut's name.",
-    "value": "Dodaj »Nadaljuj v AMuseicu«"
-  },
-  "Amuseic.Handoff.AddToAmuseicHint": {
-    "description": "Text above the button that adds the Continue on AMuseic shortcut.",
-    "value": "Doda drugo bližnjico, ki prenese do 25 skladb iz iPhona v AMuseic. Čakalno vrsto v iPhonu prebere s preskakovanjem skladb, zato iPhone izgubi svoje mesto v njej."
+    "value": "Bližnjica se doda v ta Mac, iCloud pa jo sinhronizira z iPhonom. Bližnjica lahko tudi prenese do 25 skladb iz iPhona v AMuseic. Čakalno vrsto v iPhonu prebere s preskakovanjem skladb, zato iPhone izgubi svoje mesto v njej."
   },
   "Amuseic.Handoff.AddressHint": {
     "description": "Text above the computer address in the cast picker, shown while Continue on iPhone is on.",
