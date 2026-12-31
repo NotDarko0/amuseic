@@ -226,6 +226,7 @@ pub struct LibraryStore {
     edited_pages: RwLock<HashMap<String, String>>,
     /// Items the user deleted that Apple has not confirmed yet, by library or catalog ID.
     hidden: RwLock<HashSet<String>>,
+    removals: std::sync::atomic::AtomicU64,
 }
 
 fn is_hidden_song(hidden: &HashSet<String>, ids: [&str; 3]) -> bool {
@@ -240,6 +241,7 @@ impl LibraryStore {
             progress: RwLock::new(LibrarySyncProgress::default()),
             edited_pages: RwLock::default(),
             hidden: RwLock::default(),
+            removals: Default::default(),
         }
     }
 
@@ -4458,6 +4460,11 @@ impl LibraryStore {
         })
     }
 
+    /// Grows with every `remove_item_locally`. A playlist loaded across a change can list removed songs.
+    pub fn removals(&self) -> u64 {
+        self.removals.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     pub fn remove_item_locally(&self, id: &str) {
         if id.is_empty() {
             return;
@@ -4514,6 +4521,8 @@ impl LibraryStore {
         {
             eprintln!("[amuseic-library] could not remove {id} from the saved playlists: {err}");
         }
+        self.removals
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 
         if !removed_songs.is_empty()
             || albums_to_write.is_some()
@@ -6434,7 +6443,9 @@ mod tests {
             ["i.1", "i.2"]
         );
 
+        let removals = store.removals();
         store.remove_item_locally("i.1");
+        assert_ne!(store.removals(), removals);
         for id in ["p.1", "p.2"] {
             assert_eq!(saved(id).title, id);
             assert_eq!(ids(saved(id).tracks), ["i.2"]);
