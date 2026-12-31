@@ -607,6 +607,7 @@ impl qobject::PageModel {
 
         shared_runtime().spawn(async move {
             let is_library_songs = matches!(route, Route::LibrarySongs);
+            let is_library_playlist = matches!(route, Route::LibraryPlaylist { .. });
             let playlist_bg_target: Option<(Option<String>, String)> = match &route {
                 Route::LibraryPlaylist { id } => Some((Some(id.clone()), id.clone())),
                 Route::Playlist { id } => Some((None, id.clone())),
@@ -635,6 +636,9 @@ impl qobject::PageModel {
                 });
 
             let prepared = res.map(|mut data| {
+                if is_library_playlist {
+                    data.tracks = shared_library_store().without_hidden_songs(data.tracks);
+                }
                 let shelves = shelves_to_json(std::mem::take(&mut data.shelves), route_kind);
                 let tracks = serde_json::to_string(&data.tracks).unwrap_or_else(|_| "[]".into());
                 (data, shelves, tracks)
