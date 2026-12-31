@@ -50,10 +50,13 @@ sequenceDiagram
 - **`amuseic-app`** owns the Qt 6 desktop entry point, QML pages and overlays,
   the `cxx-qt` bridge, desktop-specific settings (`DesktopSettings`), theme
   management, updater, and platform window/rendering glue.
-- **`amuseic-engine`** is the Qt-free headless application layer: `PlatformContext`
-  injection, `EngineCommand`/`EngineEvent` bus, `CoreSettings`, shared runtime
-  state, animated artwork caching, external lyrics lookup/translation/romanization,
-  and cross-platform integrations (Last.fm, ListenBrainz, Wrapper).
+- **`amuseic-engine`** is the Qt-free headless application layer (zero Qt or
+  `cxx-qt` dependencies, ready to wrap via JNI/UniFFI for Android Jetpack):
+  `platform` (`PlatformContext`), `events` (`EngineCommand`/`EngineEvent` bus),
+  `settings` (`CoreSettings`), `state`, `auth`, `page`, `player`,
+  `library_sync`, `lyrics`, `external_lyrics`, `lyrics_translation`,
+  `lyrics_prompts`, `animated_artwork_cache`, and cross-platform `integrations`
+  (Last.fm, ListenBrainz, Wrapper).
 - **`amuseic-core`** contains common models, route handling, artwork helpers and
   localization (40 bundled locales in `assets/locales/`).
 - **`amuseic-api`** provides the HTTP client, endpoint operations and response
