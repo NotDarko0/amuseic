@@ -206,7 +206,7 @@ fn local_host_name() -> Result<String, String> {
         .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
         .map_err(|e| format!("computer name: {e}"))?;
     #[cfg(target_os = "windows")]
-    let name = std::env::var("COMPUTERNAME").map_err(|e| format!("computer name: {e}"))?;
+    let name = windows_dns_name().map_err(|e| format!("computer name: {e}"))?;
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let name = std::fs::read_to_string("/proc/sys/kernel/hostname")
         .map_err(|e| format!("computer name: {e}"))?;
@@ -215,6 +215,28 @@ fn local_host_name() -> Result<String, String> {
         Some(name) if !name.is_empty() => Ok(format!("{}.local", name.to_lowercase())),
         _ => Err("this computer has no network name".to_owned()),
     }
+}
+
+/// Windows answers mDNS queries for this name. `COMPUTERNAME` is cut to 15 characters.
+#[cfg(target_os = "windows")]
+fn windows_dns_name() -> Result<String, String> {
+    use windows::Win32::System::SystemInformation::{
+        ComputerNamePhysicalDnsHostname, GetComputerNameExW,
+    };
+    use windows::core::PWSTR;
+
+    // A DNS label has at most 63 characters.
+    let mut name = [0u16; 64];
+    let mut len = name.len() as u32;
+    unsafe {
+        GetComputerNameExW(
+            ComputerNamePhysicalDnsHostname,
+            Some(PWSTR(name.as_mut_ptr())),
+            &mut len,
+        )
+    }
+    .map_err(|e| e.to_string())?;
+    String::from_utf16(&name[..len as usize]).map_err(|e| e.to_string())
 }
 
 async fn answer(mut stream: TcpStream, path: &str) -> std::io::Result<()> {
