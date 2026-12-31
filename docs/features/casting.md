@@ -34,6 +34,9 @@ Up to 100 songs are moved. If the queue contains a song you uploaded, every song
 is looked up in the iPhone's library, so Apple Music songs that are not in your
 library are skipped. The shortcut lists the songs it could not find.
 
+If the shortcut can't connect to a Windows computer, see
+[The iPhone can't connect to AMuseic on Windows](../troubleshooting.md#the-iphone-cant-connect-to-amuseic-on-windows).
+
 While the switch is on, AMuseic listens on port 47811. Anyone on your network who
 has the address can read the queue, pause playback and play songs, so keep it
 private.

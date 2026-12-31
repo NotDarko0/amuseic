@@ -90,6 +90,27 @@ network, and that your firewall allows mDNS (UDP 5353) and SSDP (UDP 1900)
 discovery as well as incoming connections to the local cast audio server. Open
 the **Speakers & TVs** picker in the player bar and refresh the scan.
 
+## The iPhone can't connect to AMuseic on Windows
+
+Windows Firewall blocks the shortcut unless AMuseic is allowed. If the first
+firewall prompt was cancelled, or answered from an account without administrator
+rights, Windows blocks AMuseic and does not ask again.
+
+1. In Windows Security, open **Firewall & network protection** and choose
+   **Allow an app through firewall**.
+2. Click **Change settings** and find **AMuseic**. If it is not listed, add
+   `AMuseic.exe` with **Allow another app**.
+3. Tick the network type your Wi-Fi uses, **Private** or **Public**. Windows
+   shows the type in the properties of the Wi-Fi network.
+
+Windows remembers this for the folder `AMuseic.exe` is in, so a copy in another
+folder has to be allowed again.
+
+To test the connection, open `http://` followed by the address from AMuseic in
+Safari on the iPhone. This pauses AMuseic. Text that starts with `{` means the
+connection works. If Safari can't connect either, check that the iPhone is not on
+a guest Wi-Fi network, which often keeps devices apart.
+
 ## Sing Mode is unavailable
 
 Open Settings → Playback and check the status shown below Sing Mode. First-time

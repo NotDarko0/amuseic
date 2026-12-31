@@ -775,6 +775,10 @@
     "description": "Error shown when Continue on iPhone cannot be turned on.",
     "value": "无法打开：@@error@@"
   },
+  "Amuseic.Handoff.FirewallHint": {
+    "description": "Text below the computer address in the cast picker on Windows, shown while Continue on iPhone is on.",
+    "value": "如果 iPhone 无法连接，请在 Windows 防火墙中允许 AMuseic 通过你正在使用的网络。"
+  },
   "Amuseic.Handoff.IntroLater": {
     "description": "Last line of the Continue on iPhone introduction. @@menu@@ is the Cast to Device menu item.",
     "value": "以后要找到此功能，请打开播放器的 ••• 菜单，然后选择“@@menu@@”。"

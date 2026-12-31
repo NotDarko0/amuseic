@@ -177,5 +177,14 @@ ColumnLayout {
                 }
             }
         }
+
+        Text {
+            visible: Qt.platform.os === "windows"
+            Layout.fillWidth: true
+            text: Strings.t("Amuseic.Handoff.FirewallHint")
+            wrapMode: Text.WordWrap
+            font.pixelSize: 11
+            color: Theme.systemSecondary
+        }
     }
 }
