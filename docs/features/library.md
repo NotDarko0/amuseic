@@ -18,7 +18,7 @@ library or add to a playlist. Sort preferences in library views are persisted
 automatically across sessions. Available actions depend on the item type and
 account authorization.
 
-An item you delete from the library disappears at once. If Apple Music refuses the
+An item you delete from the library disappears at once, also from your playlists. If Apple Music refuses the
 deletion, the item comes back with a message.
 
 A playlist can hold songs that are not in your library. Their menu offers **Add to

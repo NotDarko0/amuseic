@@ -494,7 +494,8 @@ impl qobject::PageModel {
                             .flatten()
                             .map(|p| (p, false))
                     });
-                if let Some((local, from_detail_cache)) = cached_local {
+                if let Some((mut local, from_detail_cache)) = cached_local {
+                    local.tracks = shared_library_store().without_hidden_songs(local.tracks);
                     let shelves =
                         serde_json::to_string(&local.shelves).unwrap_or_else(|_| "[]".into());
                     let tracks =
@@ -524,12 +525,14 @@ impl qobject::PageModel {
                             wait_for_session_boot().await;
                             if needs_enrichment
                                 && shared_hls_backend().apple_store().is_signed_in()
-                                && let Ok(enriched) =
+                                && let Ok(mut enriched) =
                                     super::library_sync::load_daap_playlist_detail(
                                         &client, &sf, &lang, &pid,
                                     )
                                     .await
                             {
+                                enriched.tracks =
+                                    shared_library_store().without_hidden_songs(enriched.tracks);
                                 catalog_id = enriched.catalog_id.clone();
                                 artwork_url = enriched.artwork_url.clone();
                                 current_bg_color = enriched.bg_color.clone();
