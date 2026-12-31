@@ -1348,6 +1348,7 @@ mod page;
 mod player;
 mod router;
 mod song_tags;
+pub(crate) use song_tags::saved_lyrics;
 mod song_upload;
 pub(crate) mod state;
 pub(crate) mod tags_cli;

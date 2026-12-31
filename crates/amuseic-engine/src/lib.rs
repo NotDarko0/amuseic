@@ -2,6 +2,7 @@ pub mod animated_artwork_cache;
 pub mod events;
 pub mod external_lyrics;
 pub mod integrations;
+pub mod lyrics;
 pub mod lyrics_prompts;
 pub mod lyrics_translation;
 pub mod platform;

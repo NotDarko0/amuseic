@@ -1,21 +1,18 @@
 use super::qobject;
-use super::state::{
-    current_locale, log_error, shared_client, shared_controller, shared_library_store,
-    shared_runtime, wait_for_session_boot,
+use super::state::{log_error, shared_library_store, shared_runtime};
+use amuseic_engine::external_lyrics::{LyricsConfig, clear_all_lyrics_caches};
+use amuseic_engine::lyrics::{
+    LyricsLoadOutcome, LyricsLoadRequest, LyricsSnippetRequest, PreparedLyricsPayload,
+    apply_offline_romanization_to_parsed, fetch_lyrics_snippet, load_lyrics, merge_translation,
+    merge_transliteration, needs_transliteration_fetch, prefers_offline_romanization,
+    prepare_lyrics_payload, romanize_track_lyrics, spawn_lyric_telemetry, translate_track_lyrics,
 };
-use amuseic_api::endpoints;
+use amuseic_lyrics::{
+    LyricDisplayTracker, LyricsSyncEngine, LyricsTiming, ParsedLyrics, parse_lyrics,
+};
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 use std::pin::Pin;
-use std::sync::Arc;
-
-use amuseic_lyrics::{
-    LyricDisplayTracker, LyricsSyncEngine, LyricsTiming, ParseOptions, ParsedLyrics, parse_lyrics,
-    parse_lyrics_with_options, romanize::apply_offline_romanization,
-};
-
-/// `active_provider` while the player shows lyrics the user saved with the song.
-const SAVED_PROVIDER: &str = "saved";
 
 const SAMPLE_MOCK_TTML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <tt xmlns="http://www.w3.org/ns/ttml"
@@ -55,7 +52,7 @@ const SAMPLE_MOCK_TTML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
         <span ttm:role="x-bg" begin="0:07.200" end="0:08.500"><span begin="0:07.200" end="0:07.800">(oh</span> <span begin="0:07.800" end="0:08.500">yeah)</span></span>
       </p>
       <p begin="0:10.000" end="0:17.500" itunes:key="L2" ttm:agent="v2">
-        <span begin="0:10.000" end="0:12.000">Desde</span> <span begin="0:12.000" end="0:13.500">la</span> <span begin="0:13.500" end="0:15.500">prime</span><span begin="0:15.500" end="0:16.500">ra</span> <span begin="0:16.500" end="0:17.500">vez</span>
+        <span begin="0:10.000" end="0:12.000">Desde</span> <span begin="0:12.000" end="0:13.500">la</span> <span begin="0:13.500" end="0:15.500">prime</span><span begin="0:15.500" end="0:16.500">ra</span> <span begin="0:16.500" end="0:17.000">vez</span>
       </p>
       <p begin="0:18.500" end="0:26.000" itunes:key="L3" ttm:agent="v1">
         <span begin="0:18.500" end="0:21.000">Contando</span> <span begin="0:21.000" end="0:23.500">cada</span> <span begin="0:23.500" end="0:26.000">latido hoy</span>
@@ -107,7 +104,7 @@ pub struct LyricsBridgeRust {
     pub(super) snippet_req_id: u64,
     pub(super) loaded_song_id: String,
     pub(super) drawer_open: bool,
-    pub(super) lyrics_config: amuseic_engine::external_lyrics::LyricsConfig,
+    pub(super) lyrics_config: LyricsConfig,
 }
 
 impl Default for LyricsBridgeRust {
@@ -155,7 +152,7 @@ impl Default for LyricsBridgeRust {
             snippet_req_id: 0,
             loaded_song_id: String::new(),
             drawer_open: false,
-            lyrics_config: amuseic_engine::external_lyrics::LyricsConfig::default(),
+            lyrics_config: LyricsConfig::default(),
         }
     }
 }
@@ -165,92 +162,6 @@ fn now_epoch_ms() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64
-}
-
-fn spawn_lyric_telemetry(
-    lyric_id: String,
-    language: String,
-    display_type: String,
-    display_translation: bool,
-    display_transliteration: bool,
-    duration_ms: u64,
-) {
-    if lyric_id.trim().is_empty() || lyric_id.trim().starts_with("daap.") {
-        return;
-    }
-    let ctrl = Arc::clone(shared_controller());
-    shared_runtime().spawn(async move {
-        ctrl.send_lyric_display(
-            &lyric_id,
-            &language,
-            &display_type,
-            display_translation,
-            display_transliteration,
-            duration_ms,
-        )
-        .await;
-    });
-}
-
-struct PreparedLyricsPayload {
-    song_id: String,
-    provider: String,
-    parsed: ParsedLyrics,
-    lines_json: String,
-    agents_json: String,
-    writers_json: String,
-}
-
-fn prepare_lyrics_payload(
-    song_id: String,
-    provider: String,
-    parsed: ParsedLyrics,
-) -> PreparedLyricsPayload {
-    let lines_json = serde_json::to_string(&parsed.lines).unwrap_or_else(|_| "[]".into());
-    let agents_map: std::collections::HashMap<&str, serde_json::Value> = parsed
-        .agent_types
-        .iter()
-        .map(|(k, v)| (k.as_str(), serde_json::json!({ "type": v })))
-        .collect();
-    let agents_json = serde_json::to_string(&agents_map).unwrap_or_else(|_| "{}".into());
-    let writers_json = serde_json::to_string(&parsed.songwriters).unwrap_or_else(|_| "[]".into());
-    PreparedLyricsPayload {
-        song_id,
-        provider,
-        parsed,
-        lines_json,
-        agents_json,
-        writers_json,
-    }
-}
-
-async fn load_saved_lyrics(song_id: &str, opts: ParseOptions) -> Option<ParsedLyrics> {
-    wait_for_session_boot().await;
-    let id = song_id.to_owned();
-    let loaded = tokio::task::spawn_blocking(move || {
-        super::song_tags::saved_lyrics(&id)
-            .and_then(|text| amuseic_lyrics::external::parse_user_text(&text, &opts))
-    });
-    loaded.await.unwrap_or_else(|err| {
-        log_error("lyrics", &format!("Saved lyrics task failed: {err}"));
-        None
-    })
-}
-
-fn prefers_offline_romanization(cfg: &amuseic_engine::external_lyrics::LyricsConfig) -> bool {
-    let prov = cfg.romanization_provider.trim();
-    let script = cfg.transliteration_target_script.trim();
-    (prov.is_empty() || prov.eq_ignore_ascii_case("offline"))
-        && (script.is_empty() || script.eq_ignore_ascii_case("latin"))
-}
-
-fn needs_transliteration_fetch(
-    parsed: &ParsedLyrics,
-    cfg: &amuseic_engine::external_lyrics::LyricsConfig,
-) -> bool {
-    let script = cfg.transliteration_target_script.trim();
-    let non_latin = !script.is_empty() && !script.eq_ignore_ascii_case("latin");
-    !parsed.has_transliterations || non_latin
 }
 
 fn apply_parsed_lyrics(
@@ -414,7 +325,7 @@ impl qobject::LyricsBridge {
         let custom_kpoe_url = self.custom_kpoe_url.to_string();
         let mut lyrics_cfg = self.lyrics_config.clone();
         if lyrics_cfg.custom_kpoe_url.trim().is_empty() && !custom_kpoe_url.trim().is_empty() {
-            lyrics_cfg.custom_kpoe_url = custom_kpoe_url.clone();
+            lyrics_cfg.custom_kpoe_url = custom_kpoe_url;
         }
         let offline_rom =
             self.offline_romanization_enabled && prefers_offline_romanization(&lyrics_cfg);
@@ -463,407 +374,26 @@ impl qobject::LyricsBridge {
         self.as_mut().set_active_bg_word_index(-1);
 
         let qt_thread = self.qt_thread();
-        let client = Arc::clone(shared_client());
-        let ctrl = Arc::clone(shared_controller());
+        let req = LyricsLoadRequest {
+            song_id: sid,
+            source_mode,
+            external_enabled,
+            prefer_external,
+            offline_romanization: offline_rom,
+            force_reload,
+            saved_first,
+            lyrics_config: lyrics_cfg,
+        };
 
         shared_runtime().spawn(async move {
-            let cfg_sig = format!(
-                "{}|{}|{}|{}",
-                lyrics_cfg.lyrics_provider_order,
-                lyrics_cfg.lyrics_source_order,
-                lyrics_cfg.custom_kpoe_url,
-                lyrics_cfg.prefer_unison_video
-            );
-            let cache_ttl = lyrics_cfg.cache_ttl_secs();
-            let session_key = format!(
-                "{sid}|{source_mode}|{prefer_external}|{external_enabled}|{offline_rom}|{cfg_sig}"
-            );
-            let ext_disk_key = format!("{sid}|{source_mode}|{offline_rom}|{cfg_sig}");
-
-            enum LyricsOutcome {
-                Found {
-                    song_id: String,
-                    provider: String,
-                    parsed: ParsedLyrics,
-                },
-                NotFound,
-                Error(String),
-            }
-
-            let mut outcome_opt: Option<LyricsOutcome> = None;
-
-            if saved_first {
-                let opts = ParseOptions {
-                    offline_romanization: offline_rom,
-                };
-                outcome_opt = load_saved_lyrics(&sid, opts).await.map(|parsed| {
-                    LyricsOutcome::Found {
-                        song_id: sid.clone(),
-                        provider: SAVED_PROVIDER.to_owned(),
-                        parsed,
-                    }
-                });
-            }
-
-            if outcome_opt.is_none() && !force_reload {
-                if let Some(cached) =
-                    amuseic_engine::external_lyrics::get_cached_session_lyrics(&session_key)
-                {
-                    outcome_opt = Some(LyricsOutcome::Found {
-                        song_id: cached.song_id,
-                        provider: cached.provider,
-                        parsed: cached.parsed,
-                    });
-                } else if source_mode != "apple" && source_mode != "auto" && external_enabled {
-                    let disk_key = ext_disk_key.clone();
-                    if let Ok(Some(cached)) = tokio::task::spawn_blocking(move || {
-                        amuseic_engine::external_lyrics::get_cached_external_disk(&disk_key, cache_ttl)
-                    })
-                    .await
-                    {
-                        let entry = amuseic_engine::external_lyrics::CachedLyricsEntry {
-                            song_id: cached.song_id.clone(),
-                            provider: cached.provider.clone(),
-                            parsed: cached.parsed.clone(),
-                        };
-                        amuseic_engine::external_lyrics::put_cached_session_lyrics(
-                            session_key.clone(),
-                            entry,
-                        );
-                        outcome_opt = Some(LyricsOutcome::Found {
-                            song_id: cached.song_id,
-                            provider: cached.provider,
-                            parsed: cached.parsed,
-                        });
-                    }
-                }
-            }
-
-            let outcome = if let Some(cached_outcome) = outcome_opt {
-                cached_outcome
-            } else {
-                wait_for_session_boot().await;
-                let (sf, lang) = current_locale();
-                let opts = ParseOptions {
-                    offline_romanization: offline_rom,
-                };
-
-                let snap = ctrl.snapshot().await;
-                let query = if snap.track_id == sid
-                    && (!snap.track_title.is_empty() || !snap.track_artist.is_empty())
-                {
-                    Some(amuseic_engine::external_lyrics::TrackLyricsQuery {
-                        title: snap.track_title,
-                        artist: snap.track_artist,
-                        album: snap.track_album,
-                        duration_secs: (snap.duration_ms as f64) / 1000.0,
-                        is_video: snap.is_video,
-                        isrc: None,
-                    })
-                } else {
-                    None
-                };
-
-
-
-                let ensure_external_songwriters =
-                    |parsed: &mut ParsedLyrics, fallback_writers: &[String]| {
-                        if parsed.songwriters.is_empty() && !fallback_writers.is_empty() {
-                            parsed.songwriters = fallback_writers.to_vec();
-                        }
-                    };
-
-                let res = if source_mode == "apple" {
-                    match endpoints::fetch_song_lyrics(&client, &sf, &lang, &sid).await {
-                        Ok(payload) => match parse_lyrics_with_options(&payload.ttml, &opts) {
-                            Ok(parsed) => LyricsOutcome::Found {
-                                song_id: payload.song_id,
-                                provider: "apple".to_owned(),
-                                parsed,
-                            },
-                            Err(err) => LyricsOutcome::Error(err.to_string()),
-                        },
-                        Err(err) => {
-                            let is_not_found = matches!(
-                                err,
-                                amuseic_api::client::ApiError::BadStatus { status: 404, .. }
-                                    | amuseic_api::client::ApiError::EmptyBody(_)
-                            );
-                            if is_not_found {
-                                tracing::debug!(target: "amuseic", scope = "lyrics", "No lyrics available: {err}");
-                                LyricsOutcome::NotFound
-                            } else {
-                                LyricsOutcome::Error(err.to_string())
-                            }
-                        }
-                    }
-                } else if source_mode != "auto" {
-                    if let Some(ref q) = query {
-                        if let Some((prov, mut ext_parsed)) =
-                            amuseic_engine::external_lyrics::fetch_external_specific(
-                                &source_mode,
-                                q,
-                                &lyrics_cfg,
-                                force_reload,
-                                &opts,
-                            )
-                            .await
-                        {
-                            if ext_parsed.songwriters.is_empty()
-                                && let Ok(writers) =
-                                    endpoints::fetch_song_songwriters(&client, &sf, &lang, &sid)
-                                        .await
-                                {
-                                    ext_parsed.songwriters = writers;
-                                }
-                            LyricsOutcome::Found {
-                                song_id: sid.clone(),
-                                provider: prov,
-                                parsed: ext_parsed,
-                            }
-                        } else {
-                            LyricsOutcome::NotFound
-                        }
-                    } else {
-                        LyricsOutcome::NotFound
-                    }
-                } else {
-                    let apple_res = endpoints::fetch_song_lyrics(&client, &sf, &lang, &sid).await;
-                    match apple_res {
-                        Ok(payload) => match parse_lyrics_with_options(&payload.ttml, &opts) {
-                            Ok(apple_parsed) => {
-                                if external_enabled
-                                    && prefer_external
-                                    && apple_parsed.timing != LyricsTiming::Word
-                                {
-                                    let disk_ext = if !force_reload {
-                                        let dk = ext_disk_key.clone();
-                                        tokio::task::spawn_blocking(move || {
-                                            amuseic_engine::external_lyrics::get_cached_external_disk(&dk, cache_ttl)
-                                                .map(|c| (c.provider, c.parsed))
-                                        })
-                                        .await
-                                        .ok()
-                                        .flatten()
-                                    } else {
-                                        None
-                                    };
-                                    let fetched_ext = if disk_ext.is_some() {
-                                        disk_ext
-                                    } else if let Some(ref q) = query {
-                                        amuseic_engine::external_lyrics::fetch_external_best(
-                                            q,
-                                            &lyrics_cfg,
-                                            force_reload,
-                                            &opts,
-                                        )
-                                        .await
-                                    } else {
-                                        None
-                                    };
-                                    if let Some((prov, mut ext_parsed)) = fetched_ext {
-                                        let ext_score =
-                                            amuseic_lyrics::external::score_lyrics(&ext_parsed);
-                                        let apple_score =
-                                            amuseic_lyrics::external::score_lyrics(&apple_parsed);
-                                        let use_ext = ext_parsed.timing == LyricsTiming::Word
-                                            || (ext_parsed.timing == apple_parsed.timing
-                                                && ext_score > apple_score);
-                                        if use_ext {
-                                            ensure_external_songwriters(
-                                                &mut ext_parsed,
-                                                &apple_parsed.songwriters,
-                                            );
-                                            if ext_parsed.songwriters.is_empty()
-                                                && let Ok(writers) =
-                                                    endpoints::fetch_song_songwriters(
-                                                        &client, &sf, &lang, &sid,
-                                                    )
-                                                    .await
-                                                {
-                                                    ext_parsed.songwriters = writers;
-                                                }
-                                            LyricsOutcome::Found {
-                                                song_id: payload.song_id,
-                                                provider: prov,
-                                                parsed: ext_parsed,
-                                            }
-                                        } else {
-                                            LyricsOutcome::Found {
-                                                song_id: payload.song_id,
-                                                provider: "apple".to_owned(),
-                                                parsed: apple_parsed,
-                                            }
-                                        }
-                                    } else {
-                                        LyricsOutcome::Found {
-                                            song_id: payload.song_id,
-                                            provider: "apple".to_owned(),
-                                            parsed: apple_parsed,
-                                        }
-                                    }
-                                } else {
-                                    LyricsOutcome::Found {
-                                        song_id: payload.song_id,
-                                        provider: "apple".to_owned(),
-                                        parsed: apple_parsed,
-                                    }
-                                }
-                            }
-                            Err(err) => LyricsOutcome::Error(err.to_string()),
-                        },
-                        Err(err) => {
-                            let is_not_found = matches!(
-                                err,
-                                amuseic_api::client::ApiError::BadStatus { status: 404, .. }
-                                    | amuseic_api::client::ApiError::EmptyBody(_)
-                            );
-                            let mut ext_outcome = None;
-                            if external_enabled {
-                                let disk_ext = if !force_reload {
-                                    let dk = ext_disk_key.clone();
-                                    tokio::task::spawn_blocking(move || {
-                                        amuseic_engine::external_lyrics::get_cached_external_disk(&dk, cache_ttl)
-                                            .map(|c| (c.provider, c.parsed))
-                                    })
-                                    .await
-                                    .ok()
-                                    .flatten()
-                                } else {
-                                    None
-                                };
-                                let fetched_ext = if disk_ext.is_some() {
-                                    disk_ext
-                                } else if let Some(ref q) = query {
-                                    amuseic_engine::external_lyrics::fetch_external_best(
-                                        q,
-                                        &lyrics_cfg,
-                                        force_reload,
-                                        &opts,
-                                    )
-                                    .await
-                                } else {
-                                    None
-                                };
-                                if let Some((prov, mut ext_parsed)) = fetched_ext {
-                                    if ext_parsed.songwriters.is_empty()
-                                        && let Ok(writers) = endpoints::fetch_song_songwriters(
-                                            &client, &sf, &lang, &sid,
-                                        )
-                                        .await
-                                        {
-                                            ext_parsed.songwriters = writers;
-                                        }
-                                    ext_outcome = Some(LyricsOutcome::Found {
-                                        song_id: sid.clone(),
-                                        provider: prov,
-                                        parsed: ext_parsed,
-                                    });
-                                }
-                            }
-                            if let Some(found) = ext_outcome {
-                                found
-                            } else if is_not_found {
-                                tracing::debug!(target: "amuseic", scope = "lyrics", "No lyrics available: {err}");
-                                LyricsOutcome::NotFound
-                            } else {
-                                LyricsOutcome::Error(err.to_string())
-                            }
-                        }
-                    }
-                };
-
-                let res = match res {
-                    LyricsOutcome::Found {
-                        song_id,
-                        provider,
-                        parsed,
-                    } => {
-                        let offline_mgr = Arc::clone(shared_controller().offline_storage());
-                        if offline_mgr.is_track_downloaded(&sid, &song_id)
-                            && let Ok(parsed_json) = serde_json::to_string(&parsed) {
-                                let tid_c = sid.clone();
-                                let cid_c = song_id.clone();
-                                let prov_c = provider.clone();
-                                tokio::task::spawn_blocking(move || {
-                                    let _ = offline_mgr.store_offline_lyrics(
-                                        &tid_c,
-                                        &cid_c,
-                                        "parsed_json",
-                                        &prov_c,
-                                        &parsed_json,
-                                    );
-                                });
-                            }
-                        LyricsOutcome::Found {
-                            song_id,
-                            provider,
-                            parsed,
-                        }
-                    }
-                    other => {
-                        let offline_mgr = Arc::clone(shared_controller().offline_storage());
-                        let sid_off = sid.clone();
-                        let off_payload = tokio::task::spawn_blocking(move || {
-                            offline_mgr.load_offline_lyrics(&sid_off, &sid_off)
-                        })
-                        .await
-                        .ok()
-                        .flatten();
-                        if let Some(off) = off_payload {
-                            let parsed_opt = if off.kind == "ttml" {
-                                parse_lyrics_with_options(&off.data, &opts).ok()
-                            } else {
-                                serde_json::from_str::<ParsedLyrics>(&off.data).ok()
-                            };
-                            if let Some(parsed) = parsed_opt {
-                                LyricsOutcome::Found {
-                                    song_id: sid.clone(),
-                                    provider: off.provider,
-                                    parsed,
-                                }
-                            } else {
-                                other
-                            }
-                        } else {
-                            other
-                        }
-                    }
-                };
-
-                if let LyricsOutcome::Found {
-                    ref song_id,
-                    ref provider,
-                    ref parsed,
-                } = res
-                {
-                    let entry = amuseic_engine::external_lyrics::CachedLyricsEntry {
-                        song_id: song_id.clone(),
-                        provider: provider.clone(),
-                        parsed: parsed.clone(),
-                    };
-                    amuseic_engine::external_lyrics::put_cached_session_lyrics(
-                        session_key,
-                        entry.clone(),
-                    );
-                    if provider != "apple" {
-                        let dk = ext_disk_key.clone();
-                        tokio::task::spawn_blocking(move || {
-                            amuseic_engine::external_lyrics::put_cached_external_disk(&dk, &entry, cache_ttl);
-                        });
-                    }
-                }
-                res
-            };
-
-            let prepared_outcome = match outcome {
-                LyricsOutcome::Found {
+            let prepared_outcome = match load_lyrics(req).await {
+                LyricsLoadOutcome::Found {
                     song_id,
                     provider,
                     parsed,
                 } => Ok(prepare_lyrics_payload(song_id, provider, parsed)),
-                LyricsOutcome::NotFound => Err(None),
-                LyricsOutcome::Error(msg) => Err(Some(msg)),
+                LyricsLoadOutcome::NotFound => Err(None),
+                LyricsLoadOutcome::Error(msg) => Err(Some(msg)),
             };
 
             let _ = qt_thread.queue(move |mut qobj| {
@@ -873,17 +403,16 @@ impl qobject::LyricsBridge {
                 match prepared_outcome {
                     Ok(prep) => {
                         let has_tr = prep.parsed.has_translations;
-                        let need_tl_for_parsed = needs_transliteration_fetch(
-                            &prep.parsed,
-                            &qobj.as_ref().lyrics_config,
-                        );
+                        let need_tl_for_parsed =
+                            needs_transliteration_fetch(&prep.parsed, &qobj.as_ref().lyrics_config);
                         let has_lines = !prep.parsed.lines.is_empty();
                         apply_prepared_lyrics(qobj.as_mut(), prep);
                         if has_lines {
                             let allow_ext_tr_tl = qobj.as_ref().offline_romanization_enabled;
                             let need_tr = allow_ext_tr_tl
                                 && qobj.as_ref().show_translation
-                                && (!has_tr || qobj.as_ref().lyrics_config.override_translate_target);
+                                && (!has_tr
+                                    || qobj.as_ref().lyrics_config.override_translate_target);
                             let need_tl = allow_ext_tr_tl
                                 && qobj.as_ref().show_transliteration
                                 && need_tl_for_parsed;
@@ -941,8 +470,7 @@ impl qobject::LyricsBridge {
     }
 
     pub fn update_lyrics_config(mut self: Pin<&mut Self>, config_json: &QString) {
-        let cfg =
-            amuseic_engine::external_lyrics::LyricsConfig::from_json(&config_json.to_string());
+        let cfg = LyricsConfig::from_json(&config_json.to_string());
         let rom_cfg_changed = {
             let prev = &self.as_ref().lyrics_config;
             prev.romanization_provider != cfg.romanization_provider
@@ -973,10 +501,7 @@ impl qobject::LyricsBridge {
 
     pub fn clear_lyrics_cache(self: Pin<&mut Self>) {
         shared_runtime().spawn(async {
-            let _ = tokio::task::spawn_blocking(
-                amuseic_engine::external_lyrics::clear_all_lyrics_caches,
-            )
-            .await;
+            let _ = tokio::task::spawn_blocking(clear_all_lyrics_caches).await;
         });
     }
 
@@ -996,36 +521,9 @@ impl qobject::LyricsBridge {
         self.as_mut().set_translation_loading(true);
 
         let qt_thread = self.qt_thread();
-        let ctrl = Arc::clone(shared_controller());
 
         shared_runtime().spawn(async move {
-            let (_, app_lang) = current_locale();
-            let snap = ctrl.snapshot().await;
-            let query = if snap.track_id == sid
-                && (!snap.track_title.is_empty() || !snap.track_artist.is_empty())
-            {
-                Some(amuseic_engine::external_lyrics::TrackLyricsQuery {
-                    title: snap.track_title,
-                    artist: snap.track_artist,
-                    album: snap.track_album,
-                    duration_secs: (snap.duration_ms as f64) / 1000.0,
-                    is_video: snap.is_video,
-                    isrc: None,
-                })
-            } else {
-                None
-            };
-
-            let res = amuseic_engine::lyrics_translation::translate_parsed_lyrics(
-                &parsed,
-                &sid,
-                &active_prov,
-                query.as_ref(),
-                &app_lang,
-                &cfg,
-                force_reload,
-            )
-            .await;
+            let res = translate_track_lyrics(&parsed, &sid, &active_prov, &cfg, force_reload).await;
 
             let _ = qt_thread.queue(move |mut qobj| {
                 if qobj.as_ref().active_req_id != base_req_id
@@ -1042,21 +540,7 @@ impl qobject::LyricsBridge {
                             .as_ref()
                             .map(|e| e.parsed().clone())
                             .unwrap_or_else(|| translated.clone());
-                        if merged.lines.len() == translated.lines.len() {
-                            for (dst, src) in merged.lines.iter_mut().zip(translated.lines.iter()) {
-                                dst.translation = src.translation.clone();
-                            }
-                            for (dv, sv) in merged.verses.iter_mut().zip(translated.verses.iter()) {
-                                for (dl, sl) in dv.lines.iter_mut().zip(sv.lines.iter()) {
-                                    dl.translation = sl.translation.clone();
-                                }
-                            }
-                            merged.has_translations = translated.has_translations;
-                            merged.is_translation_automatically_created =
-                                translated.is_translation_automatically_created;
-                        } else {
-                            merged = translated;
-                        }
+                        merge_translation(&mut merged, translated);
                         apply_parsed_lyrics(qobj, &sid, &active_prov, merged);
                     }
                     Err(err) => {
@@ -1083,36 +567,9 @@ impl qobject::LyricsBridge {
         self.as_mut().set_transliteration_loading(true);
 
         let qt_thread = self.qt_thread();
-        let ctrl = Arc::clone(shared_controller());
 
         shared_runtime().spawn(async move {
-            let (_, app_lang) = current_locale();
-            let snap = ctrl.snapshot().await;
-            let query = if snap.track_id == sid
-                && (!snap.track_title.is_empty() || !snap.track_artist.is_empty())
-            {
-                Some(amuseic_engine::external_lyrics::TrackLyricsQuery {
-                    title: snap.track_title,
-                    artist: snap.track_artist,
-                    album: snap.track_album,
-                    duration_secs: (snap.duration_ms as f64) / 1000.0,
-                    is_video: snap.is_video,
-                    isrc: None,
-                })
-            } else {
-                None
-            };
-
-            let res = amuseic_engine::lyrics_translation::romanize_parsed_lyrics(
-                &parsed,
-                &sid,
-                &active_prov,
-                query.as_ref(),
-                &app_lang,
-                &cfg,
-                force_reload,
-            )
-            .await;
+            let res = romanize_track_lyrics(&parsed, &sid, &active_prov, &cfg, force_reload).await;
 
             let _ = qt_thread.queue(move |mut qobj| {
                 if qobj.as_ref().active_req_id != base_req_id
@@ -1129,23 +586,7 @@ impl qobject::LyricsBridge {
                             .as_ref()
                             .map(|e| e.parsed().clone())
                             .unwrap_or_else(|| romanized.clone());
-                        if merged.lines.len() == romanized.lines.len() {
-                            for (dst, src) in merged.lines.iter_mut().zip(romanized.lines.iter()) {
-                                dst.transliteration = src.transliteration.clone();
-                                dst.transliteration_text = src.transliteration_text.clone();
-                            }
-                            for (dv, sv) in merged.verses.iter_mut().zip(romanized.verses.iter()) {
-                                for (dl, sl) in dv.lines.iter_mut().zip(sv.lines.iter()) {
-                                    dl.transliteration = sl.transliteration.clone();
-                                    dl.transliteration_text = sl.transliteration_text.clone();
-                                }
-                            }
-                            merged.has_transliterations = romanized.has_transliterations;
-                            merged.is_transliteration_automatically_created =
-                                romanized.is_transliteration_automatically_created;
-                        } else {
-                            merged = romanized;
-                        }
+                        merge_transliteration(&mut merged, romanized);
                         apply_parsed_lyrics(qobj, &sid, &active_prov, merged);
                     }
                     Err(err) => {
@@ -1241,15 +682,7 @@ impl qobject::LyricsBridge {
             .map(|e| e.parsed().clone())
             .filter(|p| !p.has_transliterations)
             .and_then(|mut parsed| {
-                if apply_offline_romanization(&mut parsed.lines, &mut parsed.verses) {
-                    parsed.has_transliterations = true;
-                    if parsed.is_transliteration_automatically_created.is_none() {
-                        parsed.is_transliteration_automatically_created = Some(true);
-                    }
-                    Some(parsed)
-                } else {
-                    None
-                }
+                apply_offline_romanization_to_parsed(&mut parsed).then_some(parsed)
             });
         if let Some(parsed) = maybe_updated {
             let cur_prov = self.active_provider.to_string();
@@ -1309,16 +742,20 @@ impl qobject::LyricsBridge {
         album: &QString,
         artwork_url: &QString,
     ) {
-        let sid = song_id.to_string();
-        let tk_str = tk.to_string();
         let ts = ts_ms.max(0) as u64;
         let te = te_ms.max(ts_ms).max(0) as u64;
-        let fallback_lines: Vec<String> =
-            serde_json::from_str(&fallback_lines_json.to_string()).unwrap_or_default();
-        let t_str = title.to_string();
-        let ar_str = artist.to_string();
-        let al_str = album.to_string();
-        let art_str = artwork_url.to_string();
+        let req = LyricsSnippetRequest {
+            song_id: song_id.to_string(),
+            ts_ms: ts,
+            te_ms: te,
+            tk: tk.to_string(),
+            fallback_lines: serde_json::from_str(&fallback_lines_json.to_string())
+                .unwrap_or_default(),
+            title: title.to_string(),
+            artist: artist.to_string(),
+            album: album.to_string(),
+            artwork_url: artwork_url.to_string(),
+        };
 
         let req_id = self.snippet_req_id.wrapping_add(1);
         self.as_mut().rust_mut().snippet_req_id = req_id;
@@ -1326,53 +763,9 @@ impl qobject::LyricsBridge {
         self.as_mut().set_snippet_error(QString::default());
 
         let qt_thread = self.qt_thread();
-        let client = Arc::clone(shared_client());
 
         shared_runtime().spawn(async move {
-            let (sf, lang) = current_locale();
-            let payload = match endpoints::fetch_lyrics_snippet(
-                &client, &sf, &lang, &sid, ts, te, &tk_str,
-            )
-            .await
-            {
-                Ok(mut p) => {
-                    if p.snippet_lines.is_empty() {
-                        p.snippet_lines = fallback_lines;
-                    }
-                    if p.song_name.is_empty() {
-                        p.song_name = t_str;
-                    }
-                    if p.artist_name.is_empty() {
-                        p.artist_name = ar_str;
-                    }
-                    if p.album_name.is_empty() {
-                        p.album_name = al_str;
-                    }
-                    if p.artwork_url.is_empty() {
-                        p.artwork_url = art_str;
-                    }
-                    if p.share_url.is_empty() {
-                        p.share_url = format!(
-                            "https://music.apple.com/{sf}/lyrics/{sid}?ts={ts}&te={te}&tk={tk_str}"
-                        );
-                    }
-                    p
-                }
-                Err(_) => endpoints::LyricsSnippetPayload {
-                    song_id: sid.clone(),
-                    song_name: t_str,
-                    artist_name: ar_str,
-                    album_name: al_str,
-                    artwork_url: art_str,
-                    share_url: format!(
-                        "https://music.apple.com/{sf}/lyrics/{sid}?ts={ts}&te={te}&tk={tk_str}"
-                    ),
-                    snippet_lines: fallback_lines,
-                    start_ms: ts,
-                    end_ms: te,
-                },
-            };
-
+            let payload = fetch_lyrics_snippet(req).await;
             let json = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".into());
             let _ = qt_thread.queue(move |mut qobj| {
                 if qobj.as_ref().snippet_req_id != req_id {

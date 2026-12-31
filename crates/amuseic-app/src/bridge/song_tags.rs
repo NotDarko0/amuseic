@@ -764,7 +764,7 @@ fn download_saved_lyrics(daap_id: u32) -> Result<Option<String>, String> {
 
 /// The lyrics the user saved with this library or catalog song, for the player. Blocks while
 /// they download the first time.
-pub(super) fn saved_lyrics(song_id: &str) -> Option<String> {
+pub(crate) fn saved_lyrics(song_id: &str) -> Option<String> {
     let store = shared_library_store();
     let daap_id = store.daap_id_for_song(song_id)?;
     let stored = store.song_lyrics(daap_id)?;

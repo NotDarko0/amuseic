@@ -2,6 +2,8 @@ use amuseic_musickit::storekit::{CredentialStore, KeychainWithFallbackStore};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
+pub type SavedLyricsLoader = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
 pub struct PlatformContext {
     pub data_dir: Option<PathBuf>,
     pub instance_data_dir: Option<PathBuf>,
@@ -9,6 +11,7 @@ pub struct PlatformContext {
     pub credential_store: Arc<dyn CredentialStore>,
     pub preferred_language: Option<String>,
     pub hidden_window_mode: bool,
+    pub saved_lyrics_loader: Option<SavedLyricsLoader>,
 }
 
 impl PlatformContext {
@@ -28,6 +31,7 @@ impl PlatformContext {
             credential_store,
             preferred_language: None,
             hidden_window_mode,
+            saved_lyrics_loader: None,
         }
     }
 
@@ -35,13 +39,18 @@ impl PlatformContext {
         self.preferred_language = lang.filter(|s| !s.trim().is_empty());
         self
     }
+
+    pub fn with_saved_lyrics_loader(mut self, loader: Option<SavedLyricsLoader>) -> Self {
+        self.saved_lyrics_loader = loader;
+        self
+    }
 }
 
 static PLATFORM: OnceLock<PlatformContext> = OnceLock::new();
 static DEFAULT_PLATFORM: OnceLock<PlatformContext> = OnceLock::new();
 
-pub fn init_platform(ctx: PlatformContext) -> Result<(), PlatformContext> {
-    PLATFORM.set(ctx)
+pub fn init_platform(ctx: PlatformContext) -> Result<(), Box<PlatformContext>> {
+    PLATFORM.set(ctx).map_err(Box::new)
 }
 
 pub fn platform() -> &'static PlatformContext {

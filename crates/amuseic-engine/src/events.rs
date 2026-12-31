@@ -35,6 +35,11 @@ pub enum EngineEvent {
         lastfm: String,
         listenbrainz: String,
     },
+    LyricsLoaded {
+        song_id: String,
+        provider: String,
+        has_lyrics: bool,
+    },
 }
 
 pub fn shared_event_bus() -> &'static broadcast::Sender<EngineEvent> {
