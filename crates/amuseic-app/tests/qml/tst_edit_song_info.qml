@@ -59,6 +59,17 @@ Item {
             tryCompare(form, "opacity", 1)
         }
 
+        function test_aLongWaitShowsTheFormUntilItIsCancelled() {
+            form.loading = true
+            compare(form.visible, false)
+            tryCompare(form, "opacity", 1)
+            compare(form.canSave, false)
+            form.requestClose()
+            tryCompare(form, "visible", false)
+            form.open()
+            compare(form.showsForm, false)
+        }
+
         function test_contentFitsWithoutScrolling_data() {
             return [
                 { tag: "one song", count: 1, tab: "details" },

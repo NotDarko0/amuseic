@@ -18,8 +18,12 @@ Item {
     property bool dragging: false
     property var indices: []
     property int anchor: -1
+    property var _previousTracks: []
 
-    onTracksChanged: clear()
+    onTracksChanged: {
+        followTracks(_previousTracks)
+        _previousTracks = tracks
+    }
     onIndicesChanged: publish()
     Component.onCompleted: if (isPageList) Router.pageSelections = Router.pageSelections.concat([root])
     Component.onDestruction: {
@@ -46,6 +50,29 @@ Item {
     function clear() {
         root.indices = []
         root.anchor = -1
+    }
+
+    // Selects the same songs in the new list. A playlist can hold a song more than once.
+    function followTracks(before) {
+        if (root.indices.length === 0 || Router.selectionOwner !== root) {
+            clear()
+            return
+        }
+        const keysOf = list => {
+            const seen = new Map()
+            return Array.from(list || [], track => {
+                const id = (track && track.id) || ""
+                const copy = seen.get(id) || 0
+                seen.set(id, copy + 1)
+                return id ? copy + ":" + id : ""
+            })
+        }
+        const oldKeys = keysOf(before)
+        const newIndex = new Map(keysOf(root.tracks).map((key, i) => [key, i]))
+        newIndex.delete("")
+        const follow = i => newIndex.has(oldKeys[i]) ? newIndex.get(oldKeys[i]) : -1
+        root.anchor = follow(root.anchor)
+        root.indices = root.indices.map(follow).filter(i => i >= 0)
     }
 
     function select(i, modifiers) {
