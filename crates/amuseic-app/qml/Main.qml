@@ -4725,6 +4725,7 @@ ApplicationWindow {
     }
 
     function editSelectedSongs() {
+        if (editSongInfoModal.isOpen) return
         const tracks = Router.selectionOwner ? Router.selectionOwner.selectedTracks() : []
         if (tracks.length > 0 && tracks.every(LibraryItem.canEditInfo)) handleSelectionAction("edit_song_info", tracks)
     }

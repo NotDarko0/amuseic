@@ -68,6 +68,29 @@ Item {
             wait(50)
         }
 
+        function test_selection_follows_its_songs_when_the_list_is_replaced() {
+            otherList.select(1, 0)
+            otherList.tracks = [{ id: "b", title: "Edited" }, { id: "c" }, { id: "a" }]
+            compare(otherList.selectedTracks().map(t => t.title), ["Edited"])
+            compare(bridge.published, ["b"])
+            otherList.select(1, Qt.ShiftModifier)
+            compare(bridge.published, ["b", "c"])
+            otherList.tracks = [{ id: "a" }, { id: "b" }]
+            compare(bridge.published, ["b"])
+            otherList.tracks = [{ id: "a" }]
+            compare(bridge.published, [])
+            otherList.tracks = [{ id: "a" }, { id: "b" }]
+        }
+
+        function test_selection_keeps_the_same_copy_of_a_repeated_song() {
+            otherList.tracks = [{ id: "a" }, { id: "b" }, { id: "a" }]
+            otherList.select(2, 0)
+            otherList.tracks = [{ id: "c" }, { id: "a" }, { id: "b" }, { id: "a" }]
+            compare(otherList.indices, [3])
+            otherList.clear()
+            otherList.tracks = [{ id: "a" }, { id: "b" }]
+        }
+
         function test_select_all_takes_every_track_of_the_page() {
             show("album", tracks(300, 1))
             Router.selectAllTracks()

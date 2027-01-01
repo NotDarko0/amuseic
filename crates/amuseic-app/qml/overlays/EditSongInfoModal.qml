@@ -367,8 +367,16 @@ Item {
         onLoaded: item.open()
     }
 
-    // The form gets its size from the songs, so it waits for them instead of growing on screen.
-    readonly property bool showsForm: isOpen && (loaded || errorKey.length > 0)
+    // The form gets its size from the songs, so it gives them a moment before it shows without them.
+    readonly property bool showsForm: isOpen && (loaded || errorKey.length > 0 || waitedLong)
+    property bool waitedLong: false
+    onIsOpenChanged: waitedLong = false
+
+    Timer {
+        interval: 200
+        running: modal.isOpen && modal.loading && !modal.loaded
+        onTriggered: modal.waitedLong = true
+    }
 
     visible: opacity > 0.01
     opacity: showsForm ? 1.0 : 0.0
